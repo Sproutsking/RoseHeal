@@ -109,7 +109,8 @@ function reducer(s, a) {
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500&display=swap');
 .cl{--bg:#fff;--page:#f5f5fb;--card:#fff;--bg2:#f2f2fa;--bg3:#e8e8f5;--ink:#0d0d21;--ink2:#51517a;--line:rgba(30,30,90,.09);--line2:rgba(30,30,90,.17);--ins:inset 0 1px 2px rgba(30,30,90,.06);--gb:linear-gradient(135deg,rgba(106,85,243,.8),rgba(78,134,255,.5) 45%,rgba(30,30,90,.14));--v:#5744e4;--bad:#d4323a;--tint:rgba(87,68,228,.09);--grad:linear-gradient(120deg,#6a55f3,#4e86ff);--ok:#0b8a59;--okbg:#e2f6ed;--warn:#a65d00;--warnbg:#fff0d6;--sh:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(20,20,60,.05),0 8px 18px -10px rgba(40,34,140,.18),0 24px 40px -30px rgba(40,34,140,.24);--glow:0 8px 18px -8px rgba(87,68,228,.65),inset 0 1px 0 rgba(255,255,255,.28);--aura:radial-gradient(60% 55% at 50% 0%,rgba(110,90,245,.2),rgba(80,134,255,.08) 55%,transparent 78%);--scrim:rgba(13,13,33,.36);
-font-family:Figtree,system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;min-width:320px;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+font-family:Figtree,system-ui,sans-serif;color:var(--ink);background:var(--bg);width:100%;min-height:100dvh;min-width:320px;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.cl[data-theme=light]{color-scheme:light}.cl[data-theme=dark]{color-scheme:dark}
 .cl[data-theme=dark]{--bg:#000;--page:#000;--card:#0b0b12;--bg2:#10101a;--bg3:#1b1b29;--ink:#f7f7ff;--ink2:#acacc9;--line:rgba(190,190,255,.17);--line2:rgba(190,190,255,.3);--ins:inset 0 1px 0 rgba(255,255,255,.04);--gb:linear-gradient(135deg,rgba(160,140,255,.9),rgba(90,150,255,.55) 45%,rgba(190,190,255,.22));--v:#ab9fff;--bad:#ff7b80;--tint:rgba(171,159,255,.16);--grad:linear-gradient(120deg,#7c68fa,#4c88f6);--ok:#52deaa;--okbg:rgba(82,222,170,.14);--warn:#f4b659;--warnbg:rgba(244,182,89,.15);--sh:inset 0 1px 0 rgba(255,255,255,.07),0 14px 30px -20px rgba(124,104,250,.4);--glow:0 8px 22px -10px rgba(124,104,250,.9),inset 0 1px 0 rgba(255,255,255,.22);--aura:radial-gradient(60% 55% at 50% 0%,rgba(130,110,255,.3),rgba(76,136,246,.1) 55%,transparent 80%);--scrim:rgba(0,0,0,.72)}
 .cl *{box-sizing:border-box}.cl button,.cl input,.cl textarea,.cl select{font:inherit;color:inherit}
 .cl :focus-visible{outline:2px solid var(--v);outline-offset:2px}
@@ -178,10 +179,11 @@ textarea.in{resize:vertical;min-height:80px}.lbl{display:block;font-size:14px;fo
 .stats b{display:block;font-family:Fraunces,Georgia,serif;font-weight:400;font-size:clamp(32px,5vw,52px);line-height:1;letter-spacing:-.02em;margin-bottom:6px}.stats span{color:var(--ink2);font-size:14px}
 h2.sec{font-size:24px;margin:36px 0 14px}
 .tk,.lr,.cs{border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--sh);margin-bottom:12px;transition:border-color .15s,box-shadow .15s}
-.tk{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:16px 20px}.tk b{display:block}
+.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:16px 20px}.tk b{display:block}.tk>div{min-width:0}.tk .muted{display:block;overflow-wrap:anywhere}
+.rx-card{display:block}.rx-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.rx-person{display:flex;align-items:center;gap:12px;min-width:0}.rx-person>div{min-width:0}.rx-person b{display:block;overflow-wrap:anywhere}.rx-status{flex:none}.rx-items{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}.rx-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.rx-propose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}.rx-propose .in{min-width:0}
 .lr{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:16px 20px}
 .cs{display:block;width:100%;text-align:left;padding:18px 20px 22px;cursor:pointer}.cs:hover{border-color:var(--v);box-shadow:0 0 0 4px var(--tint)}.cs:hover .nm{color:var(--v)}
-.cs .t1{display:flex;align-items:center;gap:14px}.cs .t1>div{flex:1;min-width:0}.nm{font-weight:600;transition:color .15s}
+.cs-head{display:flex;align-items:flex-start;gap:14px}.cs-info{flex:1;min-width:0}.nm{font-weight:600;transition:color .15s}.cs-age{display:block;margin-top:1px}.cs-tests{display:block;margin-top:6px;overflow-wrap:anywhere}.cs-status{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.cs-status .st{margin:0}
 .jr{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:18px}
 .jr:before,.jr:after{content:"";position:absolute;top:5.5px;left:calc(100% / 12);height:3px;border-radius:3px}.jr:before{right:calc(100% / 12);background:var(--line2)}.jr:after{width:calc((100% - 100% / 6) * var(--p));background:var(--grad)}
 .js{display:grid;justify-items:center;gap:7px;font-size:12px;color:var(--ink2);position:relative;z-index:1;white-space:nowrap}
@@ -244,7 +246,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .brandwrap{display:none}.nav{grid-auto-flow:column;grid-auto-columns:1fr;width:100%;gap:0}
 .nv{flex-direction:column;gap:4px;padding:2px 0;min-height:60px;font-size:11px;justify-content:flex-start;border-radius:0;background:none!important}.nv .t{display:block}.nv .full{display:none}.nv .short{display:inline}
 .nv .ib{width:62px;height:34px;border-radius:17px;background:none;border:0}.nv[aria-current=page]{color:var(--v);font-weight:700}.bd{right:calc(50% - 36px);top:-2px}
-.gate{background:none;border:0;box-shadow:none;padding:0 2px}.page{padding-bottom:110px}.ttl .mark{display:block}.meT{display:none}.me{padding:4px}.hero2{border-radius:24px}.stats{gap:8px}.stats>div{padding:14px;border-radius:18px}
+.gate{background:none;border:0;box-shadow:none;padding:0 2px}.page{padding-bottom:110px}.ttl .mark{display:block}.meT{display:none}.me{padding:4px}.hero2{border-radius:24px}.stats{gap:8px}.stats>div{padding:14px 11px;border-radius:18px}.stats span{font-size:12px;line-height:1.35}
+.tk{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px}.tk>.btn{justify-self:stretch;width:100%}
+.lr{grid-template-columns:minmax(0,1fr);align-items:start;padding:16px}.lr>div:last-child{text-align:left!important}
+.cs{padding:16px}.cs-head{gap:12px}.cs-status{margin-top:12px}.jr{margin-top:16px}.js{font-size:11px}
+.rx-head{align-items:flex-start;flex-wrap:wrap}.rx-status{margin-left:46px}.rx-actions{display:grid;grid-template-columns:1fr}.rx-actions .btn{width:100%}.rx-propose{grid-template-columns:minmax(0,1fr) auto}
 .jr .js:not(.cur) span{display:none}.cat{grid-template-columns:1fr 100px 70px}.sheet{padding-bottom:90px}
 .page:has(.m2){padding-bottom:110px}.m2{display:block;height:auto;min-height:0}.tl{border-right:0;overflow:visible}.m2:not(.open) .cv{display:none}
 .m2.open .cv{position:fixed;inset:0;z-index:60;padding-top:env(safe-area-inset-top);background:var(--page);animation:openDown .34s cubic-bezier(.2,.8,.2,1)}.back{display:grid}}
@@ -359,7 +365,7 @@ function Profile({ role, user, setUser, theme, setTheme }) {
 /* ---------- DOCTOR ------------------------------------------------------- */
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
-  return (<button className="cs" onClick={open}><div className="t1"><Avatar name={o.patient} /><div><div className="nm">{o.patient}{o.age && <span className="muted"> · {o.age}y</span>}{o.urgent && <span className="st warn">Urgent</span>}</div><div className="muted">{o.tests.join(", ")}</div></div><span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
+  return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
 function NewRequest({ user, dispatch, onClose }) {
   const [f, setF] = useState({ name: "", age: "", notes: "", tests: [], urgent: false }); const [made, setMade] = useState(null);
@@ -520,16 +526,16 @@ function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
       </>)}
       {sec === "incoming" && (<>
         {s.rx.filter((r) => r.status !== "dispensed").length === 0 && <div className="empty">Prescriptions from doctors arrive here.</div>}
-        {s.rx.filter((r) => r.status !== "dispensed").map((r) => (<div key={r.id} className="lr" style={{ display: "block" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><div><b>{r.patient}</b>{r.interim && <span className="muted"> · tests still running</span>}</div><span className={"st" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
-          {r.items.map((i, k) => (<div key={k} style={{ marginTop: 6 }}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}
-          <div className="acts">
+        {s.rx.filter((r) => r.status !== "dispensed").map((r) => (<div key={r.id} className="lr rx-card">
+          <div className="rx-head"><div className="rx-person"><Avatar name={r.patient} /><div><b>{r.patient}</b>{r.interim && <span className="muted">Tests still running</span>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
+          <div className="rx-items">{r.items.map((i, k) => (<div key={k} style={{ marginTop: k ? 10 : 0 }}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}</div>
+          <div className="rx-actions">
             {r.status === "sent" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "accepted" } })}>Accept as written</button>}
             {r.status === "substitute" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "accepted" } })}>Doctor agreed</button>}
             {r.status === "accepted" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "dispensed" } })}>Mark dispensed</button>}
             <button className="btn sm line" onClick={() => { setSel(r.id); setSec("msgs"); }}>Chat with doctor</button>
           </div>
-          {r.status !== "accepted" && <div className="send" style={{ marginTop: 10 }}><input className="in" placeholder="Suggest a substitute" aria-label="Substitute" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim()} onClick={() => propose(r)}>Propose</button></div>}
+          {r.status !== "accepted" && <div className="send rx-propose"><input className="in" placeholder="Suggest a substitute" aria-label="Substitute" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim()} onClick={() => propose(r)}>Propose</button></div>}
         </div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} />}
@@ -549,6 +555,7 @@ const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
    After that you are inside that role's workspace. */
 export default function App() {
   const [theme, setTheme] = useState("light"); const [role, setRole] = useState(null); const [step, setStep] = useState("role");
+  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb"); }, [theme]);
   const [user, setUser] = useState(null); const [id, setId] = useState(""); const [chk, setChk] = useState(false); const [err, setErr] = useState("");
   const [sec, setSec] = useState("home"); const [badges, setBadges] = useState({});
   const [s, dispatch] = useReducer(reducer, null, seed);

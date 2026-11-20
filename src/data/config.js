@@ -1,0 +1,57 @@
+export const ROLES = [
+  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "Doctor ID", hint: "e.g. MDCN-48213", name: "Dr. Adaeze Okafor", icon: "steth" },
+  { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", idLabel: "Lab licence ID", hint: "e.g. LAB-0091", name: "Fastgate Diagnostic Laboratory", icon: "flask" },
+  { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", idLabel: "Pharmacy licence ID", hint: "e.g. PCN-7720", name: "Albany Pharmacy", icon: "pill" },
+];
+/* FUTURE ROLES — switch on after the pilot ----------------------------------
+  nurse      Sees nearby patient signals on a radar, accepts, gives first response,
+             hands off to the nearest lab or hospital.
+  radiology  Scans and imaging reports.      dentist  Dental consults and referrals.
+  agent      Collects samples at home, delivers to lab.
+  patient    Goes online, raises a signal, tracks their own case.
+  Also planned: licence verification against regulators, geo-radius broadcast,
+  pickup tracking, multi-user staff accounts per lab / pharmacy.
+------------------------------------------------------------------------------- */
+
+/* Five items max per role, so the phone bar stays clean. */
+export const NAVS = {
+  doctor: [
+    { k: "home", l: "Home", m: "Home", i: "home" }, { k: "patients", l: "Patients", m: "Patients", i: "users" },
+    { k: "requests", l: "Lab requests", m: "Labs", i: "flask" }, { k: "rx", l: "Prescriptions", m: "Meds", i: "pill" },
+    { k: "msgs", l: "Messages", m: "Chats", i: "chat" },
+  ],
+  lab: [
+    { k: "home", l: "Overview", m: "Home", i: "home" }, { k: "verify", l: "Verify", m: "Verify", i: "scan" },
+    { k: "queue", l: "Queue", m: "Queue", i: "list" }, { k: "results", l: "Results", m: "Results", i: "doc" },
+    { k: "tests", l: "Test catalogue", m: "Tests", i: "box" },
+  ],
+  pharmacy: [
+    { k: "home", l: "Overview", m: "Home", i: "home" }, { k: "incoming", l: "Incoming", m: "New", i: "inbox" },
+    { k: "msgs", l: "Conversations", m: "Chats", i: "chat" }, { k: "done", l: "Dispensed", m: "Done", i: "check" },
+    { k: "stock", l: "Stock", m: "Stock", i: "box" },
+  ],
+};
+
+export const P = {
+  home: "M3 11l9-8 9 8M5 10v10h14V10", users: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M15 3.2a3.5 3.5 0 0 1 0 6.6",
+  flask: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3", pill: "M10.5 20.5a5 5 0 0 1-7-7l10-10a5 5 0 0 1 7 7zM8.5 8.5l7 7",
+  chat: "M21 12a8 8 0 0 1-11.5 7.2L3 21l1.8-5.5A8 8 0 1 1 21 12", check: "M4 12l5 5L20 6", list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  doc: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6", box: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
+  scan: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8", inbox: "M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5",
+  moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5", sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
+  user: "M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8", swap: "M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9", plus: "M12 5v14M5 12h14", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-5-5", back: "M15 5l-7 7 7 7", x: "M6 6l12 12M18 6L6 18", send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
+  steth: "M6 3v6a4 4 0 0 0 8 0V3M10 13v2a5 5 0 0 0 10 0v-1M20 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4", shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+};
+
+export const TESTS = ["Full blood count", "Malaria parasite", "Typhoid (Widal)", "Blood glucose", "Urinalysis", "Liver function", "Kidney function", "Lipid profile", "HIV screen", "Pregnancy test", "COVID-19 antigen", "Hepatitis B"];
+
+export const AUTH = ["Google", "Apple", "Microsoft"];
+
+export const STEPS = ["Requested", "At lab", "Processing", "Results", "Prescribed", "Dispensed"];
+export const STATUS = { sent: "Waiting for patient at lab", verified: "Verified", processing: "Processing", ready: "Results ready" };
+export const RX_STATUS = { sent: "Sent", accepted: "Accepted", substitute: "Substitute proposed", dispensed: "Dispensed" };
+export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const rand = (set, n) => Array.from({ length: n }, () => set[Math.floor(Math.random() * set.length)]).join("");
+export const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+export const naira = (n) => "₦" + Number(n || 0).toLocaleString();
+export const stageOf = (o, s) => { const r = s.rx.filter((x) => x.orderId === o.id); return r.some((x) => x.status === "dispensed") ? 5 : r.length ? 4 : { sent: 0, verified: 1, processing: 2, ready: 3 }[o.status]; };

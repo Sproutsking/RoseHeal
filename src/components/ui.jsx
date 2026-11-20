@@ -1,0 +1,83 @@
+import { useState, useEffect, useRef } from "react";
+import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
+
+export const Icon = ({ n, s = 20 }) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>);
+
+export const AuthIcon = ({ provider }) => {
+  if (provider === "Google") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5a4.7 4.7 0 0 1-2 3.1v2.5h3.2c1.9-1.8 3.1-4.3 3.1-7.4Z" /><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2 1-3.5 1-2.7 0-5-1.8-5.8-4.2H3v2.6A10 10 0 0 0 12 22Z" /><path fill="#FBBC05" d="M6.2 13.9a6 6 0 0 1 0-3.8V7.5H3a10 10 0 0 0 0 9l3.2-2.6Z" /><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8C17 3 14.7 2 12 2a10 10 0 0 0-9 5.5l3.2 2.6c.8-2.4 3.1-4.2 5.8-4.2Z" /></svg>;
+  if (provider === "Apple") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.8 12.7c0-2.3 1.9-3.4 2-3.5a4.4 4.4 0 0 0-3.5-1.9c-1.5-.2-2.9.9-3.6.9-.8 0-1.9-.9-3.2-.9A4.7 4.7 0 0 0 4.6 9.7c-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.5 3.3 2.4 1.3-.1 1.8-.8 3.3-.8 1.5 0 2 .8 3.3.8 1.4 0 2.3-1.2 3.2-2.5a10 10 0 0 0 1.5-2.9 4.3 4.3 0 0 1-2.7-4.2Zm-2.4-7c.7-.9 1.2-2.1 1.1-3.3-1.1.1-2.4.7-3.1 1.6-.7.8-1.3 2-1.1 3.2 1.2.1 2.4-.6 3.1-1.5Z" /></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F35325" d="M2 2h9.5v9.5H2z" /><path fill="#81BC06" d="M12.5 2H22v9.5h-9.5z" /><path fill="#05A6F0" d="M2 12.5h9.5V22H2z" /><path fill="#FFBA08" d="M12.5 12.5H22V22h-9.5z" /></svg>;
+};
+
+export const Field = ({ label, children }) => (<label><span className="lbl">{label}</span>{children}</label>);
+export const Avatar = ({ name, cls = "" }) => <span className={"av " + cls}>{name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
+export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
+export function Sheet({ title, onClose, children }) {
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
+}
+export function Chat({ rx, me, dispatch, tall }) {
+  const [t, setT] = useState(""); const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [rx.chat.length]);
+  const go = (e) => { e.preventDefault(); if (!t.trim()) return; dispatch({ type: "chat", id: rx.id, msg: { from: me, text: t.trim(), at: now() } }); setT(""); };
+  return (
+    <div className={"chat" + (tall ? " tall" : "")}>
+      <div className="msgs" role="log" aria-live="polite">
+        {rx.chat.length === 0 && <div className="empty-chat"><span className="ibx"><Icon n="chat" /></span><b>Your conversation starts here</b><span className="muted">Send a message about this prescription.</span></div>}
+        {rx.chat.length > 0 && <div className="date-divider"><span>Today</span></div>}
+        {rx.chat.map((m, i) => (<div key={`${m.at}-${i}`} className={"msg" + (m.from === me ? " me" : "")}><span>{m.text}</span><small>{m.from === "doctor" ? "Doctor" : "Pharmacy"} · {m.at}</small></div>))}
+        <div ref={end} />
+      </div>
+      <form className="chat-compose" onSubmit={go}>
+        <input className="in" value={t} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" />
+        <button type="submit" className="btn send-btn" disabled={!t.trim()} aria-label="Send message"><Icon n="send" s={18} /><span>Send</span></button>
+      </form>
+    </div>
+  );
+}
+export function Messages({ s, dispatch, me, sel, setSel }) {
+  const cur = s.rx.find((r) => r.id === sel);
+  const [query, setQuery] = useState("");
+  const conversations = s.rx.filter((r) => `${r.patient} ${r.items.map((item) => item.drug).join(" ")}`.toLowerCase().includes(query.toLowerCase()));
+  const partner = me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Dr. Adaeze Okafor";
+  return (
+    <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
+      <aside className="tl">
+        <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{s.rx.length}</span></div>
+        <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
+        <div className="thread-list">
+          {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
+            <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => setSel(r.id)}>
+              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? last.text : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at : "—"}</em>
+            </button>); })}
+          {conversations.length === 0 && <div className="empty thread-empty">{s.rx.length ? "No conversations match that search." : "Conversations start when a prescription is sent."}</div>}
+        </div>
+      </aside>
+      <section className="cv" aria-label={cur ? `Conversation with ${cur.patient}` : "Conversation"}>
+        {cur ? (<>
+          <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div><span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span></div>
+          <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((i) => i.drug).join(", ")}</b><span className="muted">{cur.items.map((i) => i.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>
+          <Chat rx={cur} me={me} dispatch={dispatch} />
+        </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}
+      </section>
+    </section>
+  );
+}
+export const Tasks = ({ list }) => list.length === 0 ? null : (
+  <section className="task-section" aria-label="Needs your attention">
+    <div className="section-heading"><div><span className="eyebrow">PRIORITY QUEUE</span><h2 className="serif">Needs your attention</h2></div><span className="thread-count">{list.length}</span></div>
+    <div className="task-list">{list.map((t) => (<article key={t.k} className="tk"><span className="task-icon"><Icon n="doc" s={19} /></span><div><b>{t.t}</b><span className="muted">{t.d}</span></div><button className="btn sm" onClick={t.f}>{t.a}<span aria-hidden="true">→</span></button></article>))}</div>
+  </section>
+);
+export const Metrics = ({ items }) => (
+  <section className="stats" aria-label="Workspace summary">
+    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span><small>{item.detail}</small></div></div>))}
+  </section>
+);
+export const DashboardHero = ({ icon, children, caption }) => (
+  <section className="hero2">
+    <div className="hero-copy"><span className="pill"><span className="live-dot" />Today at a glance</span><h2 className="serif big">{children}</h2><p>{caption}</p></div>
+    <div className="hero-art" aria-hidden="true"><span className="hero-orbit orbit-one" /><span className="hero-orbit orbit-two" /><span className="hero-symbol"><Icon n={icon} s={30} /></span><span className="hero-art-label">CARELINK <i>·</i> CONNECTED CARE</span></div>
+  </section>
+);
+export const sentence = (n, one, many, none) => (n === 0 ? none : `${n} ${n === 1 ? one : many}`);

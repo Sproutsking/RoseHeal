@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AUTH, ROLES } from "../data/config.js";
 import { AuthIcon, Icon } from "../components/ui.jsx";
 
@@ -11,11 +12,26 @@ export default function AuthFlow({
   setTheme,
   onSelectRole,
   onChangeId,
-  onCheckId,
   onBackToRoles,
   onUseDifferentId,
   onSignIn,
+  onPasswordSignIn,
+  allowedRoles = ROLES,
+  onSendDoctorCode,
+  onVerifyDoctorCode,
+  onSubmitId,
+  userEmail,
+  onSignOut,
 }) {
+  const [passwordMode, setPasswordMode] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [doctorEmail, setDoctorEmail] = useState("");
+  const [doctorCode, setDoctorCode] = useState("");
+  const [doctorCodeSent, setDoctorCodeSent] = useState(false);
+  const sendDoctorCode = async () => {
+    if (await onSendDoctorCode(doctorEmail.trim())) setDoctorCodeSent(true);
+  };
   const toggle = <button className="ic" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Switch theme"><Icon n={theme === "light" ? "moon" : "sun"} /></button>;
 
   return (
@@ -24,37 +40,58 @@ export default function AuthFlow({
         <header className="bar"><div className="brand"><span className="mark" />CareLink</div>{toggle}</header>
         {step === "role" && (
           <>
-            <div className="hero"><p>Doctors, labs and pharmacies on one thread.</p></div>
-            <div className="roles">
-              {ROLES.map((item) => (
+            <div className="hero"><p>{allowedRoles.length === 1 && allowedRoles[0].key === "doctor" ? "A more connected way to care." : allowedRoles.length === 2 ? "Fastgate and Albany on one thread." : "Doctors, labs and pharmacies on one thread."}</p></div>
+            <div className={`roles roles-${allowedRoles.length}`}>
+              {allowedRoles.map((item) => (
                 <button key={item.key} className="role" onClick={() => onSelectRole(item)}>
                   <span className="ibx"><Icon n={item.icon} s={26} /></span>
-                  <div><b>{item.label}</b><span>{item.line}</span></div>
+                  <div><b>{item.key === "doctor" ? "Doctor registration" : item.name}</b>{item.key === "doctor" && <span>Verify your email, then submit your registration for review.</span>}</div>
                 </button>
               ))}
             </div>
+            {error && <p role="alert" className="st warn auth-error">{error}</p>}
           </>
         )}
         {step === "id" && role && (
           <div className="solo"><div className="gate">
-            <div className="gtop"><button className="ghost" onClick={onBackToRoles}>Back</button><div className="dots" aria-label="Step 2 of 3"><i className="on" /><i className="on" /><i /></div></div>
+            <div className="gtop"><button className="ghost" onClick={onSignOut}>Sign out</button><div className="dots" aria-label="Step 2 of 2"><i className="on" /><i className="on" /></div></div>
             <span className="pill lg"><Icon n={role.icon} s={16} />{role.label} mode</span>
-            <h2 className="serif">Enter your {role.idLabel}</h2>
-            <div className="idf" onKeyDown={(event) => { if (event.key === "Enter" && event.target.tagName === "INPUT") onCheckId(event); }}>
-              <input className="in idin" autoFocus placeholder={role.hint} aria-label={role.idLabel} value={id} onChange={(event) => onChangeId(event.target.value)} />
+            <h2 className="serif">Complete your registration</h2>
+            <p className="note">Signed in as {userEmail}. Your email is verified.</p>
+            <form className="idf" onSubmit={onSubmitId}>
+              <label className="field"><span className="lbl">{role.idLabel}</span><input className="in idin" autoFocus placeholder={role.hint} aria-label={role.idLabel} value={id} onChange={(event) => onChangeId(event.target.value)} /></label>
               {error && <p role="alert" className="st warn" style={{ margin: 0, justifySelf: "center" }}>{error}</p>}
-              <button onClick={onCheckId} className="btn wide" disabled={!id.trim() || checking}>{checking ? "Checking licence…" : "Continue"}</button>
-            </div>
-            <p className="note">Demo: any 4+ characters work.</p>
+              <button type="submit" className="btn wide" disabled={!id.trim() || checking}>{checking ? "Submitting…" : "Submit for manual verification"}</button>
+            </form>
+            <p className="note">Your registration will be reviewed manually. Entering an ID does not verify it.</p>
           </div></div>
         )}
         {step === "auth" && role && (
           <div className="solo"><div className="gate">
-            <div className="gtop"><button className="ghost" onClick={onUseDifferentId}>Back</button><div className="dots" aria-label="Step 3 of 3"><i className="on" /><i className="on" /><i className="on" /></div></div>
-            <span className="pill ok lg"><Icon n="shield" s={16} />ID verified · {id.trim().toUpperCase()}</span>
-            <h2 className="serif">Sign in</h2>
-            <div className="auth">{AUTH.map((provider) => (<button key={provider} onClick={() => onSignIn(provider)}><AuthIcon provider={provider} />Continue with {provider}</button>))}</div>
-            <button className="lnk" onClick={onUseDifferentId}>Use a different ID</button>
+            <div className="gtop"><button className="ghost" onClick={role.key === "doctor" ? onBackToRoles : onUseDifferentId}>Back</button><div className="dots" aria-label="Step 1 of 2"><i className="on" /><i /></div></div>
+            <span className="pill lg"><Icon n="shield" s={16} />{role.key === "doctor" ? "Doctor registration" : "Partner account"}</span>
+            <h2 className="serif">{role.key === "doctor" ? "Verify your email first" : "Sign in to your partner account"}</h2>
+            {role.key === "doctor" && (
+              <>
+                <form className="auth-password" onSubmit={(event) => { event.preventDefault(); doctorCodeSent ? onVerifyDoctorCode(doctorEmail.trim(), doctorCode) : sendDoctorCode(); }}>
+                  <label className="field"><span className="lbl">Email address</span><input className="in" type="email" autoComplete="email" required readOnly={doctorCodeSent} value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} /></label>
+                  {doctorCodeSent && <label className="field"><span className="lbl">Email verification code</span><input className="in" inputMode="numeric" autoComplete="one-time-code" required value={doctorCode} onChange={(event) => setDoctorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label>}
+                  <button className="btn wide" type="submit" disabled={checking || !doctorEmail.trim() || (doctorCodeSent && doctorCode.length !== 6)}>{checking ? "Please wait…" : doctorCodeSent ? "Verify email and continue" : "Email me a verification code"}</button>
+                </form>
+                {doctorCodeSent && <div><button type="button" className="lnk" disabled={checking} onClick={sendDoctorCode}>Resend code</button><button type="button" className="lnk" disabled={checking} onClick={() => { setDoctorCodeSent(false); setDoctorCode(""); }}>Change email</button></div>}
+                <p className="note">We verify your email and create your account before asking for your MDCN registration number.</p>
+              </>
+            )}
+            {passwordMode
+              ? <form className="auth auth-password" onSubmit={(event) => { event.preventDefault(); onPasswordSignIn(email.trim(), password); }}>
+                <label className="field"><span className="lbl">Account email</span><input className="in" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+                <label className="field"><span className="lbl">Password</span><input className="in" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+                <button className="btn wide" type="submit" disabled={checking || !email.trim() || !password}>{checking ? "Signing in…" : "Sign in with password"}</button>
+              </form>
+              : <div className="auth">{AUTH.map((provider) => (<button key={provider} disabled={checking} onClick={() => onSignIn(provider)}><AuthIcon provider={provider} />Continue with {provider}</button>))}</div>}
+            <button type="button" className="lnk" onClick={() => setPasswordMode(!passwordMode)}>{passwordMode ? "Use another sign-in method" : "Sign in with email and password"}</button>
+            {role.key !== "doctor" && <p className="note">Partner accounts are provisioned by a CareLink administrator.</p>}
+            {error && <p role="alert" className="st warn">{error}</p>}
           </div></div>
         )}
       </div>

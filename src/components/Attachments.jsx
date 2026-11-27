@@ -51,7 +51,7 @@ export function AttachmentPicker({ attachments, onChange }) {
     setError("");
     const additions = [];
     for (const file of files) {
-      const isImage = file.type.startsWith("image/");
+      const isImage = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
       const isPdf = file.type === "application/pdf" || (!file.type && /\.pdf$/i.test(file.name));
       if (!isImage && !isPdf) {
         setError(`${file.name}: choose an image or PDF.`);
@@ -90,14 +90,14 @@ export function AttachmentPicker({ attachments, onChange }) {
     <section className="attachment-picker" aria-label="Add attachments">
       <div className="attachment-picker-heading"><b>Attach to this request</b><span>{attachments.length}/{MAX_ATTACHMENTS}</span></div>
       <div className="attachment-controls">
-        <label className="btn sm line attachment-control">Take photo<input className="attachment-input" type="file" accept="image/*" capture="environment" aria-label="Take a photo" onChange={addFiles} disabled={!remaining} /></label>
-        <label className="btn sm line attachment-control">Choose files<input className="attachment-input" type="file" accept="image/*,.pdf,application/pdf" multiple aria-label="Choose images or PDFs" onChange={addFiles} disabled={!remaining} /></label>
+        <label className="btn sm line attachment-control">Take photo<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take a photo" onChange={addFiles} disabled={!remaining} /></label>
+        <label className="btn sm line attachment-control">Choose files<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp,.pdf,application/pdf" multiple aria-label="Choose images or PDFs" onChange={addFiles} disabled={!remaining} /></label>
       </div>
       <form className="attachment-link-form" onKeyDown={(event) => event.stopPropagation()} onSubmit={addLink}>
         <input className="in" type="url" aria-label="Cloud share link" placeholder="Paste Google Drive, Dropbox, or OneDrive link" value={link} onChange={(event) => setLink(event.target.value)} />
         <button type="submit" className="btn sm line" disabled={!link.trim() || !remaining}>Add link</button>
       </form>
-      <p className="note">Up to 8 images or PDFs (10 MB each) stay in this tab only; they are not uploaded and clear on refresh. Cloud links stay with their provider; recipients need access.</p>
+      <p className="note">Images and PDFs are stored in CareLink’s private file storage. Cloud links stay with their provider; recipients need access.</p>
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <div className="attachment-list">{attachments.map((attachment) => (
         <div className="attachment-row" key={attachment.id}>

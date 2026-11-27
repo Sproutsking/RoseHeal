@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NAVS, ROLES } from "../data/config.js";
 import { Avatar, Field, Icon } from "./ui.jsx";
 
-export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, children }) {
+export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
   const title = sec === "profile" ? "Profile" : items.find((i) => i.k === sec)?.l;
   const badge = (k) => (badges[k] > 0 ? <em className="bd">{badges[k]}</em> : null);
@@ -32,28 +32,49 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
               {menu && (<><div className="ov" onClick={() => setMenu(false)} />
                 <div className="menu" role="menu">
                   <div className="mh"><Avatar name={user.name} cls="sm" /><div><b>{user.name}</b><small>{R.label} · {user.id}</small></div></div>
+                  <div className="portal-links">
+                    <small>Switch workspace</small>
+                    <a role="menuitem" href="/doctors">Doctor portal</a>
+                    <a role="menuitem" href="/partners?role=lab">Fastgate Laboratory</a>
+                    <a role="menuitem" href="/partners?role=pharmacy">Albany Pharmacy</a>
+                    <a role="menuitem" href="/admin">Admin dashboard</a>
+                  </div>
                   <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
-                  <button role="menuitem" onClick={exit}><Icon n="swap" s={18} />Switch role</button>
-                  <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Log out</button>
+                  <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
                 </div></>)}
             </div>
           </div>
         </header>
-        <main className="page">{!["home", "msgs", "verify"].includes(sec) && <h1 className="ptitle serif">{title}</h1>}{children}</main>
+        <main className="page">{authError && <p className="workspace-error" role="alert">{authError}</p>}{!["home", "msgs", "verify"].includes(sec) && <h1 className="ptitle serif">{title}</h1>}{children}</main>
       </div>
     </div>
   );
 }
 
 export function Profile({ role, user, setUser, theme, setTheme }) {
-  const extra = { doctor: ["Specialty", "Clinic address"], lab: ["Opening hours", "Home pickup area"], pharmacy: ["Opening hours", "Delivery area"] }[role];
+  const [name, setName] = useState(user.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await setUser({ ...user, name });
+      if (!saved) setError("Profile could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <div style={{ maxWidth: 560 }}>
-      <div className="sw"><Avatar name={user.name} cls="lg" /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className="st ok">Licence verified (demo)</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
-      <Field label="Display name"><input className="in" value={user.name} onChange={(e) => setUser({ ...user, name: e.target.value })} /></Field>
-      {extra.map((x) => (<Field key={x} label={x}><input className="in" value={user.x?.[x] || ""} onChange={(e) => setUser({ ...user, x: { ...user.x, [x]: e.target.value } })} /></Field>))}
+    <form style={{ maxWidth: 560 }} onSubmit={save}>
+      <div className="sw"><Avatar name={user.name} cls="lg" /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending"}</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
+      <Field label="Display name"><input className="in" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+      {user.email && <Field label="Account email"><input className="in" value={user.email} readOnly /></Field>}
+      {error && <p className="attachment-error" role="alert">{error}</p>}
+      <div className="acts"><button className="btn" type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save profile"}</button></div>
       <span className="lbl">Appearance</span>
-      <div className="seg"><button aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
-    </div>
+      <div className="seg"><button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
+    </form>
   );
 }

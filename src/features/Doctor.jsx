@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf, TESTS } from "../data/config.js";
+import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
@@ -7,16 +7,17 @@ function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
-function NewRequest({ user, dispatch, onClose }) {
+function NewRequest({ s, user, dispatch, onClose }) {
   const [f, setF] = useState({ name: "", age: "", notes: "", tests: [], attachments: [], urgent: false }); const [made, setMade] = useState(null);
   const tog = (t) => setF((x) => ({ ...x, tests: x.tests.includes(t) ? x.tests.filter((y) => y !== t) : [...x.tests, t] }));
-  const send = (e) => { e.preventDefault(); const o = { id: rand(ALNUM, 6), orderCode: "LB-" + rand("0123456789", 4), patientCode: "PT-" + rand(ALNUM, 4), doctor: user.id, patient: f.name.trim(), age: f.age, tests: f.tests, notes: f.notes, attachments: f.attachments, urgent: f.urgent, status: "sent", results: null, at: now() }; dispatch({ type: "order+", order: o }); setMade(o); };
+  const send = async (e) => { e.preventDefault(); const o = { id: rand(ALNUM, 6), orderCode: "LB-" + rand("0123456789", 8), patientCode: "PT-" + rand(ALNUM, 8), doctor: user.id, patient: f.name.trim(), age: f.age, tests: f.tests, notes: f.notes, attachments: f.attachments, urgent: f.urgent, status: "sent", results: null, at: now() }; if (await dispatch({ type: "order+", order: o })) setMade(o); };
   if (made) return (<Sheet title="Request sent" onClose={onClose}><p className="sub">Give {made.patient} both codes.</p><div className="acts"><span className="code">{made.orderCode}</span><span className="code">{made.patientCode}</span></div><div className="acts"><button className="btn" onClick={onClose}>Done</button></div></Sheet>);
   return (
     <Sheet title="New lab request" onClose={onClose}>
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (send)(e); }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 90px", gap: 10 }}><Field label="Patient name"><input className="in" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field><Field label="Age"><input className="in" inputMode="numeric" value={f.age} onChange={(e) => setF({ ...f, age: e.target.value.replace(/\D/g, "").slice(0, 3) })} /></Field></div>
-        <span className="lbl">Tests</span><div className="chips">{TESTS.map((t) => (<button type="button" key={t} className="chip" aria-pressed={f.tests.includes(t)} onClick={() => tog(t)}>{t}</button>))}</div>
+        <span className="lbl">Tests offered by the lab</span><div className="chips">{s.catalogue.map(({ test }) => (<button type="button" key={test} className="chip" aria-pressed={f.tests.includes(test)} onClick={() => tog(test)}>{test}</button>))}</div>
+        {!s.catalogue.length && <p className="note">The lab has not published its test catalogue yet.</p>}
         <Field label="Clinical notes"><textarea className="in" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Symptoms, history" /></Field>
         <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
         <label style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 16 }}><input type="checkbox" checked={f.urgent} onChange={(e) => setF({ ...f, urgent: e.target.checked })} /> Mark urgent</label>
@@ -28,7 +29,7 @@ function NewRequest({ user, dispatch, onClose }) {
 function NewRx({ s, orderId, dispatch, onClose, onSent }) {
   const [oid, setOid] = useState(orderId || s.orders[0]?.id); const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]);
   const o = s.orders.find((x) => x.id === oid); const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const go = (e) => { e.preventDefault(); dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), orderId: o.id, patient: o.patient, items, attachments, interim: o.status !== "ready", status: "sent", note: "", chat: [] } }); onSent(); };
+  const go = async (e) => { e.preventDefault(); if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), orderId: o.id, patient: o.patient, items, attachments, interim: o.status !== "ready", status: "sent", note: "", chat: [] } })) onSent(); };
   return (
     <Sheet title="New prescription" onClose={onClose}>
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (go)(e); }}>
@@ -93,10 +94,10 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
       {sec === "rx" && (<>
         <div className="ph"><span /><button className="btn" onClick={() => setSheet({ k: "rx" })}>New prescription</button></div>
         {s.rx.length === 0 && <div className="empty">Prescriptions you send appear here.</div>}
-        {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug} — {i.how}</div>))}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div><button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
+        {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug} — {i.how}</div>))}{r.status === "substitute" && <p className="note">Pharmacy proposed: {r.note}</p>}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div>{r.status === "substitute" && <button className="btn sm" style={{ marginTop: 8 }} onClick={() => dispatch({ type: "rx:approve", id: r.id })}>Approve substitute</button>}<button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
-      {sheet?.k === "new" && <NewRequest user={user} dispatch={dispatch} onClose={() => setSheet(null)} />}
+      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} />}
       {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
     </>

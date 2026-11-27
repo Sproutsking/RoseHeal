@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { now, RX_STATUS } from "../data/config.js";
+import { RX_STATUS } from "../data/config.js";
 import { Avatar, DashboardHero, Icon, Messages, Metrics, sentence, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
@@ -8,7 +8,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
   const waiting = s.rx.filter((r) => r.status === "sent" || r.status === "substitute");
   useEffect(() => setBadges({ incoming: waiting.length }), [waiting.length]);
   const low = s.stock.filter((x) => x.qty < 10);
-  const propose = (r) => { const t = sub[r.id].trim(); dispatch({ type: "rx~", id: r.id, patch: { status: "substitute", note: t } }); dispatch({ type: "chat", id: r.id, msg: { from: "pharmacy", text: "Proposed substitute: " + t, at: now() } }); setSub({ ...sub, [r.id]: "" }); };
+  const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await dispatch({ type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub({ ...sub, [r.id]: "" }); };
   return (
     <>
       {sec === "home" && (<>
@@ -28,11 +28,11 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           <AttachmentList attachments={r.attachments} />
           <div className="rx-actions">
             {r.status === "sent" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "accepted" } })}>Accept as written</button>}
-            {r.status === "substitute" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "accepted" } })}>Doctor agreed</button>}
+            {r.status === "substitute" && <span className="note">Awaiting doctor approval</span>}
             {r.status === "accepted" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "dispensed" } })}>Mark dispensed</button>}
             <button className="btn sm line" onClick={() => { setSel(r.id); setSec("msgs"); }}>Chat with doctor</button>
           </div>
-          {r.status !== "accepted" && <div className="send rx-propose"><input className="in" placeholder="Suggest a substitute" aria-label="Substitute" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim()} onClick={() => propose(r)}>Propose</button></div>}
+          {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Suggest a substitute" aria-label="Substitute" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim()} onClick={() => propose(r)}>Propose</button></div>}
         </div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} />}

@@ -39,7 +39,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   const cur = s.rx.find((r) => r.id === sel);
   const [query, setQuery] = useState("");
   const conversations = s.rx.filter((r) => `${r.patient} ${r.items.map((item) => item.drug).join(" ")}`.toLowerCase().includes(query.toLowerCase()));
-  const partner = me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Dr. Adaeze Okafor";
+  const partner = me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor";
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">

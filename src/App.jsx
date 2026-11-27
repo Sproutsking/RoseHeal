@@ -1,50 +1,637 @@
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ROLES } from "./data/config.js";
-import { reducer, seed } from "./data/demo.js";
+import { loadWorkspace, persistAction } from "./data/workspace.js";
 import { Profile, Shell } from "./components/Shell.jsx";
 import AuthFlow from "./features/AuthFlow.jsx";
+import SecuritySetup from "./features/SecuritySetup.jsx";
+import MfaChallenge from "./features/MfaChallenge.jsx";
+import AdminDashboard from "./features/AdminDashboard.jsx";
 import Doctor from "./features/Doctor.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
+import { getSupabaseClient } from "./lib/supabase.js";
 
+const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
+const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
+const ENTRY_ROLES = {
+  "/doctors": ["doctor"],
+  "/partners": ["lab", "pharmacy"],
+};
+const APP_PATHS = new Set(["/doctors", "/partners", "/admin"]);
 
-export default function App() {
-  const [theme, setTheme] = useState("light"); const [role, setRole] = useState(null); const [step, setStep] = useState("role");
-  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb"); }, [theme]);
-  const [user, setUser] = useState(null); const [id, setId] = useState(""); const [chk, setChk] = useState(false); const [err, setErr] = useState("");
-  const [sec, setSec] = useState("home"); const [badges, setBadges] = useState({});
-  const [s, dispatch] = useReducer(reducer, null, seed);
-  const R = ROLES.find((r) => r.key === role);
-  const exit = () => { setUser(null); setRole(null); setStep("role"); setId(""); setErr(""); setChk(false); setSec("home"); setBadges({}); };
-  /* Demo checks. Replace with a server-side licence lookup and real OAuth
-     (Google / Apple / Microsoft) before going live. */
-  const checkId = (e) => { e.preventDefault(); if (id.trim().length < 4) return setErr("That ID looks too short. Check it and try again."); setErr(""); setChk(true); setTimeout(() => { setChk(false); setStep("auth"); }, 900); };
-  const signIn = (provider) => { setUser({ id: id.trim().toUpperCase(), provider, name: R.name, x: {} }); setSec("home"); };
-  const Screen = role && user ? SCREENS[role] : null;
+function Notice({ title, children, onSignOut, error }) {
+  return (
+    <div className="entry"><div className="wrap">
+      <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+      <div className="solo"><section className="gate">
+        <span className="pill lg"><span className="live-dot" />Account status</span>
+        <h2 className="serif">{title}</h2>
+        <p className="sub">{children}</p>
+        {error && <p className="st warn" role="alert">{error}</p>}
+        {onSignOut && <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>}
+      </section></div>
+    </div></div>
+  );
+}
+
+function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount, error }) {
+  const accountLabel = accountRole === "admin"
+    ? "Administrator"
+    : `${ROLES.find((item) => item.key === accountRole)?.name || "CareLink"} account`;
+  const portalLabel = route === "/admin" ? "administrator"
+    : route === "/partners" ? "partner"
+      : "doctor";
+
   return (
     <div className="cl" data-theme={theme}>
-      {Screen ? (
-        <Shell role={role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={exit} badges={badges}>
-          {sec === "profile" ? <Profile role={role} user={user} setUser={setUser} theme={theme} setTheme={setTheme} /> : <Screen sec={sec} s={s} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
-        </Shell>
-      ) : (
-        <AuthFlow
-          step={step}
-          role={R}
-          id={id}
-          error={err}
-          checking={chk}
-          theme={theme}
-          setTheme={setTheme}
-          onSelectRole={(item) => { setRole(item.key); setStep("id"); }}
-          onChangeId={(value) => { setId(value); setErr(""); }}
-          onCheckId={checkId}
-          onBackToRoles={() => { setRole(null); setStep("role"); setId(""); setErr(""); }}
-          onUseDifferentId={() => setStep("id")}
-          onSignIn={signIn}
-        />
-      )}
+      <div className="entry"><div className="wrap">
+        <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+        <div className="solo"><section className="gate">
+          <span className="pill lg">Separate portal access</span>
+          <h2 className="serif">You’re signed in to a different portal</h2>
+          <p className="sub">{email} is signed in as {accountLabel}, which is not authorized for this {portalLabel} portal.</p>
+          {error && <p className="st warn" role="alert">{error}</p>}
+          <button className="btn wide" style={{ marginTop: 22 }} onClick={onSwitchAccount}>Sign out and switch account</button>
+        </section></div>
+      </div></div>
+    </div>
+  );
+}
+
+function VerificationPending({ email, error, checking, onCheck, onSignOut }) {
+  return (
+    <div className="cl">
+      <div className="entry"><div className="wrap">
+        <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+        <div className="solo"><section className="gate" role="status" aria-live="polite">
+          <span className="pill lg"><span className="live-dot" />Manual review</span>
+          <h2 className="serif">Thank you for registering</h2>
+          <p className="sub">Your doctor application is received. Your signed-in session will stay here while we review your registration. After approval, you’ll complete the required security setup before entering the workspace.</p>
+          <p className="note" style={{ marginTop: 16 }}>{email}</p>
+          {error && <p role="alert" className="st warn">{error}</p>}
+          <button className="btn wide" style={{ marginTop: 20 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check verification status"}</button>
+          <button className="btn line wide" style={{ marginTop: 10 }} onClick={onSignOut}>Sign out</button>
+        </section></div>
+      </div></div>
+    </div>
+  );
+}
+
+export default function App() {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const [currentPath, setCurrentPath] = useState(path);
+  const isAdminRoute = currentPath === "/admin";
+  const isDoctorEntry = currentPath === "/doctors";
+  const isKnownPath = APP_PATHS.has(currentPath);
+  const [role, setRole] = useState(() => {
+    const queryRole = new URLSearchParams(window.location.search).get("role");
+    if (ENTRY_ROLES[currentPath]?.includes(queryRole)) return queryRole;
+    const requestedRole = sessionStorage.getItem("carelink.requested_role");
+    if (ENTRY_ROLES[currentPath]?.includes(requestedRole)) return requestedRole;
+    return currentPath === "/doctors" ? "doctor" : null;
+  });
+  const [step, setStep] = useState(() => (
+    currentPath === "/partners"
+    && ["lab", "pharmacy"].includes(new URLSearchParams(window.location.search).get("role"))
+      ? "auth"
+      : "role"
+  ));
+  const scope = isAdminRoute ? "admin" : role || (isDoctorEntry ? "doctor" : null);
+  const client = scope ? getSupabaseClient(scope) : null;
+  const allowedRoles = ENTRY_ROLES[currentPath]
+    ? ROLES.filter((item) => ENTRY_ROLES[currentPath].includes(item.key))
+    : [];
+  const [theme, setTheme] = useState("light");
+  const [id, setId] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(Boolean(client));
+  const [sessionUser, setSessionUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [adminContext, setAdminContext] = useState(null);
+  const [wrongPortal, setWrongPortal] = useState(null);
+  const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [badges, setBadges] = useState({});
+  const [sec, setSec] = useState("home");
+  const [pendingError, setPendingError] = useState("");
+  const [pendingChecking, setPendingChecking] = useState(false);
+
+  useEffect(() => {
+    const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (currentPath === "/lab" || currentPath === "/pharmacy") {
+      window.location.replace("/partners");
+    }
+  }, [currentPath]);
+
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb");
+  }, [theme]);
+
+  const loadAccount = useCallback(async (authUser) => {
+    if (!authUser) {
+      setSessionUser(null);
+      setProfile(null);
+      setAdminContext(null);
+      setWrongPortal(false);
+      setWorkspace(EMPTY_WORKSPACE);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setWrongPortal(null);
+    try {
+      if (isAdminRoute) {
+        const { data: context, error: contextError } = await client.rpc("admin_get_context");
+        if (contextError) throw contextError;
+        if (!context) {
+          const { data: currentProfile, error: profileError } = await client
+            .from("profiles")
+            .select("role")
+            .eq("id", authUser.id)
+            .maybeSingle();
+          if (profileError) throw profileError;
+          setWrongPortal(currentProfile?.role || null);
+        }
+        setSessionUser(authUser);
+        setProfile(null);
+        setAdminContext(context);
+        if (context) setWrongPortal(null);
+        setError(context ? "" : "This account is not authorized to use the administrator dashboard.");
+        return;
+      }
+
+      let { data: currentProfile, error: profileError } = await client
+        .from("profiles")
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+
+      if (!currentProfile) {
+        if (role !== "doctor" || !isDoctorEntry) {
+          await client.auth.signOut({ scope: "local" });
+          throw new Error("This account has not been provisioned. Partner access is invitation-only.");
+        }
+        setSessionUser(authUser);
+        setProfile(null);
+        setRole("doctor");
+        setStep("id");
+        setError("");
+        return;
+      }
+
+      if (currentProfile.role !== role) {
+        setSessionUser(authUser);
+        setProfile(currentProfile);
+        setWrongPortal(currentProfile.role);
+        return;
+      }
+
+      sessionStorage.removeItem("carelink.requested_role");
+      sessionStorage.removeItem("carelink.doctor_license");
+      setWrongPortal(null);
+      setSessionUser(authUser);
+      setProfile(currentProfile);
+      setRole(currentProfile.role);
+      setError("");
+      setPendingError("");
+      setWorkspaceLoading(currentProfile.verification_status === "active" && currentProfile.security_setup_complete);
+      if (currentProfile.verification_status === "pending") {
+        setStep("pending");
+      } else if (!currentProfile.security_setup_complete) {
+        setStep("security");
+      } else if (["authenticator", "both"].includes(currentProfile.security_method)) {
+        const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assuranceError) throw assuranceError;
+        setStep(assurance.currentLevel === "aal2" ? "account" : "mfa");
+      } else {
+        setStep("account");
+      }
+    } catch (caught) {
+      setSessionUser(null);
+      setProfile(null);
+      setAdminContext(null);
+      setWrongPortal(false);
+      setError(getErrorMessage(caught));
+      setStep("role");
+    } finally {
+      setLoading(false);
+    }
+  }, [client, currentPath, isAdminRoute, isDoctorEntry, role]);
+
+  useEffect(() => {
+    if (!isKnownPath) return undefined;
+    if (!client && !(currentPath === "/partners" && !role)) {
+      setLoading(false);
+      return undefined;
+    }
+    setLoading(true);
+    let active = true;
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => {
+        if (active) loadAccount(session?.user ?? null).catch((caught) => {
+          setError(getErrorMessage(caught));
+          setLoading(false);
+        });
+      }, 0);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [client, isKnownPath, loadAccount]);
+
+  const refreshWorkspace = useCallback(async (showLoading = false) => {
+    if (!profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return;
+    if (showLoading) setWorkspaceLoading(true);
+    setWorkspaceError("");
+    try {
+      if (["authenticator", "both"].includes(profile.security_method)) {
+        const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assuranceError) throw assuranceError;
+        if (assurance.currentLevel !== "aal2") {
+          setWorkspace(EMPTY_WORKSPACE);
+          return;
+        }
+      }
+      const current = await loadWorkspace(client, profile.role, sessionUser.id, profile.organization_id);
+      setWorkspace(current);
+    } catch (caught) {
+      setWorkspaceError(getErrorMessage(caught));
+    } finally {
+      if (showLoading) setWorkspaceLoading(false);
+    }
+  }, [client, profile, sessionUser]);
+
+  useEffect(() => {
+    refreshWorkspace(true);
+  }, [refreshWorkspace]);
+
+  useEffect(() => {
+    if (!client || !profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
+    let active = true;
+    const tables = ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "pharmacy_stock"];
+    const channel = client.channel(`workspace:${sessionUser.id}`);
+    for (const table of tables) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
+        if (active) refreshWorkspace();
+      });
+    }
+    channel.subscribe((status) => {
+      if (active && (status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
+        setWorkspaceError("Live updates are unavailable. Reload the workspace to check for changes.");
+      }
+    });
+    return () => {
+      active = false;
+      client.removeChannel(channel);
+    };
+  }, [client, profile, refreshWorkspace, sessionUser]);
+
+  useEffect(() => {
+    if (!profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") refreshWorkspace();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [profile, refreshWorkspace, sessionUser]);
+
+  const signOut = useCallback(async () => {
+    setError("");
+    try {
+      const { error: signOutError } = await client.auth.signOut({ scope: "local" });
+      if (signOutError) throw signOutError;
+    } catch (caught) {
+      setError(`Sign out failed: ${getErrorMessage(caught)}`);
+      return;
+    }
+    setSessionUser(null);
+    setProfile(null);
+    setAdminContext(null);
+    setWrongPortal(false);
+    setRole(null);
+    setStep("role");
+    setId("");
+    setWorkspace(EMPTY_WORKSPACE);
+    setSec("home");
+    setError("");
+    sessionStorage.removeItem("carelink.requested_role");
+    sessionStorage.removeItem("carelink.doctor_license");
+  }, [client]);
+
+  const selectRole = (item) => {
+    setRole(item.key);
+    setSessionUser(null);
+    setProfile(null);
+    setAdminContext(null);
+    setWorkspace(EMPTY_WORKSPACE);
+    setWrongPortal(null);
+    setLoading(true);
+    setError("");
+    sessionStorage.setItem("carelink.requested_role", item.key);
+    setStep("auth");
+  };
+
+  const submitDoctorRegistration = async (event) => {
+    event.preventDefault();
+    if (!sessionUser?.id || !sessionUser.email) {
+      setError("Sign in with a verified email before submitting your registration.");
+      return;
+    }
+    if (!sessionUser.email_confirmed_at && !sessionUser.confirmed_at) {
+      setError("Verify your email with a one-time code before submitting your registration.");
+      return;
+    }
+    if (!id.trim()) {
+      setError("Enter your MDCN registration number.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { error: registerError } = await client.rpc("register_doctor", {
+        p_license_number: id.trim().toUpperCase(),
+      });
+      if (registerError) throw registerError;
+      const { data: createdProfile, error: profileError } = await client
+        .from("profiles")
+        .select("*")
+        .eq("id", sessionUser.id)
+        .single();
+      if (profileError) throw profileError;
+      setProfile(createdProfile);
+      setRole("doctor");
+      setStep("pending");
+      setPendingError("");
+      sessionStorage.removeItem("carelink.requested_role");
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signIn = async (provider) => {
+    if (!client) return;
+    setBusy(true);
+    setError("");
+    sessionStorage.setItem("carelink.requested_role", role);
+    const providerId = provider === "Microsoft" ? "azure" : provider.toLowerCase();
+    try {
+      const { error: authError } = await client.auth.signInWithOAuth({
+        provider: providerId,
+        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+      });
+      if (authError) {
+        setError(getErrorMessage(authError));
+        setBusy(false);
+      }
+    } catch (authError) {
+      setError(getErrorMessage(authError));
+      setBusy(false);
+    }
+  };
+
+  const signInWithPassword = async (email, password) => {
+    if (!client) return;
+    setBusy(true);
+    setError("");
+    sessionStorage.setItem("carelink.requested_role", role);
+    try {
+      const { error: authError } = await client.auth.signInWithPassword({ email, password });
+      if (authError) {
+        setError(getErrorMessage(authError));
+        setBusy(false);
+      }
+    } catch (authError) {
+      setError(getErrorMessage(authError));
+      setBusy(false);
+    }
+  };
+
+  const sendDoctorCode = async (email) => {
+    if (!client) return false;
+    setBusy(true);
+    setError("");
+    sessionStorage.setItem("carelink.requested_role", "doctor");
+    try {
+      const { error: sendError } = await client.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+        },
+      });
+      if (sendError) throw sendError;
+      return true;
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verifyDoctorCode = async (email, token) => {
+    if (!client) return;
+    setBusy(true);
+    setError("");
+    sessionStorage.setItem("carelink.requested_role", "doctor");
+    try {
+      const { error: verifyError } = await client.auth.verifyOtp({
+        email,
+        token,
+        type: "email",
+      });
+      if (verifyError) throw verifyError;
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refreshPendingProfile = useCallback(async () => {
+    if (!sessionUser || profile?.role !== "doctor" || profile.verification_status !== "pending") return;
+    setPendingChecking(true);
+    setPendingError("");
+    try {
+      const { data: freshProfile, error: profileError } = await client
+        .from("profiles")
+        .select("*")
+        .eq("id", sessionUser.id)
+        .single();
+      if (profileError) throw profileError;
+      setProfile(freshProfile);
+      if (freshProfile.verification_status === "active") {
+        setRole(freshProfile.role);
+        if (!freshProfile.security_setup_complete) {
+          setStep("security");
+        } else if (["authenticator", "both"].includes(freshProfile.security_method)) {
+          const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (assuranceError) throw assuranceError;
+          setStep(assurance.currentLevel === "aal2" ? "account" : "mfa");
+        } else {
+          setStep("account");
+        }
+      }
+    } catch (caught) {
+      setPendingError(getErrorMessage(caught));
+    } finally {
+      setPendingChecking(false);
+    }
+  }, [client, profile, sessionUser]);
+
+  useEffect(() => {
+    if (profile?.role !== "doctor" || profile.verification_status !== "pending") return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshPendingProfile();
+    }, 15000);
+    window.addEventListener("focus", refreshPendingProfile);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshPendingProfile);
+    };
+  }, [profile, refreshPendingProfile]);
+
+  const completeSecurity = async () => {
+    const { data: freshProfile, error: profileError } = await client
+      .from("profiles")
+      .select("*")
+      .eq("id", sessionUser.id)
+      .single();
+    if (profileError) {
+      setError(getErrorMessage(profileError));
+      throw profileError;
+    }
+    setProfile(freshProfile);
+    setStep("account");
+  };
+
+  const dispatch = async (action) => {
+    setWorkspaceError("");
+    try {
+      await persistAction(client, action, {
+        role: profile.role,
+        userId: sessionUser.id,
+        organizationId: profile.organization_id,
+      });
+      await refreshWorkspace();
+      return true;
+    } catch (caught) {
+      await refreshWorkspace();
+      setWorkspaceError(getErrorMessage(caught));
+      return false;
+    }
+  };
+
+  const updateProfile = async (displayName) => {
+    const { error: updateError } = await client.from("profiles")
+      .update({ display_name: displayName.trim() })
+      .eq("id", sessionUser.id);
+    if (updateError) {
+      setWorkspaceError(getErrorMessage(updateError));
+      return false;
+    }
+    setProfile({ ...profile, display_name: displayName.trim() });
+    return true;
+  };
+
+  if (currentPath === "/lab" || currentPath === "/pharmacy") return null;
+  if (!isKnownPath) {
+    return <Notice title="Portal link required">
+      This address does not open a CareLink workspace. Use the exact portal link provided for your account.
+    </Notice>;
+  }
+  if (!client) {
+    return <Notice title="Connect CareLink to Supabase">
+      No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
+    </Notice>;
+  }
+  if (loading) return <Notice title="Loading secure session">Checking your authenticated account…</Notice>;
+  if (wrongPortal) {
+    return <PortalAccessNotice
+      accountRole={wrongPortal}
+      route={currentPath}
+      email={sessionUser?.email}
+      theme={theme}
+      error={error}
+      onSwitchAccount={signOut}
+    />;
+  }
+  if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} onSignOut={signOut} />;
+  if (sessionUser && profile && profile.verification_status === "pending") {
+    if (profile.role === "doctor") {
+      return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} />;
+    }
+    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" onSignOut={signOut} error={error}>Your partner account is awaiting activation by a CareLink administrator.</Notice></div>;
+  }
+  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} onComplete={completeSecurity} /></div>;
+  if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} /></div>;
+  if (sessionUser && profile && profile.verification_status === "suspended") {
+    return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" onSignOut={signOut} error={error}>Contact your CareLink administrator for assistance.</Notice></div>;
+  }
+  if (sessionUser && profile && profile.verification_status === "active") {
+    const Screen = SCREENS[profile.role];
+    const user = {
+      name: profile.display_name || sessionUser.email || "CareLink user",
+      id: profile.license_number || sessionUser.email,
+      email: sessionUser.email,
+      provider: sessionUser.app_metadata?.provider || "OAuth",
+      verificationStatus: profile.verification_status,
+    };
+    return (
+      <div className="cl" data-theme={theme}>
+        {workspaceLoading ? <Notice title="Loading your workspace">Fetching only the cases and partner data your account is allowed to access…</Notice> : (
+          <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error}>
+            {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
+            {sec === "profile"
+              ? <Profile role={profile.role} user={user} setUser={(next) => updateProfile(next.name)} theme={theme} setTheme={setTheme} />
+              : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
+          </Shell>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="cl" data-theme={theme}>
+      <AuthFlow
+        step={step}
+        role={ROLES.find((item) => item.key === role)}
+        allowedRoles={allowedRoles}
+        id={id}
+        userEmail={sessionUser?.email}
+        error={error}
+        checking={busy}
+        theme={theme}
+        setTheme={setTheme}
+        onSelectRole={selectRole}
+        onChangeId={(value) => { setId(value); setError(""); }}
+        onSubmitId={submitDoctorRegistration}
+        onBackToRoles={() => { setRole(null); setStep("role"); setId(""); setError(""); }}
+        onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}
+        onSignIn={signIn}
+        onPasswordSignIn={signInWithPassword}
+        onSendDoctorCode={sendDoctorCode}
+        onVerifyDoctorCode={verifyDoctorCode}
+        onSignOut={signOut}
+      />
     </div>
   );
 }

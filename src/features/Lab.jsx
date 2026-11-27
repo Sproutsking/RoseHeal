@@ -5,17 +5,26 @@ import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [q, setQ] = useState(""); const [nt, setNt] = useState("");
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState("");
   const by = (st) => s.orders.filter((o) => o.status === st);
   const open = by("verified").length + by("processing").length;
   useEffect(() => setBadges({ queue: open }), [open]);
-  const verify = (e) => {
-    e.preventDefault(); const hit = s.orders.find((o) => o.orderCode === c.o.trim().toUpperCase() && o.patientCode === c.p.trim().toUpperCase());
-    if (!hit) return setErr("Codes don’t match. Check both with the patient.");
-    if (hit.status !== "sent") return setErr("This request was already verified.");
-    dispatch({ type: "order~", id: hit.id, patch: { status: "verified" } }); setErr(""); setOk(hit); setC({ o: "", p: "" });
+  const verify = async (e) => {
+    e.preventDefault();
+    setOk(null);
+    setErr("");
+    const saved = await dispatch({ type: "order:verify", requestCode: c.o.trim().toUpperCase(), patientCode: c.p.trim().toUpperCase() });
+    if (saved) { setErr(""); setOk(true); setC({ o: "", p: "" }); }
   };
-  const release = (o) => { dispatch({ type: "order~", id: o.id, patch: { status: "ready", results: o.tests.map((t) => ({ t, v: vals[o.id + t] || "—" })) } }); setEnt(null); };
+  const release = async (o) => {
+    const results = o.tests.map((test) => ({ t: test, v: vals[o.id + test]?.trim() || "" }));
+    if (results.some((result) => !result.v)) {
+      setResultErr("Enter a result for every requested test.");
+      return;
+    }
+    setResultErr("");
+    if (await dispatch({ type: "order~", id: o.id, patch: { status: "ready", results } })) setEnt(null);
+  };
   const Card = ({ o, children }) => (<article className="cd">
     <div className="cd-head"><Avatar name={o.patient} /><div className="cd-patient"><b>{o.patient}</b><span className="code">{o.orderCode}</span></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
     <div className="cd-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.join(", ")}</p></div>
@@ -45,7 +54,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           {err && <p role="alert" className="st warn" style={{ margin: 0 }}>{err}</p>}
           <button onClick={verify} className="btn" disabled={!c.o || !c.p}>Verify and accept</button>
         </div>
-        {ok && <div className="cd" style={{ marginTop: 20, textAlign: "left" }}><span className="st ok">Verified. The patient can leave.</span><div><b>{ok.patient}</b></div><div className="muted">{ok.tests.join(", ")}</div></div>}
+        {ok && <div className="cd" style={{ marginTop: 20, textAlign: "left" }}><span className="st ok">Patient verification complete. The request is now in the lab queue.</span></div>}
       </div>)}
       {sec === "queue" && (<div className="board">
         <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" onClick={() => dispatch({ type: "order~", id: o.id, patch: { status: "processing" } })}>Start processing</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>
@@ -63,7 +72,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
         <p className="note">₦ price · hours</p>
         <div className="send" style={{ marginTop: 12 }} onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") ((e) => { e.preventDefault(); dispatch({ type: "cat+", test: nt.trim() }); setNt(""); })(e); }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(e) => setNt(e.target.value)} /><button onClick={(e) => { e.preventDefault(); dispatch({ type: "cat+", test: nt.trim() }); setNt(""); }} className="btn sm" disabled={!nt.trim()}>Add</button></div>
       </>)}
-      {entO && (<Sheet title={entO.patient} onClose={() => setEnt(null)}>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}<div className="acts"><button className="btn" onClick={() => release(entO)}>Send to doctor</button></div></Sheet>)}
+      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" onClick={() => release(entO)}>Send to doctor</button></div></Sheet>)}
     </>
   );
 }

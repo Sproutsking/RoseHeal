@@ -1,7 +1,7 @@
 export const ROLES = [
-  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "Doctor ID", hint: "e.g. MDCN-48213", name: "Dr. Adaeze Okafor", icon: "steth" },
-  { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", idLabel: "Lab licence ID", hint: "e.g. LAB-0091", name: "Fastgate Diagnostic Laboratory", icon: "flask" },
-  { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", idLabel: "Pharmacy licence ID", hint: "e.g. PCN-7720", name: "Albany Pharmacy", icon: "pill" },
+  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "MDCN registration number", hint: "e.g. MDCN registration number", name: "Doctor", icon: "steth" },
+  { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", name: "Fastgate Diagnostic Laboratory", icon: "flask" },
+  { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", name: "Albany Pharmacy", icon: "pill" },
 ];
 /* FUTURE ROLES — switch on after the pilot ----------------------------------
   nurse      Sees nearby patient signals on a radar, accepts, gives first response,
@@ -43,15 +43,25 @@ export const P = {
   steth: "M6 3v6a4 4 0 0 0 8 0V3M10 13v2a5 5 0 0 0 10 0v-1M20 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4", shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 };
 
-export const TESTS = ["Full blood count", "Malaria parasite", "Typhoid (Widal)", "Blood glucose", "Urinalysis", "Liver function", "Kidney function", "Lipid profile", "HIV screen", "Pregnancy test", "COVID-19 antigen", "Hepatitis B"];
-
 export const AUTH = ["Google", "Apple", "Microsoft"];
 
 export const STEPS = ["Requested", "At lab", "Processing", "Results", "Prescribed", "Dispensed"];
 export const STATUS = { sent: "Waiting for patient at lab", verified: "Verified", processing: "Processing", ready: "Results ready" };
 export const RX_STATUS = { sent: "Sent", accepted: "Accepted", substitute: "Substitute proposed", dispensed: "Dispensed" };
 export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const rand = (set, n) => Array.from({ length: n }, () => set[Math.floor(Math.random() * set.length)]).join("");
+export const rand = (set, n) => {
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random number generation is unavailable.");
+  const limit = Math.floor(256 / set.length) * set.length;
+  const values = [];
+  while (values.length < n) {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(Math.max(8, n - values.length)));
+    for (const byte of bytes) {
+      if (byte < limit) values.push(set[byte % set.length]);
+      if (values.length === n) break;
+    }
+  }
+  return values.join("");
+};
 export const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const naira = (n) => "₦" + Number(n || 0).toLocaleString();
 export const stageOf = (o, s) => { const r = s.rx.filter((x) => x.orderId === o.id); return r.some((x) => x.status === "dispensed") ? 5 : r.length ? 4 : { sent: 0, verified: 1, processing: 2, ready: 3 }[o.status]; };

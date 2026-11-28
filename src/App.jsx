@@ -554,9 +554,13 @@ export default function App() {
 
   if (currentPath === "/lab" || currentPath === "/pharmacy") return null;
   if (!isKnownPath) {
-    return <Notice title="Portal link required">
-      This address does not open a CareLink workspace. Use the exact portal link provided for your account.
-    </Notice>;
+    return (
+      <div className="cl" data-theme={theme}>
+        <Notice title="Portal link required">
+          This address does not open a CareLink workspace. Use the exact portal link provided for your account.
+        </Notice>
+      </div>
+    );
   }
   if (!client) {
     return <Notice title="Connect CareLink to Supabase">

@@ -19,7 +19,7 @@ Use only the dedicated entry links: `/doctors` is doctor-only, `/partners` offer
 ## Supabase setup
 
 1. The migrations are already applied to the configured Supabase project. Keep the local filenames aligned with the applied versions in `supabase/migrations/`.
-2. Configure Google, Apple, and Microsoft/Azure OAuth in Supabase Auth. Add the deployed `/doctors`, `/partners`, and `/admin` URLs to the allowed redirect URLs (and corresponding localhost URLs for development).
+2. In Supabase Auth → URL Configuration, set the Site URL to the deployed origin (for example, `https://albanydemo.vercel.app`) and add `https://albanydemo.vercel.app/**` to the allowed Redirect URLs. Add `http://localhost:5173/**` for local development. This app sends sign-in callbacks back to `/doctors`, `/partners`, or `/admin`; configure OAuth providers to use Supabase's `/auth/v1/callback` URL shown in the provider settings.
 3. Configure custom SMTP and the Magic Link / Email OTP template to send `{{ .Token }}`. Doctor registration uses an email code to authenticate before collecting the MDCN registration number.
 4. Configure the production password policy and test OAuth, email OTP, TOTP enrollment/challenge, private file access, and RLS with separate doctor, lab, and pharmacy accounts.
 5. After separate partner agreements, invite each partner user in Supabase Auth. In the SQL editor, activate only the contracted organizations and associate the invited Auth user IDs with their organizations. Example (replace the IDs with the invited users' Auth UUIDs):

@@ -231,7 +231,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isKnownPath) return undefined;
-    if (!client && !(currentPath === "/partners" && !role)) {
+    if (!client) {
       setLoading(false);
       return undefined;
     }

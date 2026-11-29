@@ -29,7 +29,10 @@ function AdminSignIn({ client, error }) {
     try {
       const { error: sendError } = await client.auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: false },
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}/admin`,
+        },
       });
       if (sendError) throw sendError;
       setCodeSent(true);

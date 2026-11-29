@@ -12,6 +12,7 @@ import Pharmacy from "./features/Pharmacy.jsx";
 import { getSupabaseClient } from "./lib/supabase.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
+const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
 const ENTRY_ROLES = {
@@ -151,7 +152,19 @@ export default function App() {
     setWrongPortal(null);
     try {
       if (isAdminRoute) {
-        const { data: context, error: contextError } = await client.rpc("admin_get_context");
+        let { data: context, error: contextError } = await client.rpc("admin_get_context");
+        if (contextError && isExpiredJwtError(contextError)) {
+          const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
+          if (refreshError || !refreshed.session) {
+            await client.auth.signOut({ scope: "local" });
+            throw new Error("Your administrator session expired. Please sign in again.");
+          }
+          ({ data: context, error: contextError } = await client.rpc("admin_get_context"));
+        }
+        if (contextError && isExpiredJwtError(contextError)) {
+          await client.auth.signOut({ scope: "local" });
+          throw new Error("Your administrator session expired. Please sign in again.");
+        }
         if (contextError) throw contextError;
         const { data: assurance, error: assuranceError } = context
           ? await client.auth.mfa.getAuthenticatorAssuranceLevel()
@@ -318,8 +331,8 @@ export default function App() {
     };
   }, [profile, refreshWorkspace, sessionUser]);
 
-  const signOut = useCallback(async () => {
-    setError("");
+  const signOut = useCallback(async (reason = "") => {
+    setError(reason);
     try {
       const { error: signOutError } = await client.auth.signOut({ scope: "local" });
       if (signOutError) throw signOutError;
@@ -336,7 +349,7 @@ export default function App() {
     setId("");
     setWorkspace(EMPTY_WORKSPACE);
     setSec("home");
-    setError("");
+    setError(reason);
     sessionStorage.removeItem("carelink.requested_role");
     sessionStorage.removeItem("carelink.doctor_license");
   }, [client]);

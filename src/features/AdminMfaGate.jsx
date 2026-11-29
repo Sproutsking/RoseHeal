@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 
 export default function AdminMfaGate({ client, onVerified, onSignOut, externalError }) {
   const [factor, setFactor] = useState(null);
@@ -7,24 +9,38 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    client.auth.mfa.listFactors().then(({ data, error: listError }) => {
-      if (!active) return;
-      if (listError) {
-        setError(listError.message);
-      } else {
-        const factors = data.totp || [];
-        setFactor(factors.find((item) => item.status === "verified") || factors.find((item) => item.status === "unverified") || null);
+  const loadFactors = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      let { data, error: listError } = await client.auth.mfa.listFactors();
+      if (listError && isExpiredJwtError(listError)) {
+        const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
+        if (refreshError || !refreshed.session) {
+          await onSignOut("Your administrator session expired. Please sign in again.");
+          return;
+        }
+        ({ data, error: listError } = await client.auth.mfa.listFactors());
       }
-      setLoading(false);
-    }).catch((caught) => {
-      if (!active) return;
+      if (listError && isExpiredJwtError(listError)) {
+        await onSignOut("Your administrator session expired. Please sign in again.");
+        return;
+      }
+      if (listError) throw listError;
+      const factors = data.all || [];
+      setFactor(factors.find((item) => item.factor_type === "totp" && item.status === "verified")
+        || factors.find((item) => item.factor_type === "totp" && item.status === "unverified")
+        || null);
+    } catch (caught) {
       setError(caught.message || "Could not load administrator authentication factors.");
+    } finally {
       setLoading(false);
-    });
-    return () => { active = false; };
-  }, [client]);
+    }
+  }, [client, onSignOut]);
+
+  useEffect(() => {
+    loadFactors();
+  }, [loadFactors]);
 
   const enroll = async () => {
     const { data, error: enrollError } = await client.auth.mfa.enroll({
@@ -94,7 +110,9 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
             <span className="pill ok lg">Administrator security</span>
             <h2 className="serif">Authenticator verification required</h2>
             <p className="note">Administrator access and every privileged database operation require a verified authenticator code.</p>
-            {loading ? <p className="note">Checking your authenticator…</p> : !factor ? (
+            {loading ? <p className="note">Checking your authenticator…</p> : !factor && error ? (
+              <button className="btn wide" disabled={busy} onClick={loadFactors}>{busy ? "Checking…" : "Retry authenticator check"}</button>
+            ) : !factor ? (
               <button className="btn wide" disabled={busy} onClick={async () => {
                 setBusy(true);
                 setError("");

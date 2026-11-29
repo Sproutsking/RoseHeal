@@ -153,7 +153,14 @@ export default function App() {
       if (isAdminRoute) {
         const { data: context, error: contextError } = await client.rpc("admin_get_context");
         if (contextError) throw contextError;
-        if (!context) {
+        const { data: assurance, error: assuranceError } = context
+          ? await client.auth.mfa.getAuthenticatorAssuranceLevel()
+          : { data: null, error: null };
+        if (assuranceError) throw assuranceError;
+        const adminAccess = context
+          ? { ...context, mfa_required: assurance?.currentLevel !== "aal2" }
+          : null;
+        if (!adminAccess) {
           const { data: currentProfile, error: profileError } = await client
             .from("profiles")
             .select("role")
@@ -164,9 +171,9 @@ export default function App() {
         }
         setSessionUser(authUser);
         setProfile(null);
-        setAdminContext(context);
-        if (context) setWrongPortal(null);
-        setError(context ? "" : "This account is not authorized to use the administrator dashboard.");
+        setAdminContext(adminAccess);
+        if (adminAccess) setWrongPortal(null);
+        setError(adminAccess ? "" : "This account is not authorized to use the administrator dashboard.");
         return;
       }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AUTH } from "../data/config.js";
 import { AuthIcon } from "../components/ui.jsx";
+import AdminMfaGate from "./AdminMfaGate.jsx";
 
 const PRESETS = [
   { value: "manager", label: "Manager — team and doctor review" },
@@ -215,6 +216,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         setLoadError(contextError.message);
         return;
       }
+      if (currentContext?.mfa_required) {
+        setContext(currentContext);
+        setApplications([]);
+        setTeam([]);
+        setTiers([]);
+        return;
+      }
       if (!currentContext?.can_view_dashboard) {
         setContext(null);
         setApplications([]);
@@ -276,6 +284,11 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setLoading(false);
     }
   }, [authorized, client, context]);
+
+  const acceptVerifiedContext = (verifiedContext) => {
+    setContext(verifiedContext);
+    setLoadError("");
+  };
 
   useEffect(() => {
     loadData();
@@ -398,6 +411,15 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setBusyId("");
     }
   };
+
+  if (user && context?.mfa_required) {
+    return <AdminMfaGate
+      client={client}
+      onVerified={acceptVerifiedContext}
+      onSignOut={onSignOut}
+      externalError={error}
+    />;
+  }
 
   if (!user || !authorized) {
     return (

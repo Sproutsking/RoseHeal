@@ -562,7 +562,7 @@ export default function App() {
       </div>
     );
   }
-  if (!client) {
+  if (!client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect CareLink to Supabase">
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;

@@ -12,14 +12,14 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
     <div className="app">
       {/* Tablet rail + phone bottom bar. Max five items, profile never in the nav. */}
       <aside className="side">
-        <div className="brandwrap"><span className="mark" /><span className="brandname">CareLink</span></div>
+        <div className="brandwrap"><span className="mark" /><span className="brandname">RoseHeal</span></div>
         <nav className="nav" aria-label="Main">
           {items.map((i) => (<button key={i.k} className="nv" title={i.l} aria-current={sec === i.k ? "page" : undefined} onClick={() => go(i.k)}><span className="ib"><Icon n={i.i} /></span>{labels(i)}{badge(i.k)}</button>))}
         </nav>
       </aside>
       <div className="main">
         <header className="top">
-          <div className="brandD"><span className="mark" />CareLink</div>
+          <div className="brandD"><span className="mark" />RoseHeal</div>
           <div className="ttl"><span className="mark" /><h1 className="serif">{title}</h1></div>
           {/* Laptop + desktop: navigation moves into the header as a centred pill bar. */}
           <nav className="tnav" aria-label="Main">

@@ -97,7 +97,7 @@ export function AttachmentPicker({ attachments, onChange }) {
         <input className="in" type="url" aria-label="Cloud share link" placeholder="Paste Google Drive, Dropbox, or OneDrive link" value={link} onChange={(event) => setLink(event.target.value)} />
         <button type="submit" className="btn sm line" disabled={!link.trim() || !remaining}>Add link</button>
       </form>
-      <p className="note">Images and PDFs are stored in CareLink’s private file storage. Cloud links stay with their provider; recipients need access.</p>
+      <p className="note">Images and PDFs are stored in RoseHeal’s private file storage. Cloud links stay with their provider; recipients need access.</p>
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <div className="attachment-list">{attachments.map((attachment) => (
         <div className="attachment-row" key={attachment.id}>

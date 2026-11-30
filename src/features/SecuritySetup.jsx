@@ -40,7 +40,7 @@ export default function SecuritySetup({ client, user, onComplete }) {
   const startAuthenticator = () => run(async () => {
     const { data, error: enrollError } = await client.auth.mfa.enroll({
       factorType: "totp",
-      friendlyName: "CareLink authenticator",
+      friendlyName: "RoseHeal authenticator",
     });
     if (enrollError) throw enrollError;
     setFactor(data);

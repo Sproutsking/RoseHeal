@@ -37,7 +37,7 @@ export default function AuthFlow({
   return (
     <div className="entry">
       <div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />CareLink</div>{toggle}</header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div>{toggle}</header>
         {step === "role" && (
           <>
             <div className="hero"><p>{allowedRoles.length === 1 && allowedRoles[0].key === "doctor" ? "A more connected way to care." : allowedRoles.length === 2 ? "Fastgate and Albany on one thread." : "Doctors, labs and pharmacies on one thread."}</p></div>
@@ -90,7 +90,7 @@ export default function AuthFlow({
               </form>
               : <div className="auth">{AUTH.map((provider) => (<button key={provider} disabled={checking} onClick={() => onSignIn(provider)}><AuthIcon provider={provider} />Continue with {provider}</button>))}</div>}
             <button type="button" className="lnk" onClick={() => setPasswordMode(!passwordMode)}>{passwordMode ? "Use another sign-in method" : "Sign in with email and password"}</button>
-            {role.key !== "doctor" && <p className="note">Partner accounts are provisioned by a CareLink administrator.</p>}
+            {role.key !== "doctor" && <p className="note">Partner accounts are provisioned by a RoseHeal administrator.</p>}
             {error && <p role="alert" className="st warn">{error}</p>}
           </div></div>
         )}

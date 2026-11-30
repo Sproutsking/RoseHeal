@@ -45,7 +45,7 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
   const enroll = async () => {
     const { data, error: enrollError } = await client.auth.mfa.enroll({
       factorType: "totp",
-      friendlyName: "CareLink administrator authenticator",
+      friendlyName: "RoseHeal administrator authenticator",
     });
     if (enrollError) throw enrollError;
     setFactor(data);
@@ -105,7 +105,7 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
     <div className="cl" data-theme="light">
       <div className="entry admin-entry">
         <div className="wrap">
-          <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+          <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
           <div className="solo"><section className="gate security-setup">
             <span className="pill ok lg">Administrator security</span>
             <h2 className="serif">Authenticator verification required</h2>

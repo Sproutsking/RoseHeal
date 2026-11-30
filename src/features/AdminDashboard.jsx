@@ -81,7 +81,7 @@ function AdminSignIn({ client, error }) {
   return (
     <div className="entry admin-entry">
       <div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
         <div className="solo"><section className="gate">
           <span className="pill lg">Restricted access</span>
           <h2 className="serif">Administrator sign in</h2>
@@ -440,7 +440,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     <div className={`cl admin-app${compact ? " compact" : ""}`} data-theme={adminTheme}>
       <div className="admin-layout">
         <aside className="admin-sidebar">
-          <div className="brandwrap"><span className="mark" /><span>CareLink</span></div>
+          <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
             {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), "profile", "settings"].map((item) => (

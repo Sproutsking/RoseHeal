@@ -24,7 +24,7 @@ const APP_PATHS = new Set(["/doctors", "/partners", "/admin"]);
 function Notice({ title, children, onSignOut, error }) {
   return (
     <div className="entry"><div className="wrap">
-      <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+      <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
       <div className="solo"><section className="gate">
         <span className="pill lg"><span className="live-dot" />Account status</span>
         <h2 className="serif">{title}</h2>
@@ -39,7 +39,7 @@ function Notice({ title, children, onSignOut, error }) {
 function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount, error }) {
   const accountLabel = accountRole === "admin"
     ? "Administrator"
-    : `${ROLES.find((item) => item.key === accountRole)?.name || "CareLink"} account`;
+    : `${ROLES.find((item) => item.key === accountRole)?.name || "RoseHeal"} account`;
   const portalLabel = route === "/admin" ? "administrator"
     : route === "/partners" ? "partner"
       : "doctor";
@@ -47,7 +47,7 @@ function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount,
   return (
     <div className="cl" data-theme={theme}>
       <div className="entry"><div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
         <div className="solo"><section className="gate">
           <span className="pill lg">Separate portal access</span>
           <h2 className="serif">You’re signed in to a different portal</h2>
@@ -64,7 +64,7 @@ function VerificationPending({ email, error, checking, onCheck, onSignOut }) {
   return (
     <div className="cl">
       <div className="entry"><div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />CareLink</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
         <div className="solo"><section className="gate" role="status" aria-live="polite">
           <span className="pill lg"><span className="live-dot" />Manual review</span>
           <h2 className="serif">Thank you for registering</h2>
@@ -577,13 +577,13 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Notice title="Portal link required">
-          This address does not open a CareLink workspace. Use the exact portal link provided for your account.
+          This address does not open a RoseHeal workspace. Use the exact portal link provided for your account.
         </Notice>
       </div>
     );
   }
   if (!client && !(currentPath === "/partners" && !role)) {
-    return <Notice title="Connect CareLink to Supabase">
+    return <Notice title="Connect RoseHeal to Supabase">
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
   }
@@ -603,17 +603,17 @@ export default function App() {
     if (profile.role === "doctor") {
       return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} />;
     }
-    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" onSignOut={signOut} error={error}>Your partner account is awaiting activation by a CareLink administrator.</Notice></div>;
+    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" onSignOut={signOut} error={error}>Your partner account is awaiting activation by a RoseHeal administrator.</Notice></div>;
   }
   if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} onComplete={completeSecurity} /></div>;
   if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} /></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
-    return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" onSignOut={signOut} error={error}>Contact your CareLink administrator for assistance.</Notice></div>;
+    return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
   }
   if (sessionUser && profile && profile.verification_status === "active") {
     const Screen = SCREENS[profile.role];
     const user = {
-      name: profile.display_name || sessionUser.email || "CareLink user",
+      name: profile.display_name || sessionUser.email || "RoseHeal user",
       id: profile.license_number || sessionUser.email,
       email: sessionUser.email,
       provider: sessionUser.app_metadata?.provider || "OAuth",

@@ -86,7 +86,7 @@ export default function PublicLanding({ theme, setTheme }) {
             </section>
             <section className="public-about">
               <div><span className="eyebrow">SO, WHAT IS ROSEHEAL?</span><h2 className="serif">Your virtual hospital for connected care.</h2></div>
-              <p>Think of a doctor requesting a test, a lab sharing the result, and the care team coordinating what comes next. RoseHeal brings doctors, diagnostic laboratories, and pharmacies into one secure, role-based workspace—keeping requests, results, prescriptions, and conversations connected. Less back-and-forth. Clearer handoffs. A more connected way to coordinate care.</p>
+              <p>A doctor requests a test. The lab shares the result. The care team coordinates the next step. RoseHeal brings doctors, labs and pharmacies together in one secure workspace, keeping requests, results, prescriptions and conversations connected. Less back-and-forth means clearer handoffs and a smoother path through care.</p>
             </section>
             <section className="public-bottom-cta">
               <h2 className="serif">Join the RoseHeal care network.</h2>

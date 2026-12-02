@@ -51,7 +51,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
             <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => setSel(r.id)}>
-              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? last.text : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at : "—"}</em>
+              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? last.text : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at : "No recent activity"}</em>
             </button>); })}
           {conversations.length === 0 && <div className="empty thread-empty">{s.rx.length ? "No conversations match that search." : "Conversations start when a prescription is sent."}</div>}
         </div>

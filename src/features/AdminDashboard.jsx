@@ -6,9 +6,9 @@ import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { saveNotificationPreference } from "../data/notifications.js";
 
 const PRESETS = [
-  { value: "manager", label: "Manager — doctor review and audit activity" },
-  { value: "reviewer", label: "Reviewer — doctor review" },
-  { value: "viewer", label: "Read-only — dashboard access" },
+  { value: "manager", label: "Manager: doctor review and audit activity" },
+  { value: "reviewer", label: "Reviewer: doctor review" },
+  { value: "viewer", label: "Read-only: dashboard access" },
 ];
 const PRESET_RANK = { owner: 4, manager: 3, reviewer: 2, viewer: 1 };
 const TIER_CAPABILITIES = [
@@ -112,7 +112,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
 }
 
 function Metric({ label, value, detail, tone }) {
-  return <article className={`admin-metric ${tone || ""}`}><span>{label}</span><strong>{value ?? "—"}</strong><small>{detail}</small></article>;
+  return <article className={`admin-metric ${tone || ""}`}><span>{label}</span><strong>{value ?? "Not available"}</strong><small>{detail}</small></article>;
 }
 
 function TierEditor({ tier, busy, onSave }) {

@@ -3,7 +3,7 @@ export const ROLES = [
   { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", name: "Fastgate Diagnostic Laboratory", icon: "flask" },
   { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", name: "Albany Pharmacy", icon: "pill" },
 ];
-/* FUTURE ROLES — switch on after the pilot ----------------------------------
+/* FUTURE ROLES: switch on after the pilot -----------------------------------
   nurse      Sees nearby patient signals on a radar, accepts, gives first response,
              hands off to the nearest lab or hospital.
   radiology  Scans and imaging reports.      dentist  Dental consults and referrals.

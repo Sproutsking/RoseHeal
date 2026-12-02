@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AUTH, ROLES } from "../data/config.js";
-import { AuthIcon, Icon } from "../components/ui.jsx";
+import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
 
 export default function AuthFlow({
   step,
@@ -32,12 +32,10 @@ export default function AuthFlow({
   const sendDoctorCode = async () => {
     if (await onSendDoctorCode(doctorEmail.trim())) setDoctorCodeSent(true);
   };
-  const toggle = <button className="ic" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Switch theme"><Icon n={theme === "light" ? "moon" : "sun"} /></button>;
-
   return (
     <div className="entry">
       <div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div>{toggle}</header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
         {step === "role" && (
           <>
             <div className="hero"><p>{allowedRoles.length === 1 && allowedRoles[0].key === "doctor" ? "A more connected way to care." : allowedRoles.length === 2 ? "Fastgate and Albany on one thread." : "Doctors, labs and pharmacies on one thread."}</p></div>

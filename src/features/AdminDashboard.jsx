@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { AUTH } from "../data/config.js";
-import { AuthIcon } from "../components/ui.jsx";
+import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
+import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
+import { saveNotificationPreference } from "../data/notifications.js";
 
 const PRESETS = [
-  { value: "manager", label: "Manager — team and doctor review" },
+  { value: "manager", label: "Manager — doctor review and audit activity" },
   { value: "reviewer", label: "Reviewer — doctor review" },
   { value: "viewer", label: "Read-only — dashboard access" },
 ];
@@ -12,11 +14,12 @@ const PRESET_RANK = { owner: 4, manager: 3, reviewer: 2, viewer: 1 };
 const TIER_CAPABILITIES = [
   { value: "view_dashboard", label: "View dashboard", editable: false },
   { value: "review_doctors", label: "Review doctor applications", editable: true },
-  { value: "manage_team", label: "Manage administrator team", editable: true },
-  { value: "manage_tiers", label: "Manage administrator tiers (CEO only)", editable: false },
+  { value: "view_activity", label: "View administrator audit activity", editable: true },
+  { value: "manage_team", label: "Manage administrator and partner access (owner only)", editable: false },
+  { value: "manage_tiers", label: "Manage permissions and ownership (owner only)", editable: false },
 ];
 
-function AdminSignIn({ client, error }) {
+function AdminSignIn({ client, error, theme, setTheme }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
@@ -81,7 +84,7 @@ function AdminSignIn({ client, error }) {
   return (
     <div className="entry admin-entry">
       <div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
         <div className="solo"><section className="gate">
           <span className="pill lg">Restricted access</span>
           <h2 className="serif">Administrator sign in</h2>
@@ -136,18 +139,77 @@ function TierEditor({ tier, busy, onSave }) {
     }}>
       <div className="admin-tier-fields">
         <label className="field"><span className="lbl">Position name</span><input className="in" required minLength={2} maxLength={60} value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label className="field"><span className="lbl">Rank</span><select className="in" value={preset} onChange={(event) => setPreset(event.target.value)}>{PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+        {tier.preset === "owner"
+          ? <div className="field"><span className="lbl">Protected authority</span><p className="admin-muted">Owner permissions are fixed and cannot be changed here.</p></div>
+          : <label className="field"><span className="lbl">Rank</span><select className="in" value={preset} onChange={(event) => setPreset(event.target.value)}>{PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
       </div>
       <fieldset className="admin-capabilities">
         <legend>Capabilities</legend>
         {TIER_CAPABILITIES.map((item) => <label key={item.value}>
-          <input type="checkbox" checked={capabilities.includes(item.value)} disabled={!item.editable} onChange={() => toggleCapability(item.value)} />
+          <input type="checkbox" checked={capabilities.includes(item.value)} disabled={tier.preset === "owner" || !item.editable} onChange={() => toggleCapability(item.value)} />
           <span>{item.label}</span>
         </label>)}
       </fieldset>
       <button className="btn line sm" type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Saving…" : "Save position"}</button>
     </form>
   );
+}
+
+function PartnerSiteEditor({ site, busy, onSave }) {
+  const [name, setName] = useState(site.name);
+  const [active, setActive] = useState(site.active);
+  useEffect(() => {
+    setName(site.name);
+    setActive(site.active);
+  }, [site.id, site.name, site.active]);
+  return <form className="admin-partner-row" onSubmit={(event) => {
+    event.preventDefault();
+    onSave(site, { name: name.trim(), active });
+  }}>
+    <div><b>{site.role === "lab" ? "Laboratory" : "Pharmacy"}</b><small>{site.slug}</small></div>
+    <label className="admin-partner-name"><span className="sr-only">Partner display name</span><input className="in" value={name} maxLength={100} minLength={2} required onChange={(event) => setName(event.target.value)} /></label>
+    <label className="admin-partner-toggle"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /><span>{active ? "Active" : "Inactive"}</span></label>
+    <button className="btn line sm" type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Saving…" : "Save"}</button>
+  </form>;
+}
+
+function PartnerStaffEditor({ member, busy, onSave }) {
+  const [name, setName] = useState(member.display_name || "");
+  const [status, setStatus] = useState(member.verification_status);
+  useEffect(() => {
+    setName(member.display_name || "");
+    setStatus(member.verification_status);
+  }, [member.user_id, member.display_name, member.verification_status]);
+  return <form className="admin-partner-staff-row" onSubmit={(event) => {
+    event.preventDefault();
+    onSave(member, { display_name: name.trim(), verification_status: status });
+  }}>
+    <div className="admin-partner-staff-identity">
+      <span className="admin-avatar">{(member.display_name || member.email || "?").slice(0, 1).toUpperCase()}</span>
+      <div><b>{member.display_name || "Partner staff"}</b><small>{member.email} · {member.organization_name}</small><small>Last sign in: {member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString() : "Not signed in yet"}</small></div>
+    </div>
+    <label className="field"><span className="lbl">Display name</span><input className="in" value={name} maxLength={100} minLength={1} required onChange={(event) => setName(event.target.value)} /></label>
+    <label className="field"><span className="lbl">Account access</span><select className="in" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="pending" disabled>Pending activation</option><option value="suspended">Suspended</option></select></label>
+    <button className="btn line sm" type="submit" disabled={busy || !name.trim() || status === "pending"}>{busy ? "Saving…" : "Save staff account"}</button>
+  </form>;
+}
+
+const PARTNER_EVENT_LABELS = {
+  lab_result_added: "Added diagnostic result",
+  message_sent: "Sent care-team message",
+  catalogue_item_added: "Added test to catalogue",
+  catalogue_item_updated: "Updated test catalogue",
+  catalogue_item_removed: "Removed test from catalogue",
+  stock_item_added: "Added pharmacy stock item",
+  stock_item_updated: "Updated pharmacy stock",
+  stock_item_removed: "Removed pharmacy stock item",
+};
+
+function partnerEventLabel(eventType) {
+  if (PARTNER_EVENT_LABELS[eventType]) return PARTNER_EVENT_LABELS[eventType];
+  if (eventType.startsWith("lab_request_")) return `Updated diagnostic request · ${eventType.slice("lab_request_".length)}`;
+  if (eventType.startsWith("prescription_")) return `Updated prescription · ${eventType.slice("prescription_".length)}`;
+  return "Partner workspace activity";
 }
 
 const ACTIVITY_LABELS = {
@@ -157,9 +219,13 @@ const ACTIVITY_LABELS = {
   team_tier_changed: "Changed an administrator tier",
   team_member_removed: "Removed administrator access",
   doctor_approved: "Completed doctor verification",
+  ownership_transferred: "Transferred platform ownership",
+  partner_site_updated: "Updated partner access",
+  partner_user_invited: "Invited a partner user",
+  partner_user_updated: "Updated partner staff access",
 };
 
-export default function AdminDashboard({ client, user, context: initialContext, error, onSignOut }) {
+export default function AdminDashboard({ client, user, context: initialContext, error, theme, setTheme, onSignOut }) {
   const [context, setContext] = useState(initialContext);
   const authorized = Boolean(context?.can_view_dashboard);
   const [tab, setTab] = useState("overview");
@@ -168,6 +234,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [activity, setActivity] = useState([]);
   const [team, setTeam] = useState([]);
   const [tiers, setTiers] = useState([]);
+  const [partnerSites, setPartnerSites] = useState([]);
+  const [partnerUsers, setPartnerUsers] = useState([]);
+  const [partnerActivity, setPartnerActivity] = useState([]);
+  const [partnerSection, setPartnerSection] = useState("staff");
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -177,8 +247,21 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [tierName, setTierName] = useState("");
   const [tierPreset, setTierPreset] = useState("reviewer");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [adminTheme, setAdminTheme] = useState("light");
   const [compact, setCompact] = useState(false);
+  const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
+  const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationPreferences, setNotificationPreferences] = useState({ email_enabled: false, push_enabled: false });
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [partnerEmail, setPartnerEmail] = useState("");
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerRole, setPartnerRole] = useState("lab");
+  const [transferTarget, setTransferTarget] = useState("");
+  const [previousOwnerTier, setPreviousOwnerTier] = useState("");
   const assignableTiers = tiers.filter((tier) => tier.preset !== "owner"
     && (context?.preset === "owner" || PRESET_RANK[tier.preset] < PRESET_RANK[context?.preset]));
 
@@ -188,9 +271,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
   useEffect(() => {
     try {
-      const savedTheme = window.localStorage.getItem("carelink.admin.theme");
       const savedDensity = window.localStorage.getItem("carelink.admin.compact");
-      if (savedTheme === "light" || savedTheme === "dark") setAdminTheme(savedTheme);
       setCompact(savedDensity === "true");
     } catch (caught) {
       setLoadError(caught.message || "Could not load administrator preferences.");
@@ -200,11 +281,104 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const updatePreference = (key, value) => {
     try {
       window.localStorage.setItem(key, value);
-      if (key === "carelink.admin.theme") setAdminTheme(value);
+      if (key === "carelink.admin.theme") setTheme(value);
       if (key === "carelink.admin.compact") setCompact(value === "true");
       setNotice("Administrator preferences saved on this device.");
     } catch (caught) {
       setLoadError(caught.message || "Could not save this preference.");
+    }
+  };
+
+  useEffect(() => {
+    if (!authorized) return;
+    let active = true;
+    client.from("admin_profiles").select("display_name, avatar_path").eq("user_id", user.id).maybeSingle()
+      .then(async ({ data, error: profileError }) => {
+        if (profileError) throw profileError;
+        if (!data) {
+          const { data: created, error: createError } = await client.from("admin_profiles")
+            .upsert({ user_id: user.id }, { onConflict: "user_id" })
+            .select("display_name, avatar_path").single();
+          if (createError) throw createError;
+          data = created;
+        }
+        if (active) setAdminProfile(data);
+      }).catch((caught) => {
+        if (active) setLoadError(caught.message || "Could not load your administrator profile.");
+      });
+    return () => { active = false; };
+  }, [authorized, client, user]);
+
+  useEffect(() => {
+    let active = true;
+    getProfileAvatarUrl(client, adminProfile.avatar_path).then((url) => {
+      if (active) setAdminAvatarUrl(url);
+    }).catch((caught) => {
+      if (active) setLoadError(caught.message || "Could not load the administrator photo.");
+    });
+    return () => { active = false; };
+  }, [adminProfile.avatar_path, client]);
+
+  const loadNotifications = useCallback(async () => {
+    const { data, error: notificationLoadError } = await client.from("user_notifications")
+      .select("id, title, body, href, created_at, read_at")
+      .order("created_at", { ascending: false }).limit(20);
+    if (notificationLoadError) {
+      setNotificationError(notificationLoadError.message);
+      return;
+    }
+    setNotificationError("");
+    setNotifications(data || []);
+  }, [client]);
+
+  useEffect(() => {
+    if (!authorized || !user?.id) return undefined;
+    loadNotifications();
+    const channel = client.channel(`admin-notifications:${user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications", filter: `user_id=eq.${user.id}` }, loadNotifications)
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setNotificationError("Live notifications are unavailable. Refresh to check for updates.");
+        }
+      });
+    return () => { client.removeChannel(channel); };
+  }, [authorized, client, loadNotifications, user?.id]);
+
+  useEffect(() => {
+    if (!authorized) return;
+    client.from("notification_preferences").select("email_enabled, push_enabled").eq("user_id", user.id).maybeSingle()
+      .then(({ data, error: preferenceError }) => {
+        if (preferenceError) throw preferenceError;
+        if (data) setNotificationPreferences(data);
+      }).catch((caught) => setLoadError(caught.message || "Could not load notification preferences."));
+  }, [authorized, client, user?.id]);
+
+  const markNotificationRead = async (item) => {
+    if (item.read_at) return true;
+    const readAt = new Date().toISOString();
+    const { error: readError } = await client.from("user_notifications").update({ read_at: readAt }).eq("id", item.id);
+    if (readError) {
+      setNotificationError(readError.message);
+      return false;
+    }
+    setNotifications((current) => current.map((notification) => notification.id === item.id ? { ...notification, read_at: readAt } : notification));
+    return true;
+  };
+  const openNotification = async (event, item) => {
+    event.preventDefault();
+    if (await markNotificationRead(item)) window.location.assign(item.href);
+  };
+
+  const updateNotificationPreference = async (channel, enabled) => {
+    setNotificationBusy(true);
+    setNotificationError("");
+    try {
+      const next = await saveNotificationPreference(client, user.id, channel, enabled, notificationPreferences);
+      setNotificationPreferences(next);
+    } catch (caught) {
+      setNotificationError(caught.message || "Could not update notification preferences.");
+    } finally {
+      setNotificationBusy(false);
     }
   };
 
@@ -254,7 +428,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     try {
       const tasks = [
         client.rpc("admin_dashboard_summary"),
-        client.rpc("admin_recent_activity"),
+        context.can_view_activity
+          ? client.rpc("admin_recent_activity")
+          : Promise.resolve({ data: [], error: null }),
         context.can_review_doctors
           ? client.from("profiles").select("id, display_name, contact_email, license_number, created_at").eq("role", "doctor").eq("verification_status", "pending").order("created_at", { ascending: true })
           : Promise.resolve({ data: [], error: null }),
@@ -264,15 +440,31 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         context.can_manage_team
           ? client.rpc("admin_list_tiers")
           : Promise.resolve({ data: [], error: null }),
+        context.can_manage_team
+          ? client.rpc("admin_list_partner_sites")
+          : Promise.resolve({ data: [], error: null }),
+        context.can_manage_team
+          ? client.rpc("admin_list_partner_users")
+          : Promise.resolve({ data: [], error: null }),
+        context.can_manage_team
+          ? client.rpc("admin_partner_activity", { p_limit: 50 })
+          : Promise.resolve({ data: [], error: null }),
       ];
-      const [summaryResult, activityResult, applicationsResult, teamResult, tiersResult] = await Promise.all(tasks);
-      const errorResult = [summaryResult, activityResult, applicationsResult, teamResult, tiersResult].find((result) => result.error);
+      const [summaryResult, activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult] = await Promise.all(tasks);
+      const errorResult = [summaryResult, activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult].find((result) => result.error);
       if (errorResult) throw errorResult.error;
+      const teamWithAvatarUrls = await Promise.all((teamResult.data || []).map(async (member) => ({
+        ...member,
+        avatar_url: await getProfileAvatarUrl(client, member.avatar_path),
+      })));
       setSummary(summaryResult.data);
       setActivity(activityResult.data || []);
       setApplications(applicationsResult.data || []);
-      setTeam(teamResult.data || []);
+      setTeam(teamWithAvatarUrls);
       setTiers(tiersResult.data || []);
+      setPartnerSites(partnerSitesResult.data || []);
+      setPartnerUsers(partnerUsersResult.data || []);
+      setPartnerActivity(partnerActivityResult.data || []);
       const availableTiers = (tiersResult.data || []).filter((tier) => context.preset === "owner"
         || PRESET_RANK[tier.preset] < PRESET_RANK[context.preset]);
       setInviteTier((current) => availableTiers.some((tier) => tier.id === current)
@@ -363,8 +555,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       const { error: updateError } = await client.rpc("admin_update_tier", {
         p_tier_id: tier.id,
         p_name: values.name,
-        p_preset: values.preset,
-        p_capabilities: values.capabilities,
+        p_preset: tier.preset === "owner" ? "owner" : values.preset,
+        p_capabilities: tier.preset === "owner"
+          ? ["view_dashboard", "review_doctors", "manage_team", "manage_tiers"]
+          : values.capabilities,
       });
       if (updateError) throw updateError;
       setNotice(`Administrator position updated: ${values.name}.`);
@@ -412,40 +606,171 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     }
   };
 
+  const updatePartnerSite = async (site, values) => {
+    setBusyId(site.id);
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: updateError } = await client.rpc("admin_update_partner_site", {
+        p_organization_id: site.id,
+        p_name: values.name,
+        p_active: values.active,
+      });
+      if (updateError) throw updateError;
+      setNotice(`Partner access updated for ${values.name}.`);
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not update partner access.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const invitePartner = async (event) => {
+    event.preventDefault();
+    setBusyId("partner-invite");
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: inviteError } = await client.functions.invoke("partner-invite", {
+        body: { email: partnerEmail.trim(), displayName: partnerName.trim(), role: partnerRole },
+      });
+      if (inviteError) throw inviteError;
+      setNotice(`Partner invitation sent to ${partnerEmail.trim()}.`);
+      setPartnerEmail("");
+      setPartnerName("");
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Partner invitation failed.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const updatePartnerUser = async (member, values) => {
+    setBusyId(member.user_id);
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: updateError } = await client.rpc("admin_update_partner_user", {
+        p_user_id: member.user_id,
+        p_display_name: values.display_name,
+        p_verification_status: values.verification_status,
+      });
+      if (updateError) throw updateError;
+      setNotice(`Partner account updated for ${values.display_name}.`);
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not update this partner account.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const saveAdminProfile = async (event) => {
+    event.preventDefault();
+    setProfileSaving(true);
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: updateError } = await client.from("admin_profiles").upsert({
+        user_id: user.id,
+        display_name: adminProfile.display_name.trim(),
+        avatar_path: adminProfile.avatar_path || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      if (updateError) throw updateError;
+      setNotice("Administrator profile saved.");
+    } catch (caught) {
+      setLoadError(caught.message || "Could not save your administrator profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const uploadAdminAvatar = async (event, targetUserId = user.id, targetName = adminProfile.display_name) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setProfilePhotoBusy(true);
+    setLoadError("");
+    try {
+      const avatarPath = await uploadProfileAvatar(client, "admin", targetUserId, file);
+      if (targetUserId === user.id) {
+        const { error: updateError } = await client.from("admin_profiles").upsert({
+          user_id: user.id,
+          display_name: targetName.trim(),
+          avatar_path: avatarPath,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (updateError) throw updateError;
+        setAdminProfile((current) => ({ ...current, avatar_path: avatarPath }));
+        setAdminAvatarUrl(await getProfileAvatarUrl(client, avatarPath));
+      }
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not upload the administrator photo.");
+    } finally {
+      setProfilePhotoBusy(false);
+    }
+  };
+
+  const transferOwnership = async (event) => {
+    event.preventDefault();
+    const target = team.find((member) => member.user_id === transferTarget);
+    if (!target || !window.confirm(`Transfer RoseHeal ownership to ${target.email}? Your account will be moved to the selected non-owner tier and signed out.`)) return;
+    setBusyId("transfer");
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: transferError } = await client.rpc("admin_transfer_ownership", {
+        p_target_user_id: target.user_id,
+        p_previous_owner_tier_id: previousOwnerTier,
+      });
+      if (transferError) throw transferError;
+      await onSignOut();
+    } catch (caught) {
+      setLoadError(caught.message || "Ownership transfer failed.");
+      setBusyId("");
+    }
+  };
+
   if (user && context?.mfa_required) {
     return <AdminMfaGate
       client={client}
       onVerified={acceptVerifiedContext}
       onSignOut={onSignOut}
       externalError={error}
+      theme={theme}
+      setTheme={setTheme}
     />;
   }
 
   if (!user || !authorized) {
     return (
-      <div className="cl" data-theme="light">
+      <div className="cl" data-theme={theme}>
         {user
-          ? <div className="entry admin-entry"><div className="wrap"><div className="solo"><section className="gate">
+          ? <div className="entry admin-entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header><div className="solo"><section className="gate">
             <span className="pill lg">Restricted access</span><h2 className="serif">Not an administrator</h2>
             <p className="note">This account has no administrator tier. Portal links and team invitations never grant administrator access on their own.</p>
             <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>
             {error && <p role="alert" className="st warn">{error}</p>}
           </section></div></div></div>
-          : <AdminSignIn client={client} error={error} />}
+          : <AdminSignIn client={client} error={error} theme={theme} setTheme={setTheme} />}
       </div>
     );
   }
 
   return (
-    <div className={`cl admin-app${compact ? " compact" : ""}`} data-theme={adminTheme}>
+    <div className={`cl admin-app${compact ? " compact" : ""}`} data-theme={theme}>
       <div className="admin-layout">
         <aside className="admin-sidebar">
           <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
-            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), "profile", "settings"].map((item) => (
+            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), "profile", "settings"].map((item) => (
               <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
-                <span className="admin-nav-dot" />{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "profile" ? "My profile" : "Settings"}
+                <span className="admin-nav-dot" />{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "profile" ? "My profile" : "Settings"}
                 {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
               </button>
             ))}
@@ -458,10 +783,30 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
         <main className="admin-main">
           <header className="admin-topbar">
-            <div><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
-            <div className="admin-profile-menu">
-              <button className="admin-identity" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{user.email?.slice(0, 1).toUpperCase()}</span><div><b>{context.tier_name}</b><small>{user.email}</small></div></button>
+            <div><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+            <div className="admin-topbar-actions">
+              <ThemeToggle theme={theme} setTheme={(nextTheme) => {
+                try {
+                  window.localStorage.setItem("carelink.admin.theme", nextTheme);
+                } catch (caught) {
+                  setLoadError(caught.message || "Could not save this theme preference.");
+                }
+                setTheme(nextTheme);
+              }} />
+              <div className="admin-notification-wrap">
+                <button className="admin-notification-button" aria-label={`Notifications${notifications.some((item) => !item.read_at) ? `, ${notifications.filter((item) => !item.read_at).length} unread` : ""}`} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((open) => !open); setProfileMenuOpen(false); }}>
+                  <Icon n="bell" s={19} />{notifications.some((item) => !item.read_at) && <em>{notifications.filter((item) => !item.read_at).length}</em>}
+                </button>
+                {notificationsOpen && <><button className="admin-notification-overlay" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)} /><section className="admin-notification-panel" aria-label="Notifications">
+                  <header><b>Notifications</b><button className="lnk" onClick={loadNotifications}>Refresh</button></header>
+                  {notificationError && <p className="admin-alert" role="alert">{notificationError}</p>}
+                  {!notifications.length ? <p className="admin-muted">You’re all caught up.</p> : notifications.map((item) => <a key={item.id} className={`admin-notification-item${item.read_at ? "" : " unread"}`} href={item.href} onClick={(event) => openNotification(event, item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></a>)}
+                </section></>}
+              </div>
+              <div className="admin-profile-menu">
+              <button className="admin-identity" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><div><b>{adminProfile.display_name || context.tier_name}</b><small>{user.email}</small></div></button>
               {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><a role="menuitem" href="/doctors">Doctor portal</a><a role="menuitem" href="/partners?role=lab">Fastgate Laboratory</a><a role="menuitem" href="/partners?role=pharmacy">Albany Pharmacy</a><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
+              </div>
             </div>
           </header>
 
@@ -470,7 +815,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {loadError && <p role="alert" className="admin-alert">{loadError}</p>}
             {notice && <p role="status" className="admin-notice">{notice}</p>}
             {tab === "overview" && <>
-              <section className="admin-welcome"><div><span className="admin-eyebrow">CARELINK CONTROL CENTER</span><h2>Good day, {context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
+              <section className="admin-welcome"><div><span className="admin-eyebrow">ROSEHEAL CONTROL CENTER</span><h2>Good day, {adminProfile.display_name || context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
               <div className="admin-metrics">
                 <Metric label="Awaiting doctor review" value={summary?.pending_doctors} detail="Applications that need action" tone="amber" />
                 <Metric label="Verified doctors" value={summary?.active_doctors} detail="Approved clinical accounts" tone="violet" />
@@ -483,13 +828,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </div>
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">ACCESS CONTROL</span><h2>Your administrator tier</h2></div><span className={`tier-chip tier-${context.preset}`}>{context.tier_name}</span></div>
-                <p>{context.can_manage_tiers ? "Full access to dashboard, application review, administrator team and tier management." : context.can_manage_team ? "Dashboard access, doctor verification and administrator team management." : context.can_review_doctors ? "Dashboard access and doctor application review." : "Read-only access to dashboard summaries."}</p>
+                <p>{context.can_manage_tiers ? "Full access to dashboard, application review, administrator team, partner access and tier management." : context.can_review_doctors && context.can_view_activity ? "Dashboard access, doctor application review and audit activity." : context.can_review_doctors ? "Dashboard access and doctor application review." : context.can_view_activity ? "Dashboard and administrator audit activity." : "Read-only access to dashboard summaries."}</p>
               </section>
-              <section className="admin-panel">
+              {context.can_view_activity && <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">AUDIT TRAIL</span><h2>Recent administrator activity</h2></div></div>
                 {activity.map((item) => <div className="admin-activity-row" key={item.id}><span className="admin-activity-mark" /><div><b>{ACTIVITY_LABELS[item.action] || "Administrator activity"}</b><small>{item.actor_email || "System administrator"}{item.subject_email ? ` · ${item.subject_email}` : ""}{item.details?.tier_preset ? ` · ${item.details.tier_preset} tier` : ""}</small></div><time>{new Date(item.created_at).toLocaleString()}</time></div>)}
-                {!activity.length && <p className="admin-muted">No administrative actions have been recorded yet.</p>}
-              </section>
+                {!activity.length && <p className="admin-muted">No administrator activity has been recorded yet.</p>}
+              </section>}
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">PARTNER NETWORK</span><h2>Organization readiness</h2><p>Only status and organization names are shown here; patient information is not exposed.</p></div></div>
                 {(summary?.partner_sites || []).map((partner) => <div className="admin-partner-row" key={partner.name}><div><b>{partner.name}</b><small>{partner.role === "lab" ? "Diagnostic laboratory" : "Pharmacy"}</small></div><span className={`tier-chip ${partner.active ? "tier-reviewer" : "tier-viewer"}`}>{partner.active ? "Active" : "Inactive"}</span></div>)}
@@ -531,23 +876,71 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   <label className="field"><span className="lbl">Permission preset</span><select className="in" value={tierPreset} onChange={(event) => setTierPreset(event.target.value)}>{PRESETS.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></label>
                   <button className="btn line" type="submit" disabled={busyId === "tier" || !tierName.trim()}>{busyId === "tier" ? "Creating…" : "Create tier"}</button>
                 </form>
-                <div className="admin-tier-list">{tiers.map((tier) => tier.preset === "owner"
-                  ? <div className="admin-tier-row" key={tier.id}><div><b>{tier.name}</b><small>Protected top position · all CEO capabilities</small></div><span className={`tier-chip tier-${tier.preset}`}>{tier.preset}</span></div>
-                  : <TierEditor key={tier.id} tier={tier} busy={busyId === tier.id} onSave={updateTier} />)}</div>
+                <div className="admin-tier-list">{tiers.map((tier) => <TierEditor key={tier.id} tier={tier} busy={busyId === tier.id} onSave={updateTier} />)}</div>
               </section>}
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">CURRENT ADMINS</span><h2>Administrator team</h2></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
                 {team.map((member) => {
                   const canManageMember = member.user_id !== user.id
                     && (context.preset === "owner" || PRESET_RANK[member.preset] < PRESET_RANK[context.preset]);
-                  return <div className="admin-team-row" key={member.user_id}><div className="admin-avatar">{member.email?.slice(0, 1).toUpperCase()}</div><div className="admin-team-person"><b>{member.email}</b><small>{member.email_verified ? "Invitation accepted" : "Invitation pending"} · Added {new Date(member.created_at).toLocaleDateString()}</small></div>{canManageMember ? <select className="in admin-tier-select" aria-label={`Tier for ${member.email}`} disabled={Boolean(busyId)} value={member.tier_id} onChange={(event) => assignMemberTier(member, event.target.value)}>{assignableTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}</select> : <span className={`tier-chip tier-${member.preset}`}>{member.tier_name}</span>}{canManageMember && <button className="admin-remove" disabled={Boolean(busyId)} onClick={() => removeMember(member)}>Remove</button>}</div>;
+                  return <div className="admin-team-row" key={member.user_id}><div className="admin-avatar">{member.avatar_url ? <img src={member.avatar_url} alt="" /> : (member.display_name || member.email)?.slice(0, 1).toUpperCase()}</div><div className="admin-team-person"><b>{member.display_name || member.email}</b><small>{member.email} · {member.email_verified ? "Invitation accepted" : "Invitation pending"}{member.mfa_verified ? " · Authenticator enrolled" : ""} · Added {new Date(member.created_at).toLocaleDateString()}</small></div>{canManageMember ? <select className="in admin-tier-select" aria-label={`Tier for ${member.email}`} disabled={Boolean(busyId)} value={member.tier_id} onChange={(event) => assignMemberTier(member, event.target.value)}>{assignableTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}</select> : <span className={`tier-chip tier-${member.preset}`}>{member.tier_name}</span>}{canManageMember && <button className="admin-remove" disabled={Boolean(busyId)} onClick={() => removeMember(member)}>Remove</button>}</div>;
                 })}
                 {!team.length && <p className="admin-muted">No additional administrators have been added.</p>}
               </section>
             </>}
 
+            {tab === "partner-access" && context.can_manage_team && <>
+              <section className="admin-partner-hub">
+                <div><span className="admin-eyebrow">PARTNER NETWORK</span><h2>People, access, and accountability</h2><p>Manage individual staff accounts, organization availability, and a privacy-conscious work activity trail.</p></div>
+                <div className="admin-partner-hub-stats"><span><b>{partnerUsers.length}</b> partner accounts</span><span><b>{partnerUsers.filter((member) => member.verification_status === "active").length}</b> active staff</span><span><b>{partnerActivity.length}</b> recent actions</span></div>
+              </section>
+              <nav className="admin-partner-tabs" aria-label="Partner management sections">
+                {[["staff", "Staff accounts"], ["organizations", "Organizations"], ["activity", "Activity log"]].map(([section, label]) => <button key={section} type="button" className={partnerSection === section ? "active" : ""} aria-current={partnerSection === section ? "page" : undefined} onClick={() => setPartnerSection(section)}>{label}</button>)}
+                <button type="button" className="admin-partner-refresh" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh data"}</button>
+              </nav>
+              {partnerSection === "staff" && <>
+                <section className="admin-panel">
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INVITATION-ONLY ACCESS</span><h2>Add partner staff</h2><p>Each staff member has their own sign-in. Invitations are limited to a single laboratory or pharmacy and do not grant admin access.</p></div></div>
+                  <form className="admin-form admin-partner-invite-form" onSubmit={invitePartner}>
+                    <label className="field"><span className="lbl">Staff email</span><input className="in" type="email" required value={partnerEmail} onChange={(event) => setPartnerEmail(event.target.value)} placeholder="staff@organization.com" /></label>
+                    <label className="field"><span className="lbl">Display name</span><input className="in" required maxLength={100} value={partnerName} onChange={(event) => setPartnerName(event.target.value)} placeholder="Staff member name" /></label>
+                    <label className="field"><span className="lbl">Workspace</span><select className="in" value={partnerRole} onChange={(event) => setPartnerRole(event.target.value)}><option value="lab">Fastgate Diagnostic Laboratory</option><option value="pharmacy">Albany Pharmacy</option></select></label>
+                    <button className="btn" type="submit" disabled={busyId === "partner-invite" || !partnerName.trim()}>{busyId === "partner-invite" ? "Sending invitation…" : "Invite staff member"}</button>
+                  </form>
+                </section>
+                <section className="admin-panel">
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INDIVIDUAL ACCOUNTS</span><h2>Partner staff roster</h2><p>Review each person’s workspace, sign-in recency, and access status. Suspend a person without disabling the whole organization.</p></div></div>
+                  <div className="admin-partner-staff-list">
+                    {partnerUsers.map((member) => <PartnerStaffEditor key={member.user_id} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} />)}
+                    {!partnerUsers.length && <div className="admin-empty"><strong>No partner accounts yet</strong><span>Invite approved laboratory or pharmacy staff above.</span></div>}
+                  </div>
+                </section>
+              </>}
+              {partnerSection === "organizations" && <section className="admin-panel">
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">ORGANIZATION ACCESS</span><h2>Manage partner workspaces</h2><p>Turning an organization off suspends its active staff accounts. A disabled organization cannot access patient workflows.</p></div></div>
+                {partnerSites.map((site) => <PartnerSiteEditor key={site.id} site={site} busy={busyId === site.id} onSave={updatePartnerSite} />)}
+              </section>}
+              {partnerSection === "activity" && <section className="admin-panel">
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">OPERATIONAL ACCOUNTABILITY</span><h2>Recent partner activity</h2><p>Actions are attributed to individual accounts and timestamps. The feed excludes patient names, clinical notes, messages, and results.</p></div></div>
+                <div className="admin-partner-activity">
+                  {partnerActivity.map((item) => <article className="admin-partner-activity-row" key={item.id}>
+                    <span className={`admin-activity-mark ${item.role === "lab" ? "lab" : "pharmacy"}`} />
+                    <div><b>{partnerEventLabel(item.event_type)}</b><small>{item.actor_name || item.actor_email || "Partner account"} · {item.actor_email || "Email unavailable"}</small></div>
+                    <span className="admin-partner-org">{item.organization_name}</span>
+                    <time>{new Date(item.created_at).toLocaleString()}</time>
+                  </article>)}
+                  {!partnerActivity.length && <div className="admin-empty"><strong>No partner activity recorded yet</strong><span>Operational actions will appear here with the staff account and time.</span></div>}
+                </div>
+              </section>}
+            </>}
+
             {tab === "profile" && <section className="admin-panel admin-profile-card">
-              <div className="admin-panel-heading"><div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>My profile</h2><p>This dedicated account is separate from all doctor, laboratory and pharmacy accounts.</p></div></div>
+              <div className="admin-panel-heading"><div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>My profile</h2><p>This dedicated account is separate from all doctor, laboratory and pharmacy accounts. Every administrator can update their own name and profile photo.</p></div></div>
+              <form className="admin-profile-form" onSubmit={saveAdminProfile}>
+                <div className="admin-profile-photo"><div className="admin-avatar large">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</div><label className="btn line sm attachment-control">{profilePhotoBusy ? "Uploading…" : "Upload profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label></div>
+                <label className="field"><span className="lbl">Display name</span><input className="in" value={adminProfile.display_name} maxLength={100} onChange={(event) => setAdminProfile((current) => ({ ...current, display_name: event.target.value }))} placeholder="Your name" /></label>
+                <button className="btn" type="submit" disabled={profileSaving || profilePhotoBusy}>{profileSaving ? "Saving…" : "Save profile"}</button>
+              </form>
               <div className="admin-profile-details">
                 <div><span>Account email</span><b>{user.email || "Email unavailable"}</b></div>
                 <div><span>Administrator tier</span><b>{context.tier_name}</b></div>
@@ -558,11 +951,23 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </div>
             </section>}
 
+            {tab === "team" && context.can_manage_team && context.can_manage_tiers && <section className="admin-panel">
+              <div className="admin-panel-heading"><div><span className="admin-eyebrow">OWNER TRANSFER</span><h2>Transfer platform ownership</h2><p>Transfer only to an existing administrator with a verified email and enrolled authenticator. The current owner is moved to a selected non-owner tier and signed out.</p></div></div>
+              <form className="admin-form admin-transfer-form" onSubmit={transferOwnership}>
+                <label className="field"><span className="lbl">New owner</span><select className="in" required value={transferTarget} onChange={(event) => setTransferTarget(event.target.value)}><option value="">Select verified administrator</option>{team.filter((member) => member.user_id !== user.id && member.email_verified && member.mfa_verified && member.preset !== "owner").map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name || member.email} · {member.email}</option>)}</select></label>
+                <label className="field"><span className="lbl">Previous owner position</span><select className="in" required value={previousOwnerTier} onChange={(event) => setPreviousOwnerTier(event.target.value)}><option value="">Select non-owner tier</option>{tiers.filter((tier) => tier.preset !== "owner").map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}</select></label>
+                <button className="btn" type="submit" disabled={busyId === "transfer" || !transferTarget || !previousOwnerTier}>{busyId === "transfer" ? "Transferring…" : "Transfer ownership"}</button>
+              </form>
+            </section>}
+
             {tab === "settings" && <section className="admin-panel admin-settings-card">
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">YOUR ADMIN WORKSPACE</span><h2>Settings</h2><p>These preferences affect only this administrator dashboard on this device.</p></div></div>
-              <label className="admin-setting-row"><span><b>Appearance</b><small>Choose the dashboard color theme.</small></span><select className="in admin-tier-select" value={adminTheme} onChange={(event) => updatePreference("carelink.admin.theme", event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
+              <label className="admin-setting-row"><span><b>Appearance</b><small>This theme follows you across RoseHeal portals on this device.</small></span><select className="in admin-tier-select" value={theme} onChange={(event) => updatePreference("carelink.admin.theme", event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
               <label className="admin-setting-row"><span><b>Compact dashboard</b><small>Use tighter spacing for overview panels and metrics.</small></span><input type="checkbox" checked={compact} onChange={(event) => updatePreference("carelink.admin.compact", String(event.target.checked))} /></label>
               <div className="admin-setting-row"><span><b>Access protection</b><small>Administrator privileges are rechecked every 30 seconds and on return to this tab.</small></span><span className="tier-chip tier-reviewer">Enabled</span></div>
+              <label className="admin-setting-row"><span><b>Email notifications</b><small>Receive generic workflow notifications by email.</small></span><input type="checkbox" checked={notificationPreferences.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationPreference("email", event.target.checked)} /></label>
+              <label className="admin-setting-row"><span><b>Browser push notifications</b><small>Requires browser permission and RoseHeal push setup.</small></span><input type="checkbox" checked={notificationPreferences.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationPreference("push", event.target.checked)} /></label>
+              {notificationError && <p className="admin-alert" role="alert">{notificationError}</p>}
             </section>}
           </div>
         </main>

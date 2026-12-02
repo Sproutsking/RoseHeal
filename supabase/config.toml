@@ -1,2 +1,8 @@
 [functions.admin-invite]
 verify_jwt = true
+
+[functions.partner-invite]
+verify_jwt = true
+
+[functions.notification-delivery]
+verify_jwt = false

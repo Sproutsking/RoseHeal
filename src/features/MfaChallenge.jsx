@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { ThemeToggle } from "../components/ui.jsx";
 
-export default function MfaChallenge({ client, onVerified, onSignOut, externalError }) {
+export default function MfaChallenge({ client, onVerified, onSignOut, externalError, theme, setTheme }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export default function MfaChallenge({ client, onVerified, onSignOut, externalEr
   };
 
   return (
-    <div className="solo"><form className="gate security-setup" onSubmit={verify}>
+    <div className="entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header><div className="solo"><form className="gate security-setup" onSubmit={verify}>
       <span className="pill ok lg">Two-factor authentication</span>
       <h2 className="serif">Verify it’s you</h2>
       <p className="note">Enter the current six-digit code from your authenticator app.</p>
@@ -40,6 +41,6 @@ export default function MfaChallenge({ client, onVerified, onSignOut, externalEr
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <button className="btn wide" type="submit" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button>
       <button className="lnk" type="button" onClick={onSignOut}>Sign out</button>
-    </form></div>
+    </form></div></div></div>
   );
 }

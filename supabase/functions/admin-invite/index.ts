@@ -92,11 +92,9 @@ Deno.serve(async (request) => {
     p_tier_id: tierId,
   });
   if (assignError) {
-    const { error: cleanupError } = await admin.auth.admin.deleteUser(invited.user.id);
-    const cleanupStatus = cleanupError
-      ? ` The unassigned invitation could not be removed: ${cleanupError.message}`
-      : " The unassigned invitation was removed.";
-    return json({ error: `Invitation was not completed: ${assignError.message}.${cleanupStatus}` }, 500, origin);
+    return json({
+      error: `Administrator access could not be confirmed: ${assignError.message}. The Auth account was not deleted; verify its status before retrying.`,
+    }, 500, origin);
   }
   return json({ invited: true }, 200, origin);
 });

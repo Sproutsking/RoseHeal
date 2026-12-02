@@ -11,6 +11,7 @@ import Doctor from "./features/Doctor.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
 import { getSupabaseClient } from "./lib/supabase.js";
+import { ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
@@ -22,22 +23,23 @@ const ENTRY_ROLES = {
 };
 const APP_PATHS = new Set(["/", "/doctors", "/partners", "/admin"]);
 
-function Notice({ title, children, onSignOut, error }) {
+function Notice({ title, children, onSignOut, onCheck, checking, error, theme, setTheme }) {
   return (
-    <div className="entry"><div className="wrap">
-      <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
+    <div className="cl" data-theme={theme}><div className="entry"><div className="wrap">
+      <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div>{setTheme && <ThemeToggle theme={theme} setTheme={setTheme} />}</header>
       <div className="solo"><section className="gate">
         <span className="pill lg"><span className="live-dot" />Account status</span>
         <h2 className="serif">{title}</h2>
         <p className="sub">{children}</p>
         {error && <p className="st warn" role="alert">{error}</p>}
+        {onCheck && <button className="btn wide" style={{ marginTop: 16 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check access status"}</button>}
         {onSignOut && <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>}
       </section></div>
-    </div></div>
+    </div></div></div>
   );
 }
 
-function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount, error }) {
+function PortalAccessNotice({ accountRole, route, email, theme, setTheme, onSwitchAccount, error }) {
   const accountLabel = accountRole === "admin"
     ? "Administrator"
     : `${ROLES.find((item) => item.key === accountRole)?.name || "RoseHeal"} account`;
@@ -48,7 +50,7 @@ function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount,
   return (
     <div className="cl" data-theme={theme}>
       <div className="entry"><div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
         <div className="solo"><section className="gate">
           <span className="pill lg">Separate portal access</span>
           <h2 className="serif">You’re signed in to a different portal</h2>
@@ -61,11 +63,11 @@ function PortalAccessNotice({ accountRole, route, email, theme, onSwitchAccount,
   );
 }
 
-function VerificationPending({ email, error, checking, onCheck, onSignOut }) {
+function VerificationPending({ email, error, checking, onCheck, onSignOut, theme, setTheme }) {
   return (
-    <div className="cl">
+    <div className="cl" data-theme={theme}>
       <div className="entry"><div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
+        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
         <div className="solo"><section className="gate" role="status" aria-live="polite">
           <span className="pill lg"><span className="live-dot" />Manual review</span>
           <h2 className="serif">Thank you for registering</h2>
@@ -104,7 +106,14 @@ export default function App() {
   const allowedRoles = ENTRY_ROLES[currentPath]
     ? ROLES.filter((item) => ENTRY_ROLES[currentPath].includes(item.key))
     : [];
-  const [theme, setTheme] = useState("light");
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("carelink.theme") || window.localStorage.getItem("carelink.admin.theme");
+      return saved === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
   const [id, setId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,6 +141,14 @@ export default function App() {
       window.location.replace("/partners");
     }
   }, [currentPath]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("carelink.theme", theme);
+    } catch {
+      setError("Theme preference could not be saved on this device.");
+    }
+  }, [theme]);
 
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb");
@@ -216,6 +233,13 @@ export default function App() {
         setProfile(currentProfile);
         setWrongPortal(currentProfile.role);
         return;
+      }
+
+      if (currentProfile.organization_id) {
+        const { data: organization, error: organizationError } = await client.from("organizations")
+          .select("name").eq("id", currentProfile.organization_id).single();
+        if (organizationError) throw organizationError;
+        currentProfile.organization_name = organization.name;
       }
 
       sessionStorage.removeItem("carelink.requested_role");
@@ -318,6 +342,20 @@ export default function App() {
       client.removeChannel(channel);
     };
   }, [client, profile, refreshWorkspace, sessionUser]);
+
+  useEffect(() => {
+    if (!client || !profile || !sessionUser || !["lab", "pharmacy"].includes(profile.role)) return undefined;
+    const channel = client.channel(`account-access:${sessionUser.id}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${sessionUser.id}` }, () => {
+        loadAccount(sessionUser);
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setWorkspaceError("Live access updates are unavailable. Reload your workspace to recheck access.");
+        }
+      });
+    return () => { client.removeChannel(channel); };
+  }, [client, loadAccount, profile, sessionUser]);
 
   useEffect(() => {
     if (!profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
@@ -488,7 +526,7 @@ export default function App() {
   };
 
   const refreshPendingProfile = useCallback(async () => {
-    if (!sessionUser || profile?.role !== "doctor" || profile.verification_status !== "pending") return;
+    if (!sessionUser || !profile || profile.verification_status !== "pending") return;
     setPendingChecking(true);
     setPendingError("");
     try {
@@ -519,7 +557,7 @@ export default function App() {
   }, [client, profile, sessionUser]);
 
   useEffect(() => {
-    if (profile?.role !== "doctor" || profile.verification_status !== "pending") return undefined;
+    if (!profile || profile.verification_status !== "pending") return undefined;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") refreshPendingProfile();
     }, 15000);
@@ -561,15 +599,15 @@ export default function App() {
     }
   };
 
-  const updateProfile = async (displayName) => {
+  const updateProfile = async ({ name, avatarPath = profile.avatar_path }) => {
     const { error: updateError } = await client.from("profiles")
-      .update({ display_name: displayName.trim() })
+      .update({ display_name: name.trim(), avatar_path: avatarPath })
       .eq("id", sessionUser.id);
     if (updateError) {
       setWorkspaceError(getErrorMessage(updateError));
       return false;
     }
-    setProfile({ ...profile, display_name: displayName.trim() });
+    setProfile({ ...profile, display_name: name.trim(), avatar_path: avatarPath });
     return true;
   };
 
@@ -578,39 +616,40 @@ export default function App() {
   if (!isKnownPath) {
     return (
       <div className="cl" data-theme={theme}>
-        <Notice title="Portal link required">
+        <Notice title="Portal link required" theme={theme} setTheme={setTheme}>
           This address does not open a RoseHeal workspace. Use the exact portal link provided for your account.
         </Notice>
       </div>
     );
   }
   if (!client && !(currentPath === "/partners" && !role)) {
-    return <Notice title="Connect RoseHeal to Supabase">
+    return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
   }
-  if (loading) return <Notice title="Loading secure session">Checking your authenticated account…</Notice>;
+  if (loading) return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
   if (wrongPortal) {
     return <PortalAccessNotice
       accountRole={wrongPortal}
       route={currentPath}
       email={sessionUser?.email}
       theme={theme}
+      setTheme={setTheme}
       error={error}
       onSwitchAccount={signOut}
     />;
   }
-  if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} onSignOut={signOut} />;
+  if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
   if (sessionUser && profile && profile.verification_status === "pending") {
     if (profile.role === "doctor") {
-      return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} />;
+      return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} theme={theme} setTheme={setTheme} />;
     }
-    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" onSignOut={signOut} error={error}>Your partner account is awaiting activation by a RoseHeal administrator.</Notice></div>;
+    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. After activation, complete the security setup to open your workspace.</Notice></div>;
   }
-  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} onComplete={completeSecurity} /></div>;
-  if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} /></div>;
+  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} onComplete={completeSecurity} theme={theme} setTheme={setTheme} /></div>;
+  if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
-    return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
+    return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" theme={theme} setTheme={setTheme} onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
   }
   if (sessionUser && profile && profile.verification_status === "active") {
     const Screen = SCREENS[profile.role];
@@ -620,14 +659,16 @@ export default function App() {
       email: sessionUser.email,
       provider: sessionUser.app_metadata?.provider || "OAuth",
       verificationStatus: profile.verification_status,
+      avatarPath: profile.avatar_path,
+      roleLabel: profile.organization_name || ROLES.find((item) => item.key === profile.role)?.name,
     };
     return (
       <div className="cl" data-theme={theme}>
-        {workspaceLoading ? <Notice title="Loading your workspace">Fetching only the cases and partner data your account is allowed to access…</Notice> : (
-          <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error}>
+        {workspaceLoading ? <Notice title="Loading your workspace" theme={theme} setTheme={setTheme}>Fetching only the cases and partner data your account is allowed to access…</Notice> : (
+          <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} client={client} authUserId={sessionUser.id}>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
             {sec === "profile"
-              ? <Profile role={profile.role} user={user} setUser={(next) => updateProfile(next.name)} theme={theme} setTheme={setTheme} />
+              ? <Profile role={profile.role} user={user} setUser={updateProfile} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
               : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
           </Shell>
         )}

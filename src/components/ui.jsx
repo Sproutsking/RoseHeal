@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
 
 export const Icon = ({ n, s = 20 }) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>);
+export function ThemeToggle({ theme, setTheme, className = "" }) {
+  return <button type="button" className={`ic theme-toggle ${className}`.trim()} onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}><Icon n={theme === "light" ? "moon" : "sun"} /></button>;
+}
 
 export const AuthIcon = ({ provider }) => {
   if (provider === "Google") return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5a4.7 4.7 0 0 1-2 3.1v2.5h3.2c1.9-1.8 3.1-4.3 3.1-7.4Z" /><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2 1-3.5 1-2.7 0-5-1.8-5.8-4.2H3v2.6A10 10 0 0 0 12 22Z" /><path fill="#FBBC05" d="M6.2 13.9a6 6 0 0 1 0-3.8V7.5H3a10 10 0 0 0 0 9l3.2-2.6Z" /><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8C17 3 14.7 2 12 2a10 10 0 0 0-9 5.5l3.2 2.6c.8-2.4 3.1-4.2 5.8-4.2Z" /></svg>;
@@ -10,7 +13,7 @@ export const AuthIcon = ({ provider }) => {
 };
 
 export const Field = ({ label, children }) => (<label><span className="lbl">{label}</span>{children}</label>);
-export const Avatar = ({ name, cls = "" }) => <span className={"av " + cls}>{name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
+export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
 export function Sheet({ title, onClose, children }) {
   useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
@@ -77,7 +80,7 @@ export const Metrics = ({ items }) => (
 export const DashboardHero = ({ icon, children, caption }) => (
   <section className="hero2">
     <div className="hero-copy"><span className="pill"><span className="live-dot" />Today at a glance</span><h2 className="serif big">{children}</h2><p>{caption}</p></div>
-    <div className="hero-art" aria-hidden="true"><span className="hero-orbit orbit-one" /><span className="hero-orbit orbit-two" /><span className="hero-symbol"><Icon n={icon} s={30} /></span><span className="hero-art-label">CARELINK <i>·</i> CONNECTED CARE</span></div>
+    <div className="hero-art" aria-hidden="true"><span className="hero-orbit orbit-one" /><span className="hero-orbit orbit-two" /><span className="hero-symbol"><Icon n={icon} s={30} /></span><span className="hero-art-label">ROSEHEAL <i>·</i> CONNECTED CARE</span></div>
   </section>
 );
 export const sentence = (n, one, many, none) => (n === 0 ? none : `${n} ${n === 1 ? one : many}`);

@@ -1,13 +1,66 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NAVS, ROLES } from "../data/config.js";
 import { Avatar, Field, Icon } from "./ui.jsx";
+import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
+import { saveNotificationPreference } from "../data/notifications.js";
 
-export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, children }) {
+export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [notifications, setNotifications] = useState([]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
   const title = sec === "profile" ? "Profile" : items.find((i) => i.k === sec)?.l;
   const badge = (k) => (badges[k] > 0 ? <em className="bd">{badges[k]}</em> : null);
   const labels = (i) => (<span className="t"><span className="full">{i.l}</span><span className="short">{i.m}</span></span>);
   const go = (k) => { setSec(k); setMenu(false); };
+  useEffect(() => {
+    let active = true;
+    getProfileAvatarUrl(client, user.avatarPath).then((url) => {
+      if (active) setAvatarUrl(url);
+    }).catch((error) => {
+      if (active) console.error("Could not load profile photo:", error);
+    });
+    return () => { active = false; };
+  }, [client, user.avatarPath]);
+  const loadNotifications = useCallback(async () => {
+    const { data, error } = await client.from("user_notifications")
+      .select("id, title, body, href, created_at, read_at")
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) {
+      setNotificationError(error.message);
+      return;
+    }
+    setNotificationError("");
+    setNotifications(data || []);
+  }, [client]);
+  useEffect(() => {
+    loadNotifications();
+    const channel = client.channel(`notifications:${authUserId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications", filter: `user_id=eq.${authUserId}` }, loadNotifications)
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setNotificationError("Live notifications are unavailable. Refresh to check for updates.");
+        }
+      });
+    return () => { client.removeChannel(channel); };
+  }, [authUserId, client, loadNotifications]);
+  const markRead = async (item) => {
+    if (item.read_at) return true;
+    const readAt = new Date().toISOString();
+    const { error } = await client.from("user_notifications").update({ read_at: readAt }).eq("id", item.id);
+    if (error) {
+      setNotificationError(error.message);
+      return false;
+    }
+    setNotifications((current) => current.map((notification) => notification.id === item.id ? { ...notification, read_at: readAt } : notification));
+    return true;
+  };
+  const openNotification = async (event, item) => {
+    event.preventDefault();
+    if (await markRead(item)) window.location.assign(item.href);
+  };
   return (
     <div className="app">
       {/* Tablet rail + phone bottom bar. Max five items, profile never in the nav. */}
@@ -27,11 +80,15 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
           </nav>
           <div className="tools">
             <button className="ic" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Switch theme"><Icon n={theme === "light" ? "moon" : "sun"} /></button>
+            <div className="notification-wrap">
+              <button className="ic notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} aria-expanded={notificationOpen} onClick={() => { setNotificationOpen((open) => !open); setMenu(false); }}><Icon n="bell" />{unreadCount > 0 && <em>{unreadCount > 99 ? "99+" : unreadCount}</em>}</button>
+              {notificationOpen && <><button className="ov" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} /><section className="notification-panel" aria-label="Notifications"><header><b>Notifications</b><button className="lnk" onClick={loadNotifications}>Refresh</button></header>{notificationError && <p role="alert" className="attachment-error">{notificationError}</p>}{notifications.length === 0 ? <p className="notification-empty">You’re all caught up.</p> : notifications.map((item) => <a key={item.id} className={`notification-item${item.read_at ? "" : " unread"}`} href={item.href} onClick={(event) => openNotification(event, item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></a>)}</section></>}
+            </div>
             <div style={{ position: "relative" }}>
-              <button className="me" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" /><span className="meT"><b>{user.name}</b><small>{R.label}</small></span></button>
+              <button className="me" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>{user.name}</b><small>{user.roleLabel || R.label}</small></span></button>
               {menu && (<><div className="ov" onClick={() => setMenu(false)} />
                 <div className="menu" role="menu">
-                  <div className="mh"><Avatar name={user.name} cls="sm" /><div><b>{user.name}</b><small>{R.label} · {user.id}</small></div></div>
+                  <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
                   <div className="portal-links">
                     <small>Switch workspace</small>
                     <a role="menuitem" href="/doctors">Doctor portal</a>
@@ -51,10 +108,36 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   );
 }
 
-export function Profile({ role, user, setUser, theme, setTheme }) {
+export function Profile({ role, user, setUser, theme, setTheme, client, authUserId }) {
   const [name, setName] = useState(user.name);
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [notificationSettings, setNotificationSettings] = useState({ email_enabled: false, push_enabled: false });
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationStatus, setNotificationStatus] = useState("");
+  useEffect(() => {
+    let active = true;
+    client.from("notification_preferences").select("email_enabled, push_enabled").eq("user_id", authUserId).maybeSingle()
+      .then(({ data, error: settingsError }) => {
+        if (settingsError) throw settingsError;
+        if (active && data) setNotificationSettings(data);
+      }).catch((caught) => {
+        if (active) setNotificationStatus(caught.message || "Could not load notification preferences.");
+      });
+    return () => { active = false; };
+  }, [authUserId, client]);
+  useEffect(() => {
+    let active = true;
+    getProfileAvatarUrl(client, user.avatarPath).then((url) => {
+      if (active) setAvatarUrl(url);
+    }).catch((caught) => {
+      if (active) setPhotoError(caught.message || "Could not load the profile photo.");
+    });
+    return () => { active = false; };
+  }, [client, user.avatarPath]);
   const save = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -66,13 +149,50 @@ export function Profile({ role, user, setUser, theme, setTheme }) {
       setSaving(false);
     }
   };
+  const uploadPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoError("");
+    try {
+      const avatarPath = await uploadProfileAvatar(client, "doctor", authUserId, file);
+      const saved = await setUser({ ...user, name, avatarPath });
+      if (!saved) throw new Error("The photo uploaded, but your profile could not be updated.");
+      setAvatarUrl(await getProfileAvatarUrl(client, avatarPath));
+    } catch (caught) {
+      setPhotoError(caught.message || "Could not upload the profile photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  const updateNotificationSettings = async (channel, enabled) => {
+    setNotificationBusy(true);
+    setNotificationStatus("");
+    try {
+      const next = await saveNotificationPreference(client, authUserId, channel, enabled, notificationSettings);
+      setNotificationSettings(next);
+      setNotificationStatus("Notification preferences saved.");
+    } catch (caught) {
+      setNotificationStatus(caught.message || "Could not update notification preferences.");
+    } finally {
+      setNotificationBusy(false);
+    }
+  };
   return (
     <form style={{ maxWidth: 560 }} onSubmit={save}>
-      <div className="sw"><Avatar name={user.name} cls="lg" /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending"}</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
+      <div className="sw"><Avatar name={user.name} cls="lg" src={avatarUrl} /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{role === "doctor" ? user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending" : user.verificationStatus === "active" ? "Partner access active" : "Partner access pending"}</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
+      {role === "doctor" && <div className="acts"><label className="btn line sm attachment-control">{photoBusy ? "Uploading…" : "Update profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadPhoto} /></label></div>}
+      {photoError && <p className="attachment-error" role="alert">{photoError}</p>}
       <Field label="Display name"><input className="in" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
       {user.email && <Field label="Account email"><input className="in" value={user.email} readOnly /></Field>}
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <div className="acts"><button className="btn" type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save profile"}</button></div>
+      <h2 className="serif" style={{ fontSize: 24, margin: "30px 0 6px" }}>Notifications</h2>
+      <p className="muted">Alerts use general descriptions only. Patient and clinical details are never included in email or browser push.</p>
+      <label className="notification-setting"><span><b>Email notifications</b><small>Receive workflow alerts by email.</small></span><input type="checkbox" checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("email", event.target.checked)} /></label>
+      <label className="notification-setting"><span><b>Browser push notifications</b><small>Requires browser permission and RoseHeal push setup.</small></span><input type="checkbox" checked={notificationSettings.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("push", event.target.checked)} /></label>
+      {notificationStatus && <p role="status" className="muted">{notificationStatus}</p>}
       <span className="lbl">Appearance</span>
       <div className="seg"><button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
     </form>

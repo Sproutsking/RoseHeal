@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { ThemeToggle } from "../components/ui.jsx";
 
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 
-export default function AdminMfaGate({ client, onVerified, onSignOut, externalError }) {
+export default function AdminMfaGate({ client, onVerified, onSignOut, externalError, theme, setTheme }) {
   const [factor, setFactor] = useState(null);
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(true);
@@ -102,10 +103,10 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
   const canVerify = Boolean(factor?.id && code.length === 6);
 
   return (
-    <div className="cl" data-theme="light">
+    <div className="cl" data-theme={theme}>
       <div className="entry admin-entry">
         <div className="wrap">
-          <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div></header>
+          <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
           <div className="solo"><section className="gate security-setup">
             <span className="pill ok lg">Administrator security</span>
             <h2 className="serif">Authenticator verification required</h2>

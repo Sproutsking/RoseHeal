@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ThemeToggle } from "../components/ui.jsx";
 
 const METHODS = [
   { id: "password", title: "Password", detail: "Set a strong password for your account." },
@@ -6,7 +7,7 @@ const METHODS = [
   { id: "both", title: "Password + authenticator", detail: "Use both for layered account security." },
 ];
 
-export default function SecuritySetup({ client, user, onComplete }) {
+export default function SecuritySetup({ client, user, onComplete, theme, setTheme }) {
   const [method, setMethod] = useState("both");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -120,6 +121,7 @@ export default function SecuritySetup({ client, user, onComplete }) {
   };
 
   return (
+    <div className="entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
     <div className="solo"><section className="gate security-setup">
       <span className="pill ok lg">Secure your account</span>
       <h2 className="serif">Choose your security access</h2>
@@ -153,6 +155,6 @@ export default function SecuritySetup({ client, user, onComplete }) {
       <button className="btn wide" disabled={busy || ((method === "authenticator" || method === "both") && factor && !factor.verified && code.length !== 6) || ((method === "password" || method === "both") && emailCodeSent && !emailVerified && emailCode.length !== 6)}>
         {busy ? "Securing account…" : (method === "password" || method === "both") && !emailCodeSent ? "Email me a verification code" : (method === "password" || method === "both") && !emailVerified ? "Verify email code" : (method === "password" || method === "both") && !passwordReady ? "Set password" : (method === "authenticator" || method === "both") && !factor ? "Set up authenticator" : (method === "authenticator" || method === "both") && !factor.verified ? "Verify authenticator" : "Save security settings"}
       </button>
-    </section></div>
+    </section></div></div></div>
   );
 }

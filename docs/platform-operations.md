@@ -1,0 +1,73 @@
+# RoseHeal platform operations
+
+This note separates code changes from the production steps that still require project access or provider credentials. Never commit secrets or put privileged keys in browser environment variables.
+
+## Implemented in the application
+
+- `/` is a public RoseHeal overview with only a doctor registration CTA. The doctor link opens `/doctors`; partner and admin entries are not advertised there.
+- `/partners` remains invitation-only. The CEO dashboard can invite individual Fastgate or Albany staff, view their last sign-in, edit their display name, suspend/reactivate accounts, rename organizations, and activate/deactivate partner workspaces. Inactive partner accounts cannot access workflows.
+- Partner activity is recorded for diagnostic-request status changes, results release, pharmacy prescription status changes and messages, catalogue changes, and stock changes. The CEO-only Activity log shows actor, organization, action, and timestamp; it deliberately excludes patient details, clinical notes, message content, and result values. The log starts collecting entries after this migration is applied.
+- A device-wide light/dark preference and theme switch are available on the public landing page, portal entry/security screens, doctor and partner workspaces, and Admin.
+- The database migration makes admin team invitations, removals, tier assignments, tier creation/edits, partner provisioning, and partner activation CEO-only, guarded by Admin MFA. Non-owner tiers cannot grant themselves team or tier management. Doctor-review and audit-view permissions can be delegated separately.
+- The owner tier keeps its full privileges; its displayed name can be changed (for example, from “CEO” to “Owner”). Ownership transfer is atomic and limited to an existing admin with a verified email and enrolled authenticator; the outgoing owner is moved to a selected non-owner tier.
+- Doctors and admin users can upload private JPEG, PNG, or WebP profile photos up to 5 MB. Partner accounts can edit their own display name but do not get photo upload. Clinical attachments remain in their separate private bucket.
+- Prescription messages continue to use Supabase Realtime. Database triggers create private, in-app notifications for supported workflow events. Email and push are opt-in and contain generic text only, not patient or clinical details.
+- Email delivery uses Resend; browser push uses Web Push/VAPID. Delivery is queued with retries and provider secrets are read only by the server-side worker.
+
+## Apply database changes
+
+1. Review `supabase/migrations/20261130000000_roseheal_platform_controls.sql`.
+2. Apply it to the intended Supabase project only after backing up the database and confirming the target project. The migration has not been applied to production by this code change.
+3. Confirm the migration completes, the notification table is in the `supabase_realtime` publication, and the CEO has an enrolled, verified TOTP factor.
+4. Existing partner organizations are inactive unless already activated. Use the CEO dashboard’s Partner access → Organizations section to activate them only after the partner is approved. Then invite individual staff from Staff accounts; do not share credentials.
+5. Test CEO and non-CEO accounts separately: team-management RPCs must fail for every non-owner tier, and doctor review must follow the configured capability. Verify that only the CEO can list, activate, or suspend partner staff and read the partner activity log.
+
+## Deploy Edge Functions
+
+After applying the migration, deploy:
+
+```sh
+supabase functions deploy partner-invite
+supabase functions deploy notification-delivery
+```
+
+Keep JWT verification enabled for `partner-invite`. `notification-delivery` intentionally uses a separate worker bearer secret because a scheduled worker is not a user session; never expose that secret to the browser. The existing `admin-invite` function remains deployed separately and its authorization is additionally enforced by database RPCs.
+
+The partner invitation function also requires the existing server-side `APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets. Never use the service-role key in a `VITE_` variable.
+
+## Configure notification secrets and providers
+
+Set these Supabase Edge Function secrets (values are provisioned by the project owner; none belong in source control):
+
+| Secret | Purpose |
+|---|---|
+| `APP_URL` | Exact public RoseHeal origin used in email links and auth redirects |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side database and Auth administration for edge functions |
+| `NOTIFICATION_WORKER_SECRET` | Long random bearer secret for the scheduled worker; use a different value from all Supabase keys |
+| `RESEND_API_KEY` | Resend server API key |
+| `RESEND_FROM_EMAIL` | Verified sender identity, e.g. `RoseHeal <notifications@your-verified-domain>` |
+| `VAPID_PUBLIC_KEY` | Web Push application-server public key |
+| `VAPID_PRIVATE_KEY` | Web Push application-server private key; server-side only |
+| `VAPID_SUBJECT` | Contact URI for the push application server, such as `mailto:security@your-domain` |
+
+Verify the sender domain with Resend before enabling email. Generate a VAPID key pair with a trusted Web Push tool and store only its public key as the Vercel `VITE_VAPID_PUBLIC_KEY` environment variable. The private key belongs only in Supabase Function secrets. Redeploy the Vercel application after changing its public Vite variable.
+
+Configure a scheduler (Supabase Cron with a secret held in Supabase Vault, or a trusted external scheduler) to send an authenticated `POST` to the `notification-delivery` Edge Function on a short interval, for example once per minute. Its header must be `Authorization: Bearer <NOTIFICATION_WORKER_SECRET>`. Do not place the secret in a public URL, frontend code, or committed SQL. Confirm successful delivery and retry behavior with test accounts before asking users to enable email or push.
+
+## Production verification
+
+- Sign in as CEO with AAL2 and invite one lab and one pharmacy test account from Admin → Partner access.
+- Confirm each invitation routes to the selected partner workspace and cannot access the other partner or Admin workspace.
+- Confirm deactivating an organization suspends its active partner accounts; reactivation permits them to sign in and complete security setup.
+- Confirm each invited partner has an individual account, that suspending one staff member does not change other accounts, and that last-sign-in details are visible only to the CEO.
+- Exercise partner request/status, result, prescription, message, catalogue, and stock actions with test accounts; confirm each activity entry shows the correct staff identity and timestamp while omitting patient or clinical details.
+- Test the theme switch on `/`, `/doctors`, `/partners`, and `/admin`, including sign-in and security gates; confirm the selected theme persists while navigating between portals on the same device.
+- Confirm a non-owner admin cannot invite/remove/re-tier admins, edit permissions, transfer ownership, or manage partner organizations, even by calling an RPC directly.
+- Confirm the owner display label can be changed without changing the owner preset or its immutable capabilities.
+- Upload photos as a doctor, a partner user, and an admin. Doctor and admin photos must work; partner photo upload must not be exposed. A non-owner must not be able to read another user's private photo.
+- Send a test prescription message and verify realtime refresh plus one in-app notification for the intended recipient. Confirm no other role can read it.
+- Test email and push with opt-in accounts, then disable each channel and confirm future queued delivery is cancelled.
+- Review Resend delivery logs, Edge Function logs, database backups, MFA recovery, and account-recovery procedures before onboarding real users.
+
+Real patient data should not be used for notification testing. Complete health-data compliance, privacy, clinical-governance, and operational review before using this platform for patient care.

@@ -1,7 +1,7 @@
 export const ROLES = [
-  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "MDCN registration number", hint: "e.g. MDCN registration number", name: "Doctor", icon: "steth" },
-  { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", name: "Fastgate Diagnostic Laboratory", icon: "flask" },
-  { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", name: "Albany Pharmacy", icon: "pill" },
+  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "MDCN registration number", hint: "e.g. MDCN registration number", name: "Doctor", icon: "steth", image: "/asset/clinician-using-phone.png", imageAlt: "Doctor in a white coat using a smartphone" },
+  { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", name: "Fastgate Diagnostic Laboratory", icon: "flask", image: "/asset/laboratory-scientist.jpg", imageAlt: "Laboratory scientist working at a lab bench" },
+  { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", name: "Albany Pharmacy", icon: "pill", image: "/asset/pharmacy.jpg", imageAlt: "Pharmacist handling medication in a pharmacy" },
 ];
 /* FUTURE ROLES: switch on after the pilot -----------------------------------
   nurse      Sees nearby patient signals on a radar, accepts, gives first response,

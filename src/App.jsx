@@ -630,7 +630,9 @@ export default function App() {
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
   }
-  if (loading) return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
+  if (loading && (!isDoctorEntry || sessionUser)) {
+    return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
+  }
   if (wrongPortal) {
     return <PortalAccessNotice
       accountRole={wrongPortal}

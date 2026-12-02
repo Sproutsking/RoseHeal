@@ -42,8 +42,8 @@ export default function AuthFlow({
             <div className={`roles roles-${allowedRoles.length}`}>
               {allowedRoles.map((item) => (
                 <button key={item.key} className="role" onClick={() => onSelectRole(item)}>
-                  <span className="ibx"><Icon n={item.icon} s={26} /></span>
-                  <div><b>{item.key === "doctor" ? "Doctor registration" : item.name}</b>{item.key === "doctor" && <span>Verify your email, then submit your registration for review.</span>}</div>
+                  <img className="role-photo" src={item.image} alt="" aria-hidden="true" loading="eager" />
+                  <div><b>{item.key === "doctor" ? "Doctor" : item.name}</b></div>
                 </button>
               ))}
             </div>

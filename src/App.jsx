@@ -108,10 +108,13 @@ export default function App() {
     : [];
   const [theme, setTheme] = useState(() => {
     try {
+      if (currentPath === "/") {
+        return window.localStorage.getItem("carelink.public.theme") === "light" ? "light" : "dark";
+      }
       const saved = window.localStorage.getItem("carelink.theme") || window.localStorage.getItem("carelink.admin.theme");
       return saved === "dark" ? "dark" : "light";
     } catch {
-      return "light";
+      return currentPath === "/" ? "dark" : "light";
     }
   });
   const [id, setId] = useState("");
@@ -144,11 +147,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem("carelink.theme", theme);
+      window.localStorage.setItem(currentPath === "/" ? "carelink.public.theme" : "carelink.theme", theme);
     } catch {
       setError("Theme preference could not be saved on this device.");
     }
-  }, [theme]);
+  }, [currentPath, theme]);
 
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb");

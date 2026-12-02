@@ -6,6 +6,7 @@ import AuthFlow from "./features/AuthFlow.jsx";
 import SecuritySetup from "./features/SecuritySetup.jsx";
 import MfaChallenge from "./features/MfaChallenge.jsx";
 import AdminDashboard from "./features/AdminDashboard.jsx";
+import PublicLanding from "./features/PublicLanding.jsx";
 import Doctor from "./features/Doctor.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
@@ -19,7 +20,7 @@ const ENTRY_ROLES = {
   "/doctors": ["doctor"],
   "/partners": ["lab", "pharmacy"],
 };
-const APP_PATHS = new Set(["/doctors", "/partners", "/admin"]);
+const APP_PATHS = new Set(["/", "/doctors", "/partners", "/admin"]);
 
 function Notice({ title, children, onSignOut, error }) {
   return (
@@ -573,6 +574,7 @@ export default function App() {
   };
 
   if (currentPath === "/lab" || currentPath === "/pharmacy") return null;
+  if (currentPath === "/") return <PublicLanding theme={theme} setTheme={setTheme} />;
   if (!isKnownPath) {
     return (
       <div className="cl" data-theme={theme}>

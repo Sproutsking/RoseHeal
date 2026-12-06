@@ -20,6 +20,8 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` using the S
 
 The light/dark theme switch is available across the public landing page, portal entry and security screens, partner and doctor workspaces, and Admin. The selected theme is remembered on the device and follows the user between portals. CEO-tier Admin users can invite individual Fastgate and Albany staff, suspend or reactivate staff accounts, manage organization availability, and review a partner activity timeline with account attribution and timestamps; that timeline intentionally omits patient and clinical content.
 
+The doctor portal includes a private patient registry with shareable RoseHeal card IDs and doctor-scoped case timelines. Reusing an ID does not expose another doctor's clinical records; existing unlinked cases require identity confirmation before linking. Apply `20261204000000_doctor_patient_registry.sql` before using this feature.
+
 ## Supabase setup
 
 1. Apply any unapplied migrations in `supabase/migrations/` to the configured Supabase project in filename order. The admin MFA enforcement migration must be applied before relying on MFA protection for privileged admin database functions. Review `20261130000000_roseheal_platform_controls.sql` and the operations guide before applying the platform controls and notification schema.

@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadWorkspace, persistAction } from "./workspace.js";
+
+function createClient({ cases = [], catalogue = [], patients = [] }, signFiles = async (paths) => paths.map((path) => ({
+  path,
+  signedUrl: `https://files.example/${encodeURIComponent(path)}`,
+  error: null,
+}))) {
+  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients };
+  const signedUrlBatches = [];
+  return {
+    signedUrlBatches,
+    from(table) {
+      const query = {
+        select() { return this; },
+        order() { return this; },
+        eq() { return this; },
+        then(resolve, reject) {
+          return Promise.resolve({ data: rows[table] || [], error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+    storage: {
+      from() {
+        return {
+          async createSignedUrls(paths) {
+            signedUrlBatches.push(paths);
+            return { data: await signFiles(paths), error: null };
+          },
+        };
+      },
+    },
+  };
+}
+
+function doctorCase(attachments) {
+  return {
+    id: "case-1",
+    patient_name: "Test Patient",
+    patient_age: 40,
+    clinical_notes: "",
+    urgent: false,
+    attachments,
+    lab_requests: [{
+      id: "request-1",
+      request_code: "LB-12345678",
+      tests: ["CBC"],
+      status: "ready",
+      created_at: "2026-12-01T10:00:00Z",
+      lab_request_secrets: [{ patient_code: "PT-ABCD2345" }],
+      lab_results: [],
+    }],
+    prescriptions: [],
+  };
+}
+
+test("signs workspace attachments in batches of at most 100", async () => {
+  const attachments = Array.from({ length: 205 }, (_, index) => ({
+    id: `file-${index}`,
+    name: `file-${index}.pdf`,
+    object_path: `doctor/case-1/${index}`,
+    shared_url: null,
+    content_type: "application/pdf",
+    byte_size: 10,
+  }));
+  const client = createClient({ cases: [doctorCase(attachments)] });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.deepEqual(client.signedUrlBatches.map((batch) => batch.length), [100, 100, 5]);
+  assert.equal(workspace.orders[0].attachments.length, attachments.length);
+  assert.equal(workspace.orders[0].attachments[204].url, "https://files.example/doctor%2Fcase-1%2F204");
+});
+
+test("fails the workspace load if any private attachment cannot be signed", async () => {
+  const attachments = [{
+    id: "file-1",
+    name: "file.pdf",
+    object_path: "doctor/case-1/file",
+    shared_url: null,
+    content_type: "application/pdf",
+    byte_size: 10,
+  }];
+  const client = createClient({ cases: [doctorCase(attachments)] }, async (paths) => paths.map((path) => ({
+    path,
+    signedUrl: null,
+    error: "Object not found",
+  })));
+
+  await assert.rejects(loadWorkspace(client, "doctor", "doctor-1", null), /Object not found/);
+});
+
+test("keeps a patient card identity linked to the doctor's private case timeline", async () => {
+  const patient = {
+    id: "doctor-patient-1",
+    display_name: "Registry Patient",
+    patient_age: 38,
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+    created_at: "2026-11-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+  };
+  const record = doctorCase([]);
+  record.doctor_patient_id = patient.id;
+  const client = createClient({ cases: [record], patients: [patient] });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.patients[0].patientCode, "RH-1234567890ABCDEF");
+  assert.equal(workspace.orders[0].patientId, patient.id);
+  assert.equal(workspace.orders[0].patient, patient.display_name);
+});
+
+test("creates lab requests through the doctor-owned patient profile", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "organizations");
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async single() { return { data: { id: "lab-1" }, error: null }; },
+      };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: { case_id: "case-1", request_id: "request-1" }, error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "order+",
+    order: {
+      patientId: "doctor-patient-1",
+      patient: "Registry Patient",
+      age: "38",
+      notes: "",
+      urgent: false,
+      orderCode: "LB-12345678",
+      patientCode: "PT-ABCD2345",
+      tests: ["CBC"],
+      attachments: [],
+    },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.equal(calls[0].name, "create_lab_request_for_patient");
+  assert.equal(calls[0].args.p_patient_id, "doctor-patient-1");
+  assert.equal("p_patient_name" in calls[0].args, false);
+});

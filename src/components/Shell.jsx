@@ -85,7 +85,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
               {notificationOpen && <><button className="ov" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} /><section className="notification-panel" aria-label="Notifications"><header><b>Notifications</b><button className="lnk" onClick={loadNotifications}>Refresh</button></header>{notificationError && <p role="alert" className="attachment-error">{notificationError}</p>}{notifications.length === 0 ? <p className="notification-empty">You’re all caught up.</p> : notifications.map((item) => <a key={item.id} className={`notification-item${item.read_at ? "" : " unread"}`} href={item.href} onClick={(event) => openNotification(event, item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></a>)}</section></>}
             </div>
             <div style={{ position: "relative" }}>
-              <button className="me" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>{user.name}</b><small>{user.roleLabel || R.label}</small></span></button>
+              <button className="me" onClick={() => setMenu(!menu)} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
               {menu && (<><div className="ov" onClick={() => setMenu(false)} />
                 <div className="menu" role="menu">
                   <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>

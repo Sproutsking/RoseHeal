@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { loadWorkspace, persistAction } from "./data/workspace.js";
 import { Profile, Shell } from "./components/Shell.jsx";
@@ -15,7 +15,7 @@ import { ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
-const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [] };
+const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],
@@ -36,6 +36,18 @@ function Notice({ title, children, onSignOut, onCheck, checking, error, theme, s
         {onSignOut && <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>}
       </section></div>
     </div></div></div>
+  );
+}
+
+function WorkspaceLoading() {
+  return (
+    <section className="workspace-skeleton" role="status" aria-label="Loading workspace data">
+      <span className="eyebrow">SECURE WORKSPACE</span>
+      <div className="workspace-skeleton-hero" />
+      <div className="workspace-skeleton-metrics"><i /><i /><i /></div>
+      <div className="workspace-skeleton-list"><i /><i /><i /></div>
+      <span className="sr-only">Your workspace is opening. Patient data will appear shortly.</span>
+    </section>
   );
 }
 
@@ -132,6 +144,7 @@ export default function App() {
   const [sec, setSec] = useState("home");
   const [pendingError, setPendingError] = useState("");
   const [pendingChecking, setPendingChecking] = useState(false);
+  const workspaceRefreshTimer = useRef(null);
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
@@ -321,6 +334,16 @@ export default function App() {
     }
   }, [client, profile, sessionUser]);
 
+  const scheduleWorkspaceRefresh = useCallback((delay = 180) => {
+    window.clearTimeout(workspaceRefreshTimer.current);
+    workspaceRefreshTimer.current = window.setTimeout(() => {
+      workspaceRefreshTimer.current = null;
+      refreshWorkspace();
+    }, delay);
+  }, [refreshWorkspace]);
+
+  useEffect(() => () => window.clearTimeout(workspaceRefreshTimer.current), []);
+
   useEffect(() => {
     refreshWorkspace(true);
   }, [refreshWorkspace]);
@@ -328,11 +351,15 @@ export default function App() {
   useEffect(() => {
     if (!client || !profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
     let active = true;
-    const tables = ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "pharmacy_stock"];
+    const tables = profile.role === "doctor"
+      ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue"]
+      : profile.role === "lab"
+        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue"]
+        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock"];
     const channel = client.channel(`workspace:${sessionUser.id}`);
     for (const table of tables) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
-        if (active) refreshWorkspace();
+        if (active) scheduleWorkspaceRefresh();
       });
     }
     channel.subscribe((status) => {
@@ -342,9 +369,11 @@ export default function App() {
     });
     return () => {
       active = false;
+      window.clearTimeout(workspaceRefreshTimer.current);
+      workspaceRefreshTimer.current = null;
       client.removeChannel(channel);
     };
-  }, [client, profile, refreshWorkspace, sessionUser]);
+  }, [client, profile, refreshWorkspace, scheduleWorkspaceRefresh, sessionUser]);
 
   useEffect(() => {
     if (!client || !profile || !sessionUser || !["lab", "pharmacy"].includes(profile.role)) return undefined;
@@ -588,15 +617,15 @@ export default function App() {
   const dispatch = async (action) => {
     setWorkspaceError("");
     try {
-      await persistAction(client, action, {
+      const result = await persistAction(client, action, {
         role: profile.role,
         userId: sessionUser.id,
         organizationId: profile.organization_id,
       });
-      await refreshWorkspace();
-      return true;
+      scheduleWorkspaceRefresh();
+      return result ?? true;
     } catch (caught) {
-      await refreshWorkspace();
+      scheduleWorkspaceRefresh(0);
       setWorkspaceError(getErrorMessage(caught));
       return false;
     }
@@ -630,7 +659,7 @@ export default function App() {
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
   }
-  if (loading && (!isDoctorEntry || sessionUser)) {
+  if (loading && sessionUser) {
     return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
   }
   if (wrongPortal) {
@@ -669,14 +698,14 @@ export default function App() {
     };
     return (
       <div className="cl" data-theme={theme}>
-        {workspaceLoading ? <Notice title="Loading your workspace" theme={theme} setTheme={setTheme}>Fetching only the cases and partner data your account is allowed to access…</Notice> : (
-          <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} client={client} authUserId={sessionUser.id}>
+        <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} client={client} authUserId={sessionUser.id}>
+          {workspaceLoading ? <WorkspaceLoading /> : <>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
             {sec === "profile"
               ? <Profile role={profile.role} user={user} setUser={updateProfile} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
               : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
-          </Shell>
-        )}
+          </>}
+        </Shell>
       </div>
     );
   }

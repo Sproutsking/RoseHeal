@@ -5,20 +5,26 @@ const fail = (error) => {
 const shortTime = (value) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 async function mapAttachments(client, records = []) {
-  return Promise.all(records.map(async (record) => {
-    let url = record.shared_url;
-    if (record.object_path) {
-      const { data, error } = await client.storage.from("care-files").createSignedUrl(record.object_path, 3600);
-      fail(error);
-      url = data.signedUrl;
+  const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
+  const signedUrls = new Map();
+  for (let offset = 0; offset < objectPaths.length; offset += 100) {
+    const paths = objectPaths.slice(offset, offset + 100);
+    const { data, error } = await client.storage.from("care-files").createSignedUrls(paths, 3600);
+    fail(error);
+    for (const item of data || []) {
+      if (item.error) throw new Error(item.error);
+      if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
     }
-    return {
-      id: record.id,
-      name: record.name,
-      url,
-      contentType: record.content_type,
-      size: record.byte_size,
-    };
+  }
+  if (signedUrls.size !== objectPaths.length) {
+    throw new Error("Could not create secure links for all workspace attachments.");
+  }
+  return records.map((record) => ({
+    id: record.id,
+    name: record.name,
+    url: record.object_path ? signedUrls.get(record.object_path) : record.shared_url,
+    contentType: record.content_type,
+    size: record.byte_size,
   }));
 }
 
@@ -60,7 +66,7 @@ function partialSaveError(error, recordName) {
 }
 
 export async function loadWorkspace(client, role, userId, organizationId) {
-  const [caseResult, pharmacyResult, stockResult, catalogueResult] = await Promise.all([
+  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -83,24 +89,40 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       : role === "doctor"
         ? client.from("lab_catalogue").select("*").eq("active", true).order("test_name")
         : Promise.resolve({ data: [], error: null }),
+    role === "doctor"
+      ? client.from("doctor_patients")
+        .select("id, doctor_id, patient_identity_id, display_name, patient_age, created_at, updated_at, patient_identities(patient_code)")
+        .order("updated_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
   ]);
   fail(caseResult.error);
   fail(stockResult.error);
   fail(catalogueResult.error);
+  fail(patientResult.error);
   if (pharmacyResult) {
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
   }
 
   const cases = caseResult.data || [];
+  const patients = (patientResult.data || []).map((patient) => ({
+    id: patient.id,
+    displayName: patient.display_name,
+    age: patient.patient_age == null ? "" : String(patient.patient_age),
+    patientCode: patient.patient_identities?.patient_code || "",
+    createdAt: patient.created_at,
+    updatedAt: patient.updated_at,
+  }));
+  const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
   const rx = [];
+  const attachmentGroups = [];
   if (pharmacyResult) {
     const patientByPrescription = new Map(pharmacyResult[0].data.map((item) => [item.prescription_id, item]));
     for (const prescription of pharmacyResult[1].data || []) {
       const details = patientByPrescription.get(prescription.id);
       if (!details) continue;
-      rx.push({
+      const rxItem = {
         id: prescription.id,
         orderId: null,
         patient: details.patient_name,
@@ -113,34 +135,42 @@ export async function loadWorkspace(client, role, userId, organizationId) {
           text: message.body,
           at: shortTime(message.created_at),
         })) || [],
-        attachments: await mapAttachments(client, prescription.attachments),
-      });
+        attachmentRecords: prescription.attachments || [],
+      };
+      rx.push(rxItem);
+      attachmentGroups.push(rxItem);
     }
   }
   for (const item of cases) {
     const request = item.lab_requests?.[0];
     if (request) {
-      orders.push({
+      const patient = patientById.get(item.doctor_patient_id);
+      const order = {
         id: request.id,
         caseId: item.id,
+        patientId: item.doctor_patient_id || null,
+        patientCardCode: patient?.patientCode || "",
         orderCode: request.request_code,
         patientCode: request.lab_request_secrets?.[0]?.patient_code || "",
-        patient: item.patient_name,
-        age: item.patient_age == null ? "" : String(item.patient_age),
+        patient: patient?.displayName || item.patient_name,
+        age: patient?.age || (item.patient_age == null ? "" : String(item.patient_age)),
+        createdAt: request.created_at,
         tests: request.tests,
         notes: item.clinical_notes,
         urgent: item.urgent,
         status: request.status,
         results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
-        attachments: await mapAttachments(client, item.attachments),
+        attachmentRecords: item.attachments || [],
         at: shortTime(request.created_at),
-      });
+      };
+      orders.push(order);
+      attachmentGroups.push(order);
     }
     for (const prescription of item.prescriptions || []) {
-      rx.push({
+      const rxItem = {
         id: prescription.id,
         orderId: request?.id,
-        patient: item.patient_name,
+        patient: patientById.get(item.doctor_patient_id)?.displayName || item.patient_name,
         items: prescription.prescription_items?.map((drug) => ({ drug: drug.drug, how: drug.instructions })) || [],
         interim: prescription.interim,
         status: prescription.status,
@@ -150,9 +180,19 @@ export async function loadWorkspace(client, role, userId, organizationId) {
           text: message.body,
           at: shortTime(message.created_at),
         })) || [],
-        attachments: await mapAttachments(client, prescription.attachments),
-      });
+        attachmentRecords: prescription.attachments || [],
+      };
+      rx.push(rxItem);
+      attachmentGroups.push(rxItem);
     }
+  }
+
+  const allAttachments = attachmentGroups.flatMap((group) => group.attachmentRecords);
+  const mappedAttachments = await mapAttachments(client, allAttachments);
+  const attachmentById = new Map(mappedAttachments.map((attachment) => [attachment.id, attachment]));
+  for (const group of attachmentGroups) {
+    group.attachments = group.attachmentRecords.map((record) => attachmentById.get(record.id));
+    delete group.attachmentRecords;
   }
 
   const catalogue = (catalogueResult.data || []).map((item) => ({
@@ -166,7 +206,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     drug: item.drug,
     qty: item.quantity,
   }));
-  return { orders, rx, stock, catalogue };
+  return { orders, rx, stock, catalogue, patients };
 }
 
 export async function persistAction(client, action, { role, userId, organizationId }) {
@@ -175,15 +215,14 @@ export async function persistAction(client, action, { role, userId, organization
       const { data: lab, error: labError } = await client.from("organizations")
         .select("id").eq("slug", "fastgate-gwarinpa").eq("role", "lab").eq("active", true).single();
       fail(labError);
-      const { data: request, error } = await client.rpc("create_lab_request", {
-        patient_name: action.order.patient,
-        patient_age: action.order.age ? Number(action.order.age) : null,
-        clinical_notes: action.order.notes,
-        is_urgent: action.order.urgent,
-        lab_id: lab.id,
-        request_code: action.order.orderCode,
-        patient_code: action.order.patientCode,
-        requested_tests: action.order.tests,
+      const { data: request, error } = await client.rpc("create_lab_request_for_patient", {
+        p_patient_id: action.order.patientId,
+        p_clinical_notes: action.order.notes,
+        p_is_urgent: action.order.urgent,
+        p_lab_id: lab.id,
+        p_request_code: action.order.orderCode,
+        p_verification_code: action.order.patientCode,
+        p_requested_tests: action.order.tests,
       });
       fail(error);
       try {
@@ -194,6 +233,35 @@ export async function persistAction(client, action, { role, userId, organization
       } catch (attachmentError) {
         throw partialSaveError(attachmentError, "Lab request");
       }
+      return;
+    }
+    case "patient+": {
+      if (role !== "doctor") throw new Error("Only a doctor can create patient profiles");
+      const { data, error } = await client.rpc("register_doctor_patient", {
+        p_display_name: action.patient.displayName,
+        p_patient_age: action.patient.age ? Number(action.patient.age) : null,
+        p_patient_code: action.patient.patientCode || null,
+      });
+      fail(error);
+      return data;
+    }
+    case "patient~": {
+      if (role !== "doctor") throw new Error("Only a doctor can update patient profiles");
+      const { error } = await client.rpc("update_doctor_patient", {
+        p_patient_id: action.patient.id,
+        p_display_name: action.patient.displayName,
+        p_patient_age: action.patient.age ? Number(action.patient.age) : null,
+      });
+      fail(error);
+      return;
+    }
+    case "patient:link": {
+      if (role !== "doctor") throw new Error("Only a doctor can link their cases to patient profiles");
+      const { error } = await client.rpc("link_doctor_case_to_patient", {
+        p_case_id: action.caseId,
+        p_patient_id: action.patientId,
+      });
+      fail(error);
       return;
     }
     case "order:verify": {

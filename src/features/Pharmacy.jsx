@@ -1,14 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RX_STATUS } from "../data/config.js";
 import { Avatar, DashboardHero, Icon, Messages, Metrics, sentence, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
   const [sub, setSub] = useState({}); const [sel, setSel] = useState(() => s.rx[0]?.id ?? null); const [nd, setNd] = useState("");
+  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
+  const runAction = async (key, action) => {
+    if (busyRef.current.has(key)) return false;
+    busyRef.current.add(key);
+    setBusyActions(new Set(busyRef.current));
+    try {
+      return await dispatch(action);
+    } finally {
+      busyRef.current.delete(key);
+      setBusyActions(new Set(busyRef.current));
+    }
+  };
   const waiting = s.rx.filter((r) => r.status === "sent" || r.status === "substitute");
   useEffect(() => setBadges({ incoming: waiting.length }), [waiting.length]);
   const low = s.stock.filter((x) => x.qty < 10);
-  const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await dispatch({ type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub({ ...sub, [r.id]: "" }); };
+  const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub((current) => ({ ...current, [r.id]: "" })); };
+  const updatePrescription = (r, status) => runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status, note: r.note || "" } });
   return (
     <>
       {sec === "home" && (<>
@@ -25,21 +38,27 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
         {s.rx.filter((r) => r.status !== "dispensed").map((r) => (<div key={r.id} className="lr rx-card">
           <div className="rx-head"><div className="rx-person"><Avatar name={r.patient} /><div><b>{r.patient}</b>{r.interim && <span className="muted">Tests still running</span>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
           <div className="rx-items">{r.items.map((i, k) => (<div key={k} style={{ marginTop: k ? 10 : 0 }}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}</div>
+          {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
           <AttachmentList attachments={r.attachments} />
           <div className="rx-actions">
-            {r.status === "sent" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "accepted" } })}>Accept as written</button>}
+            {r.status === "sent" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
             {r.status === "substitute" && <span className="note">Awaiting doctor approval</span>}
-            {r.status === "accepted" && <button className="btn sm" onClick={() => dispatch({ type: "rx~", id: r.id, patch: { status: "dispensed" } })}>Mark dispensed</button>}
+            {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "dispensed")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : r.note ? "Dispense approved alternative" : "Mark dispensed"}</button>}
             <button className="btn sm line" onClick={() => { setSel(r.id); setSec("msgs"); }}>Chat with doctor</button>
           </div>
-          {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Suggest a substitute" aria-label="Substitute" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim()} onClick={() => propose(r)}>Propose</button></div>}
+          {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
         </div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} />}
       {sec === "done" && (<>{s.rx.filter((r) => r.status === "dispensed").map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}</div>))}</div><span className="st ok">Dispensed</span></div>))}{!s.rx.some((r) => r.status === "dispensed") && <div className="empty">Dispensed prescriptions are kept here.</div>}</>)}
       {sec === "stock" && (<>
-        {s.stock.map((x) => (<div key={x.drug} className="lr"><div><b>{x.drug}</b>{x.qty < 10 && <span className="st warn">Low</span>}</div><div className="step"><button aria-label="Decrease" onClick={() => dispatch({ type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label="Increase" onClick={() => dispatch({ type: "stock~", drug: x.drug, d: 1 })}>+</button></div></div>))}
-        <div className="send" style={{ marginTop: 16 }} onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") ((e) => { e.preventDefault(); dispatch({ type: "stock+", drug: nd.trim() }); setNd(""); })(e); }}><input className="in" placeholder="Add a drug" aria-label="New drug" value={nd} onChange={(e) => setNd(e.target.value)} /><button onClick={(e) => { e.preventDefault(); dispatch({ type: "stock+", drug: nd.trim() }); setNd(""); }} className="btn sm" disabled={!nd.trim()}>Add</button></div>
+        {s.stock.map((x) => (<div key={x.drug} className="lr"><div><b>{x.drug}</b>{x.qty < 10 && <span className="st warn">Low</span>}</div><div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div></div>))}
+        <form className="send" style={{ marginTop: 16 }} onSubmit={async (event) => {
+          event.preventDefault();
+          const drug = nd.trim();
+          if (!drug || busyActions.has("stock:add")) return;
+          if (await runAction("stock:add", { type: "stock+", drug })) setNd("");
+        }}><input className="in" placeholder="Add a drug" aria-label="New drug" value={nd} onChange={(event) => setNd(event.target.value)} /><button type="submit" className="btn sm" disabled={!nd.trim() || busyActions.has("stock:add")}>{busyActions.has("stock:add") ? "Adding…" : "Add"}</button></form>
       </>)}
     </>
   );

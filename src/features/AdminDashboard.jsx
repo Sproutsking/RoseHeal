@@ -19,6 +19,17 @@ const TIER_CAPABILITIES = [
   { value: "manage_tiers", label: "Manage permissions and ownership (owner only)", editable: false },
 ];
 
+function getAdminOperationError(error, fallback) {
+  const details = [error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  if (error?.code === "PGRST202" && details.includes("admin_list_partner_sites")) {
+    return "Partner Access is unavailable because the Supabase platform-controls migration is missing or the API schema cache is stale. Apply supabase/migrations/20261130000000_roseheal_platform_controls.sql to the intended project, reload the PostgREST schema cache, then refresh this dashboard.";
+  }
+  if (/bucket.*not found|not found.*bucket/i.test(details)) {
+    return "Profile photo storage is not configured. Apply supabase/migrations/20261130000000_roseheal_platform_controls.sql to the intended project, then try the upload again.";
+  }
+  return error?.message || fallback;
+}
+
 function AdminSignIn({ client, error, theme, setTheme }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -471,7 +482,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         ? current
         : availableTiers[0]?.id || "");
     } catch (caught) {
-      setLoadError(caught.message || "Could not load administrator dashboard data.");
+      setLoadError(getAdminOperationError(caught, "Could not load administrator dashboard data."));
     } finally {
       setLoading(false);
     }
@@ -709,7 +720,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       }
       await loadData();
     } catch (caught) {
-      setLoadError(caught.message || "Could not upload the administrator photo.");
+      setLoadError(getAdminOperationError(caught, "Could not upload the administrator photo."));
     } finally {
       setProfilePhotoBusy(false);
     }
@@ -804,7 +815,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </section></>}
               </div>
               <div className="admin-profile-menu">
-              <button className="admin-identity" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><div><b>{adminProfile.display_name || context.tier_name}</b><small>{user.email}</small></div></button>
+              <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><span className="admin-identity-role">{context.tier_name}</span></button>
               {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><a role="menuitem" href="/doctors">Doctor portal</a><a role="menuitem" href="/partners?role=lab">Fastgate Laboratory</a><a role="menuitem" href="/partners?role=pharmacy">Albany Pharmacy</a><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
               </div>
             </div>

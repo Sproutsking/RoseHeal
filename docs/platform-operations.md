@@ -11,13 +11,15 @@ This note separates code changes from the production steps that still require pr
 - The database migration makes admin team invitations, removals, tier assignments, tier creation/edits, partner provisioning, and partner activation CEO-only, guarded by Admin MFA. Non-owner tiers cannot grant themselves team or tier management. Doctor-review and audit-view permissions can be delegated separately.
 - The owner tier keeps its full privileges; its displayed name can be changed (for example, from “CEO” to “Owner”). Ownership transfer is atomic and limited to an existing admin with a verified email and enrolled authenticator; the outgoing owner is moved to a selected non-owner tier.
 - Doctors and admin users can upload private JPEG, PNG, or WebP profile photos up to 5 MB. Partner accounts can edit their own display name but do not get photo upload. Clinical attachments remain in their separate private bucket.
+- The doctor registry issues a random RoseHeal card ID and stores a separate doctor-owned profile and case timeline for each doctor. A patient may present the same card ID to another doctor, but only that doctor’s own profile, cases, results, prescriptions, and notes are visible. Older cases remain unlinked until a doctor confirms the patient identity; matching is never done by name alone. This code requires `20261204000000_doctor_patient_registry.sql` to be applied before use.
 - Prescription messages continue to use Supabase Realtime. Database triggers create private, in-app notifications for supported workflow events. Email and push are opt-in and contain generic text only, not patient or clinical details.
 - Email delivery uses Resend; browser push uses Web Push/VAPID. Delivery is queued with retries and provider secrets are read only by the server-side worker.
 
 ## Apply database changes
 
-1. Review `supabase/migrations/20261130000000_roseheal_platform_controls.sql`.
-2. Apply it to the intended Supabase project only after backing up the database and confirming the target project. The migration has not been applied to production by this code change.
+1. Review `supabase/migrations/20261130000000_roseheal_platform_controls.sql`, `supabase/migrations/20261204000000_doctor_patient_registry.sql`, and any later forward-only fixes such as `20261205000000_fix_notification_claim_attempts.sql`.
+2. Apply all unapplied migrations to the intended Supabase project, in timestamp order, only after backing up the database and confirming the target project. These migrations are not applied to production by this code change.
+   The platform-controls migration defines `admin_list_partner_sites()` and creates the private `profile-avatars` bucket, its 5 MB image restrictions, and its access policies. If Admin shows a `PGRST202` error for `admin_list_partner_sites` or profile uploads report that the bucket is missing, verify that this migration ran successfully in the same project used by the app. After applying it, refresh PostgREST's schema cache with `NOTIFY pgrst, 'reload schema';` if the RPC is still not visible, then refresh the dashboard.
 3. Confirm the migration completes, the notification table is in the `supabase_realtime` publication, and the CEO has an enrolled, verified TOTP factor.
 4. Existing partner organizations are inactive unless already activated. Use the CEO dashboard’s Partner access → Organizations section to activate them only after the partner is approved. Then invite individual staff from Staff accounts; do not share credentials.
 5. Test CEO and non-CEO accounts separately: team-management RPCs must fail for every non-owner tier, and doctor review must follow the configured capability. Verify that only the CEO can list, activate, or suspend partner staff and read the partner activity log.
@@ -51,7 +53,7 @@ Set these Supabase Edge Function secrets (values are provisioned by the project 
 | `VAPID_PRIVATE_KEY` | Web Push application-server private key; server-side only |
 | `VAPID_SUBJECT` | Contact URI for the push application server, such as `mailto:security@your-domain` |
 
-Verify the sender domain with Resend before enabling email. Generate a VAPID key pair with a trusted Web Push tool and store only its public key as the Vercel `VITE_VAPID_PUBLIC_KEY` environment variable. The private key belongs only in Supabase Function secrets. Redeploy the Vercel application after changing its public Vite variable.
+Verify the sender domain with Resend before enabling email. Generate a project-specific VAPID pair at `/vapid-key-generator.html` and immediately store it safely: configure the public key as the website's `VITE_VAPID_PUBLIC_KEY` environment variable and as Supabase's `VAPID_PUBLIC_KEY`; configure the private key only as Supabase's `VAPID_PRIVATE_KEY`. The generator works locally in the browser and does not send or save the keys. Never place the private key in the public folder, frontend code, or any `VITE_` variable. Redeploy the website after changing its public Vite variable.
 
 Configure a scheduler (Supabase Cron with a secret held in Supabase Vault, or a trusted external scheduler) to send an authenticated `POST` to the `notification-delivery` Edge Function on a short interval, for example once per minute. Its header must be `Authorization: Bearer <NOTIFICATION_WORKER_SECRET>`. Do not place the secret in a public URL, frontend code, or committed SQL. Confirm successful delivery and retry behavior with test accounts before asking users to enable email or push.
 
@@ -66,6 +68,7 @@ Configure a scheduler (Supabase Cron with a secret held in Supabase Vault, or a 
 - Confirm a non-owner admin cannot invite/remove/re-tier admins, edit permissions, transfer ownership, or manage partner organizations, even by calling an RPC directly.
 - Confirm the owner display label can be changed without changing the owner preset or its immutable capabilities.
 - Upload photos as a doctor, a partner user, and an admin. Doctor and admin photos must work; partner photo upload must not be exposed. A non-owner must not be able to read another user's private photo.
+- As two separate doctor accounts, register the same patient card ID and confirm that each doctor sees only their own profile and timeline; neither doctor should be able to read the other's cases, results, prescriptions, or notes. Link older cases only after confirming the patient's identity; never auto-match by name.
 - Send a test prescription message and verify realtime refresh plus one in-app notification for the intended recipient. Confirm no other role can read it.
 - Test email and push with opt-in accounts, then disable each channel and confirm future queued delivery is cancelled.
 - Review Resend delivery logs, Edge Function logs, database backups, MFA recovery, and account-recovery procedures before onboarding real users.

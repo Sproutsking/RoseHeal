@@ -20,9 +20,19 @@ export function Sheet({ title, onClose, children }) {
   return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
 }
 export function Chat({ rx, me, dispatch, tall }) {
-  const [t, setT] = useState(""); const end = useRef(null);
+  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [rx.chat.length]);
-  const go = (e) => { e.preventDefault(); if (!t.trim()) return; dispatch({ type: "chat", id: rx.id, msg: { from: me, text: t.trim(), at: now() } }); setT(""); };
+  const go = async (e) => {
+    e.preventDefault();
+    const text = t.trim();
+    if (!text || sending) return;
+    setSending(true);
+    try {
+      if (await dispatch({ type: "chat", id: rx.id, msg: { from: me, text, at: now() } })) setT("");
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <div className={"chat" + (tall ? " tall" : "")}>
       <div className="msgs" role="log" aria-live="polite">
@@ -32,8 +42,8 @@ export function Chat({ rx, me, dispatch, tall }) {
         <div ref={end} />
       </div>
       <form className="chat-compose" onSubmit={go}>
-        <input className="in" value={t} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" />
-        <button type="submit" className="btn send-btn" disabled={!t.trim()} aria-label="Send message"><Icon n="send" s={18} /><span>Send</span></button>
+        <input className="in" value={t} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
+        <button type="submit" className="btn send-btn" disabled={!t.trim() || sending} aria-label="Send message"><Icon n="send" s={18} /><span>{sending ? "Sending…" : "Send"}</span></button>
       </form>
     </div>
   );

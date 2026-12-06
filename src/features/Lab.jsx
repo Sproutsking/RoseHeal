@@ -1,11 +1,23 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Metrics, sentence, Sheet, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState("");
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
+  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
+  const runAction = async (key, action) => {
+    if (busyRef.current.has(key)) return false;
+    busyRef.current.add(key);
+    setBusyActions(new Set(busyRef.current));
+    try {
+      return await dispatch(action);
+    } finally {
+      busyRef.current.delete(key);
+      setBusyActions(new Set(busyRef.current));
+    }
+  };
   const by = (st) => s.orders.filter((o) => o.status === st);
   const open = by("verified").length + by("processing").length;
   useEffect(() => setBadges({ queue: open }), [open]);
@@ -13,7 +25,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
     e.preventDefault();
     setOk(null);
     setErr("");
-    const saved = await dispatch({ type: "order:verify", requestCode: c.o.trim().toUpperCase(), patientCode: c.p.trim().toUpperCase() });
+    const saved = await runAction("verify", { type: "order:verify", requestCode: c.o.trim().toUpperCase(), patientCode: c.p.trim().toUpperCase() });
     if (saved) { setErr(""); setOk(true); setC({ o: "", p: "" }); }
   };
   const release = async (o) => {
@@ -23,7 +35,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
       return;
     }
     setResultErr("");
-    if (await dispatch({ type: "order~", id: o.id, patch: { status: "ready", results } })) setEnt(null);
+    if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results } })) setEnt(null);
   };
   const Card = ({ o, children }) => (<article className="cd">
     <div className="cd-head"><Avatar name={o.patient} /><div className="cd-patient"><b>{o.patient}</b><span className="code">{o.orderCode}</span></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
@@ -35,6 +47,15 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const entO = s.orders.find((o) => o.id === ent);
   const urgent = s.orders.filter((o) => o.urgent && (o.status === "verified" || o.status === "processing"));
   const results = by("ready").filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
+  const saveCatalogue = async (test, draft) => {
+    if (await runAction(`catalogue:${test.id}`, { type: "cat~", test: test.test, patch: { price: Number(draft.price), hrs: Number(draft.hrs) } })) {
+      setCatalogueDrafts((current) => {
+        const next = { ...current };
+        delete next[test.id];
+        return next;
+      });
+    }
+  };
   return (
     <>
       {sec === "home" && (<>
@@ -52,12 +73,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           <input className="in" placeholder="LB-0000" aria-label="Request code" value={c.o} onChange={(e) => setC({ ...c, o: e.target.value })} />
           <input className="in" placeholder="PT-XXXX" aria-label="Patient code" value={c.p} onChange={(e) => setC({ ...c, p: e.target.value })} />
           {err && <p role="alert" className="st warn" style={{ margin: 0 }}>{err}</p>}
-          <button onClick={verify} className="btn" disabled={!c.o || !c.p}>Verify and accept</button>
+          <button onClick={verify} className="btn" disabled={!c.o || !c.p || busyActions.has("verify")}>{busyActions.has("verify") ? "Verifying…" : "Verify and accept"}</button>
         </div>
         {ok && <div className="cd" style={{ marginTop: 20, textAlign: "left" }}><span className="st ok">Patient verification complete. The request is now in the lab queue.</span></div>}
       </div>)}
       {sec === "queue" && (<div className="board">
-        <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" onClick={() => dispatch({ type: "order~", id: o.id, patch: { status: "processing" } })}>Start processing</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>
+        <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>
         <div className="col"><h3>Processing <span>{by("processing").length}</span></h3>{by("processing").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div></Card>))}{!by("processing").length && <div className="empty">Nothing running.</div>}</div>
         <div className="col"><h3>Released <span>{by("ready").length}</span></h3>{by("ready").map((o) => (<Card key={o.id} o={o}><span className="st ok">Sent to doctor</span></Card>))}{!by("ready").length && <div className="empty">Released results show here.</div>}</div>
       </div>)}
@@ -67,12 +88,26 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
         {results.length === 0 && <div className="empty">{q ? `No released results match “${q}”.` : "Released results are kept here."}</div>}
       </>)}
       {sec === "tests" && (<>
-        <div className="cat-table-head"><span>Test name</span><span>Price (₦)</span><span>Hours</span></div>
-        {s.catalogue.map((t) => (<div key={t.test} className="cat"><b>{t.test}</b><input className="in" aria-label={t.test + " price"} value={t.price} inputMode="numeric" onChange={(e) => dispatch({ type: "cat~", test: t.test, patch: { price: +e.target.value.replace(/\D/g, "") } })} /><input className="in" aria-label={t.test + " hours"} value={t.hrs} inputMode="numeric" onChange={(e) => dispatch({ type: "cat~", test: t.test, patch: { hrs: +e.target.value.replace(/\D/g, "") } })} /></div>))}
+        <div className="cat-table-head"><span>Test name</span><span>Price (₦)</span><span>Hours</span><span /></div>
+        {s.catalogue.map((t) => {
+          const draft = catalogueDrafts[t.id] || { price: String(t.price), hrs: String(t.hrs) };
+          const changed = Number(draft.price) !== Number(t.price) || Number(draft.hrs) !== Number(t.hrs);
+          return <form key={t.id} className="cat" onSubmit={(event) => { event.preventDefault(); saveCatalogue(t, draft); }}>
+            <b>{t.test}</b>
+            <input className="in" aria-label={t.test + " price"} value={draft.price} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, price: event.target.value.replace(/\D/g, "") } }))} />
+            <input className="in" aria-label={t.test + " hours"} value={draft.hrs} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, hrs: event.target.value.replace(/\D/g, "") } }))} />
+            <button type="submit" className="btn sm line" disabled={!changed || !Number(draft.hrs) || busyActions.has(`catalogue:${t.id}`)}>{busyActions.has(`catalogue:${t.id}`) ? "Saving…" : "Save"}</button>
+          </form>;
+        })}
         <p className="note">₦ price · hours</p>
-        <div className="send" style={{ marginTop: 12 }} onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") ((e) => { e.preventDefault(); dispatch({ type: "cat+", test: nt.trim() }); setNt(""); })(e); }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(e) => setNt(e.target.value)} /><button onClick={(e) => { e.preventDefault(); dispatch({ type: "cat+", test: nt.trim() }); setNt(""); }} className="btn sm" disabled={!nt.trim()}>Add</button></div>
+        <form className="send" style={{ marginTop: 12 }} onSubmit={async (event) => {
+          event.preventDefault();
+          const test = nt.trim();
+          if (!test || busyActions.has("catalogue:add")) return;
+          if (await runAction("catalogue:add", { type: "cat+", test })) setNt("");
+        }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
-      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" onClick={() => release(entO)}>Send to doctor</button></div></Sheet>)}
+      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
     </>
   );
 }

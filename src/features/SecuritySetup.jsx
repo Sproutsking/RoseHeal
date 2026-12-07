@@ -125,7 +125,7 @@ export default function SecuritySetup({ client, user, role, onComplete, theme, s
 
   return (
     <div className="entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
-    <div className="solo"><section className="gate security-setup">
+    <div className="solo"><form className="gate security-setup" onSubmit={submit} noValidate>
       <span className="pill ok lg">Secure your account</span>
       <h2 className="serif">Choose your security access</h2>
       <p className="note">Complete this required step before your account can be reviewed.</p>
@@ -142,7 +142,7 @@ export default function SecuritySetup({ client, user, role, onComplete, theme, s
           <label className="field"><span className="lbl">Password</span><input className="in" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} /></label>
           <label className="field"><span className="lbl">Confirm password</span><input className="in" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} minLength={12} /></label>
           <p className="note">At least 12 characters. We’ll confirm your email with a one-time code before setting the password.</p>
-          {emailCodeSent && !emailVerified && <label className="field"><span className="lbl">Email one-time code</span><input className="in" inputMode="numeric" autoComplete="one-time-code" value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label>}
+          {emailCodeSent && !emailVerified && <label className="field"><span className="lbl">Email one-time code</span><input className="in" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={emailCode} onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 10))} /></label>}
           {emailVerified && <span className="st ok">Email confirmed</span>}
           {passwordReady && <span className="st ok">Password set</span>}
         </div>
@@ -155,9 +155,9 @@ export default function SecuritySetup({ client, user, role, onComplete, theme, s
         </div>
       )}
       {error && <p role="alert" className="st warn">{error}</p>}
-      <button className="btn wide" disabled={busy || ((method === "authenticator" || method === "both") && factor && !factor.verified && code.length !== 6) || ((method === "password" || method === "both") && emailCodeSent && !emailVerified && emailCode.length !== 6)}>
+      <button className="btn wide" type="submit" disabled={busy || ((method === "authenticator" || method === "both") && factor && !factor.verified && code.length !== 6) || ((method === "password" || method === "both") && emailCodeSent && !emailVerified && emailCode.length < 6)}>
         {busy ? "Securing account…" : (method === "password" || method === "both") && !emailCodeSent ? "Email me a verification code" : (method === "password" || method === "both") && !emailVerified ? "Verify email code" : (method === "password" || method === "both") && !passwordReady ? "Set password" : (method === "authenticator" || method === "both") && !factor ? "Set up authenticator" : (method === "authenticator" || method === "both") && !factor.verified ? "Verify authenticator" : "Save security settings"}
       </button>
-    </section></div></div></div>
+    </form></div></div></div>
   );
 }

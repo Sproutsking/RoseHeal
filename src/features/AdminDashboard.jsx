@@ -125,8 +125,12 @@ function AdminSignIn({ client, error, theme, setTheme }) {
   );
 }
 
-function Metric({ label, value, detail, tone }) {
-  return <article className={`admin-metric ${tone || ""}`}><span>{label}</span><strong>{value ?? "Not available"}</strong><small>{detail}</small></article>;
+function Metric({ label, value, detail, tone, loading }) {
+  return <article className={`admin-metric ${tone || ""}`} aria-busy={loading && value == null}>
+    <span>{label}</span>
+    <strong>{value ?? (loading ? "…" : "—")}</strong>
+    <small>{detail}</small>
+  </article>;
 }
 
 function TierEditor({ tier, busy, onSave }) {
@@ -437,44 +441,64 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
   const loadData = useCallback(async () => {
     if (!authorized) return;
+    const requestController = new AbortController();
+    const requestTimeout = window.setTimeout(
+      () => requestController.abort(new Error("Dashboard refresh timed out. Check your connection and try again.")),
+      20000,
+    );
     setLoading(true);
     setLoadError("");
     try {
+      const { data: summaryData, error: summaryError } = await client.rpc("admin_dashboard_summary")
+        .abortSignal(requestController.signal);
+      if (summaryError) throw summaryError;
+      if (!summaryData || typeof summaryData !== "object") {
+        throw new Error("The dashboard summary returned no data. Refresh the dashboard or contact support.");
+      }
+      setSummary(summaryData);
+
       const tasks = [
-        client.rpc("admin_dashboard_summary"),
         context.can_view_activity
-          ? client.rpc("admin_recent_activity")
+          ? client.rpc("admin_recent_activity").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_review_doctors
-          ? client.from("profiles").select("id, display_name, contact_email, license_number, created_at").eq("role", "doctor").eq("verification_status", "pending").order("created_at", { ascending: true })
+          ? client.from("profiles").select("id, display_name, contact_email, license_number, created_at").eq("role", "doctor").eq("verification_status", "pending").order("created_at", { ascending: true }).abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
-          ? client.rpc("admin_list_team")
+          ? client.rpc("admin_list_team").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
-          ? client.rpc("admin_list_tiers")
+          ? client.rpc("admin_list_tiers").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
-          ? client.rpc("admin_list_partner_sites")
+          ? client.rpc("admin_list_partner_sites").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
-          ? client.rpc("admin_list_partner_users")
+          ? client.rpc("admin_list_partner_users").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
-          ? client.rpc("admin_partner_activity", { p_limit: 50 })
+          ? client.rpc("admin_partner_activity", { p_limit: 50 }).abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
       ];
-      const [summaryResult, activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult] = await Promise.all(tasks);
-      const errorResult = [summaryResult, activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult].find((result) => result.error);
+      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult] = await Promise.all(tasks);
+      const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult].find((result) => result.error);
       if (errorResult) throw errorResult.error;
-      const teamWithAvatarUrls = await Promise.all((teamResult.data || []).map(async (member) => ({
-        ...member,
-        avatar_url: await getProfileAvatarUrl(client, member.avatar_path),
-      })));
-      setSummary(summaryResult.data);
       setActivity(activityResult.data || []);
       setApplications(applicationsResult.data || []);
-      setTeam(teamWithAvatarUrls);
+      const teamMembers = teamResult.data || [];
+      setTeam(teamMembers.map((member) => ({ ...member, avatar_url: "" })));
+      Promise.all(teamMembers.map(async (member) => ({
+        userId: member.user_id,
+        avatarUrl: await getProfileAvatarUrl(client, member.avatar_path),
+      }))).then((avatars) => {
+        const avatarUrls = new Map(avatars.map(({ userId, avatarUrl }) => [userId, avatarUrl]));
+        setTeam((current) => current.map((member) => ({
+          ...member,
+          avatar_url: avatarUrls.get(member.user_id) || "",
+        })));
+      }).catch((caught) => {
+        setLoadError(caught.message || "Could not load administrator profile photos.");
+      });
       setTiers(tiersResult.data || []);
       setPartnerSites(partnerSitesResult.data || []);
       setPartnerUsers(partnerUsersResult.data || []);
@@ -487,6 +511,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     } catch (caught) {
       setLoadError(getAdminOperationError(caught, "Could not load administrator dashboard data."));
     } finally {
+      window.clearTimeout(requestTimeout);
       setLoading(false);
     }
   }, [authorized, client, context]);
@@ -831,14 +856,14 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "overview" && <>
               <section className="admin-welcome"><div><span className="admin-eyebrow">ROSEHEAL CONTROL CENTER</span><h2>Good day, {adminProfile.display_name || context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
               <div className="admin-metrics">
-                <Metric label="Awaiting doctor review" value={summary?.pending_doctors} detail="Applications that need action" tone="amber" />
-                <Metric label="Verified doctors" value={summary?.active_doctors} detail="Approved clinical accounts" tone="violet" />
-                <Metric label="Active partner sites" value={summary?.active_partners} detail="Laboratory and pharmacy organizations" tone="teal" />
-                <Metric label="Suspended accounts" value={summary?.suspended_accounts} detail="Accounts blocked from access" tone="rose" />
-                <Metric label="Administrator team" value={summary?.admin_team} detail="Privileged accounts" tone="slate" />
-                <Metric label="Patient pathways" value={summary?.total_cases} detail="Total cases in the system" tone="violet" />
-                <Metric label="Lab requests" value={summary?.lab_requests} detail="Diagnostic workflows" tone="teal" />
-                <Metric label="Prescriptions" value={summary?.prescriptions} detail="Medication workflows" tone="amber" />
+                <Metric label="Awaiting doctor review" value={summary?.pending_doctors} detail="Applications that need action" tone="amber" loading={loading} />
+                <Metric label="Verified doctors" value={summary?.active_doctors} detail="Approved clinical accounts" tone="violet" loading={loading} />
+                <Metric label="Active partner sites" value={summary?.active_partners} detail="Laboratory and pharmacy organizations" tone="teal" loading={loading} />
+                <Metric label="Suspended accounts" value={summary?.suspended_accounts} detail="Accounts blocked from access" tone="rose" loading={loading} />
+                <Metric label="Administrator team" value={summary?.admin_team} detail="Privileged accounts" tone="slate" loading={loading} />
+                <Metric label="Patient pathways" value={summary?.total_cases} detail="Total cases in the system" tone="violet" loading={loading} />
+                <Metric label="Lab requests" value={summary?.lab_requests} detail="Diagnostic workflows" tone="teal" loading={loading} />
+                <Metric label="Prescriptions" value={summary?.prescriptions} detail="Medication workflows" tone="amber" loading={loading} />
               </div>
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">ACCESS CONTROL</span><h2>Your administrator tier</h2></div><span className={`tier-chip tier-${context.preset}`}>{context.tier_name}</span></div>

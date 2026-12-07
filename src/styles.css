@@ -524,7 +524,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .admin-metric{display:grid;gap:12px;min-height:146px;padding:20px;border:1px solid var(--admin-line);border-radius:18px;background:var(--admin-card);box-shadow:0 10px 26px -25px #293854}
 .admin-metric span{color:var(--admin-muted);font-size:12px;font-weight:600;line-height:1.35}
-.admin-metric strong{font-size:clamp(30px,4vw,40px);line-height:1;letter-spacing:-.04em}
+.admin-metric strong{font-size:clamp(28px,3vw,36px);line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .admin-metric small{color:var(--admin-muted);font-size:11px}
 .admin-metric.amber{border-top:3px solid #e6a439}.admin-metric.violet{border-top:3px solid #765ce9}.admin-metric.teal{border-top:3px solid #1ba88e}.admin-metric.rose{border-top:3px solid #d55379}.admin-metric.slate{border-top:3px solid #586d8d}
 .admin-panel{padding:22px;border:1px solid var(--admin-line);border-radius:18px;background:var(--admin-card);box-shadow:0 10px 26px -25px #293854}
@@ -580,9 +580,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app.compact .admin-content{gap:12px}
 .admin-app.compact .admin-panel{padding:16px}
 .admin-app.compact .admin-metric{min-height:120px;padding:15px;gap:8px}
-.admin-app[data-theme=dark]{--admin-ink:#f1f3fa;--admin-muted:#a3aec2;--admin-line:#303a50;--admin-canvas:#0b1220;--admin-card:#141d2e;--admin-violet:#b3a5ff}
-.admin-app[data-theme=dark] .admin-topbar{background:rgba(15,23,39,.94)}
-.admin-app[data-theme=dark] .admin-welcome{border-color:var(--admin-line);background:linear-gradient(115deg,#141d2e 30%,#252043)}
+.admin-app[data-theme=dark]{--admin-ink:#f4f6fc;--admin-muted:#b1bbcf;--admin-line:#354259;--admin-canvas:#131b2a;--admin-card:#1c2739;--admin-violet:#c0b3ff}
+.admin-app[data-theme=dark] .admin-topbar{background:rgba(24,34,51,.96)}
+.admin-app[data-theme=dark] .admin-welcome{border-color:var(--admin-line);background:radial-gradient(ellipse at 92% 10%,rgba(144,121,255,.2),transparent 38%),linear-gradient(115deg,#1d2a3d 20%,#2a2847)}
 .admin-app[data-theme=dark] .admin-metric,.admin-app[data-theme=dark] .admin-panel{box-shadow:0 10px 26px -25px #000}
 .admin-app[data-theme=dark] .admin-form .in,.admin-app[data-theme=dark] .admin-tier-select{background:#101827;color:var(--admin-ink);border-color:#3a465b}
 .admin-app[data-theme=dark] .admin-profile-form .in,.admin-app[data-theme=dark] .admin-partner-name .in{background:#101827;color:var(--admin-ink);border-color:#3a465b}

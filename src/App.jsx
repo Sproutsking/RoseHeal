@@ -10,6 +10,7 @@ import PublicLanding from "./features/PublicLanding.jsx";
 import Doctor from "./features/Doctor.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
+import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
 import { getSupabaseClient } from "./lib/supabase.js";
 import { ThemeToggle } from "./components/ui.jsx";
 
@@ -185,6 +186,7 @@ export default function App() {
     setError("");
     setWrongPortal(null);
     try {
+      clearAuthReturnPath();
       if (isAdminRoute) {
         let { data: context, error: contextError } = await client.rpc("admin_get_context");
         if (contextError && isExpiredJwtError(contextError)) {
@@ -484,9 +486,11 @@ export default function App() {
     sessionStorage.setItem("carelink.requested_role", role);
     const providerId = provider === "Microsoft" ? "azure" : provider.toLowerCase();
     try {
+      const returnPath = authReturnPathForRole(role);
+      rememberAuthReturnPath(returnPath);
       const { error: authError } = await client.auth.signInWithOAuth({
         provider: providerId,
-        options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+        options: { redirectTo: `${window.location.origin}${returnPath}` },
       });
       if (authError) {
         setError(getErrorMessage(authError));
@@ -521,11 +525,12 @@ export default function App() {
     setError("");
     sessionStorage.setItem("carelink.requested_role", "doctor");
     try {
+      rememberAuthReturnPath("/doctors");
       const { error: sendError } = await client.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+          emailRedirectTo: `${window.location.origin}/doctors`,
         },
       });
       if (sendError) throw sendError;
@@ -680,7 +685,7 @@ export default function App() {
     }
     return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. After activation, complete the security setup to open your workspace.</Notice></div>;
   }
-  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} onComplete={completeSecurity} theme={theme} setTheme={setTheme} /></div>;
+  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} role={profile.role} onComplete={completeSecurity} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
     return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" theme={theme} setTheme={setTheme} onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;

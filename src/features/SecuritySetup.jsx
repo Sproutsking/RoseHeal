@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ThemeToggle } from "../components/ui.jsx";
+import { authReturnPathForRole, rememberAuthReturnPath } from "../lib/authRedirect.js";
 
 const METHODS = [
   { id: "password", title: "Password", detail: "Set a strong password for your account." },
@@ -7,7 +8,7 @@ const METHODS = [
   { id: "both", title: "Password + authenticator", detail: "Use both for layered account security." },
 ];
 
-export default function SecuritySetup({ client, user, onComplete, theme, setTheme }) {
+export default function SecuritySetup({ client, user, role, onComplete, theme, setTheme }) {
   const [method, setMethod] = useState("both");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -49,9 +50,11 @@ export default function SecuritySetup({ client, user, onComplete, theme, setThem
 
   const sendEmailCode = () => run(async () => {
     if (!user.email) throw new Error("Your sign-in provider did not return an email address. Use another sign-in method.");
+    const returnPath = authReturnPathForRole(role);
+    rememberAuthReturnPath(returnPath);
     const { error: sendError } = await client.auth.signInWithOtp({
       email: user.email,
-      options: { shouldCreateUser: false },
+      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${returnPath}` },
     });
     if (sendError) throw sendError;
     setEmailCodeSent(true);

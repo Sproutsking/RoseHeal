@@ -1,0 +1,17 @@
+{
+  "name": "RoseHeal",
+  "short_name": "RoseHeal",
+  "description": "Connected care, made clearer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5744e4",
+  "icons": [
+    {
+      "src": "/roseheal-logo.png",
+      "sizes": "768x768",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

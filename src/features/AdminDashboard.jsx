@@ -4,6 +4,7 @@ import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { saveNotificationPreference } from "../data/notifications.js";
+import { rememberAuthReturnPath } from "../lib/authRedirect.js";
 
 const PRESETS = [
   { value: "manager", label: "Manager: doctor review and audit activity" },
@@ -42,6 +43,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
     setBusy(true);
     setLocalError("");
     try {
+      rememberAuthReturnPath("/admin");
       const { error: sendError } = await client.auth.signInWithOtp({
         email: email.trim(),
         options: {
@@ -81,6 +83,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
     setLocalError("");
     const providerId = provider === "Microsoft" ? "azure" : provider.toLowerCase();
     try {
+      rememberAuthReturnPath("/admin");
       const { error: authError } = await client.auth.signInWithOAuth({
         provider: providerId,
         options: { redirectTo: `${window.location.origin}/admin` },

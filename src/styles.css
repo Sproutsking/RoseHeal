@@ -7,7 +7,7 @@ font-family:Figtree,system-ui,sans-serif;color:var(--ink);background:var(--bg);w
 .cl :focus-visible{outline:2px solid var(--v);outline-offset:2px}
 .serif{font-family:Fraunces,Georgia,serif;font-weight:400;letter-spacing:-.02em}
 .muted{color:var(--ink2);font-size:14px}.sub{color:var(--ink2);margin:0}
-.mark{width:28px;height:28px;border-radius:10px;background:var(--grad);flex:none;box-shadow:var(--glow);position:relative}.mark:after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px solid #fff;border-right-color:transparent}
+.mark{width:28px;height:28px;border-radius:8px;background:url("/roseheal-logo.png") center/contain no-repeat;flex:none;box-shadow:none;position:relative}.mark:after{content:none}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--tint);color:var(--v);font-size:13px;font-weight:600}.pill.ok{background:var(--okbg);color:var(--ok)}.pill.lg{padding:7px 14px;font-size:14px}
 .btn{background:var(--grad);color:#fff;border:0;border-radius:14px;padding:12px 22px;font-weight:600;cursor:pointer;min-height:46px;box-shadow:var(--glow);transition:filter .15s,transform .1s}.btn:hover:not(:disabled){filter:brightness(1.07)}.btn:active:not(:disabled){transform:translateY(1px)}
 .btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}.btn.sm{padding:7px 16px;min-height:38px;border-radius:12px}.btn.wide{width:100%}

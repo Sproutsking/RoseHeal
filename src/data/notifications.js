@@ -1,3 +1,13 @@
+export async function markAllNotificationsRead(client, userId, readAt = new Date().toISOString()) {
+  const { data, error } = await client.from("user_notifications")
+    .update({ read_at: readAt })
+    .eq("user_id", userId)
+    .is("read_at", null)
+    .select("id");
+  if (error) throw error;
+  return (data || []).map((notification) => notification.id);
+}
+
 export async function saveNotificationPreference(client, userId, channel, enabled, currentPreferences) {
   if (!["email", "push"].includes(channel)) throw new Error("Unsupported notification channel.");
   if (channel === "push" && enabled) {

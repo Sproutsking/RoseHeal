@@ -1,5 +1,19 @@
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
+
+const messageText = (value) => typeof value === "string" ? value : "Message content unavailable";
+const messageDayLabel = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  const today = new Date();
+  const messageDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const currentDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const difference = Math.round((currentDay - messageDay) / 86400000);
+  if (difference === 0) return "Today";
+  if (difference === 1) return "Yesterday";
+  if (difference > 1 && difference < 7) return date.toLocaleDateString([], { weekday: "long" });
+  return date.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+};
 
 export const Icon = ({ n, s = 20 }) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>);
 export function ThemeToggle({ theme, setTheme, className = "" }) {
@@ -37,8 +51,19 @@ export function Chat({ rx, me, dispatch, tall }) {
     <div className={"chat" + (tall ? " tall" : "")}>
       <div className="msgs" role="log" aria-live="polite">
         {rx.chat.length === 0 && <div className="empty-chat"><span className="ibx"><Icon n="chat" /></span><b>Your conversation starts here</b><span className="muted">Send a message about this prescription.</span></div>}
-        {rx.chat.length > 0 && <div className="date-divider"><span>Today</span></div>}
-        {rx.chat.map((m, i) => (<div key={`${m.at}-${i}`} className={"msg" + (m.from === me ? " me" : "")}><span>{m.text}</span><small>{m.from === "doctor" ? "Doctor" : "Pharmacy"} · {m.at}</small></div>))}
+        {rx.chat.map((m, i) => {
+          const day = messageDayLabel(m.createdAt);
+          const previousDay = i > 0 ? messageDayLabel(rx.chat[i - 1].createdAt) : null;
+          return (
+            <Fragment key={`${m.createdAt || m.at}-${i}`}>
+              {day !== previousDay && <div className="date-divider"><span>{day}</span></div>}
+              <div className={"msg" + (m.from === me ? " me" : "")}>
+                <span className="msg-body">{messageText(m.text)}</span>
+                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : "Pharmacy"} · {m.at || "Time unavailable"}</small>
+              </div>
+            </Fragment>
+          );
+        })}
         <div ref={end} />
       </div>
       <form className="chat-compose" onSubmit={go}>
@@ -61,7 +86,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
             <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => setSel(r.id)}>
-              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? last.text : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at : "No recent activity"}</em>
+              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text) : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
             </button>); })}
           {conversations.length === 0 && <div className="empty thread-empty">{s.rx.length ? "No conversations match that search." : "Conversations start when a prescription is sent."}</div>}
         </div>

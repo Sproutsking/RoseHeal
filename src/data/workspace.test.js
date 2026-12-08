@@ -112,6 +112,28 @@ test("keeps a patient card identity linked to the doctor's private case timeline
   assert.equal(workspace.orders[0].patient, patient.display_name);
 });
 
+test("loads prescription messages in chronological order with their timestamps", async () => {
+  const record = doctorCase([]);
+  record.prescriptions = [{
+    id: "prescription-1",
+    patient_name: "Test Patient",
+    prescription_items: [{ drug: "Medicine", instructions: "Once daily" }],
+    messages: [
+      { sender_id: "pharmacy-1", body: "Second message", created_at: "2026-12-02T10:02:00Z" },
+      { sender_id: "doctor-1", body: "First message", created_at: "2026-12-02T10:01:00Z" },
+    ],
+    attachments: [],
+  }];
+  const client = createClient({ cases: [record] });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.deepEqual(workspace.rx[0].chat.map(({ text, from, createdAt }) => ({ text, from, createdAt })), [
+    { text: "First message", from: "doctor", createdAt: "2026-12-02T10:01:00Z" },
+    { text: "Second message", from: "pharmacy", createdAt: "2026-12-02T10:02:00Z" },
+  ]);
+});
+
 test("creates lab requests through the doctor-owned patient profile", async () => {
   const calls = [];
   const client = {

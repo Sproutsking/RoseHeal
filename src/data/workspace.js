@@ -2,7 +2,23 @@ const fail = (error) => {
   if (error) throw error;
 };
 
-const shortTime = (value) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const shortTime = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+
+const mapMessages = (messages = [], userId, role) => [...messages]
+  .sort((a, b) => {
+    const first = Date.parse(a.created_at);
+    const second = Date.parse(b.created_at);
+    return (Number.isNaN(first) ? Number.POSITIVE_INFINITY : first) - (Number.isNaN(second) ? Number.POSITIVE_INFINITY : second);
+  })
+  .map((message) => ({
+    from: message.sender_id === userId ? role : role === "doctor" ? "pharmacy" : "doctor",
+    text: message.body,
+    createdAt: message.created_at,
+    at: shortTime(message.created_at),
+  }));
 
 async function mapAttachments(client, records = []) {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
@@ -130,11 +146,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         interim: prescription.interim,
         status: prescription.status,
         note: prescription.note,
-        chat: prescription.messages?.map((message) => ({
-          from: message.sender_id === userId ? role : "doctor",
-          text: message.body,
-          at: shortTime(message.created_at),
-        })) || [],
+        chat: mapMessages(prescription.messages, userId, role),
         attachmentRecords: prescription.attachments || [],
       };
       rx.push(rxItem);
@@ -175,11 +187,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         interim: prescription.interim,
         status: prescription.status,
         note: prescription.note,
-        chat: prescription.messages?.map((message) => ({
-          from: message.sender_id === userId ? role : role === "doctor" ? "pharmacy" : "doctor",
-          text: message.body,
-          at: shortTime(message.created_at),
-        })) || [],
+        chat: mapMessages(prescription.messages, userId, role),
         attachmentRecords: prescription.attachments || [],
       };
       rx.push(rxItem);

@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NAVS, ROLES } from "../data/config.js";
 import { Avatar, Field, Icon } from "./ui.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
-import { saveNotificationPreference } from "../data/notifications.js";
+import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
 import SecuritySettings from "../features/SecuritySettings.jsx";
 import WorkspaceLinks from "./WorkspaceLinks.jsx";
+import NotificationInbox from "./NotificationInbox.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [notifications, setNotifications] = useState([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const notificationOpenRef = useRef(false);
   const [notificationError, setNotificationError] = useState("");
   const unreadCount = notifications.filter((item) => !item.read_at).length;
   const title = sec === "profile" ? "Profile" : items.find((i) => i.k === sec)?.l;
@@ -27,16 +30,26 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
     return () => { active = false; };
   }, [client, user.avatarPath]);
   const loadNotifications = useCallback(async () => {
-    const { data, error } = await client.from("user_notifications")
-      .select("id, title, body, href, created_at, read_at")
-      .order("created_at", { ascending: false }).limit(20);
-    if (error) {
-      setNotificationError(error.message);
-      return;
+    setNotificationsLoading(true);
+    try {
+      const { data, error } = await client.from("user_notifications")
+        .select("id, title, body, href, created_at, read_at")
+        .order("created_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      let nextNotifications = data || [];
+      if (notificationOpenRef.current && nextNotifications.some((item) => !item.read_at)) {
+        const readAt = new Date().toISOString();
+        await markAllNotificationsRead(client, authUserId, readAt);
+        nextNotifications = nextNotifications.map((item) => item.read_at ? item : { ...item, read_at: readAt });
+      }
+      setNotificationError("");
+      setNotifications(nextNotifications);
+    } catch (caught) {
+      setNotificationError(caught.message || "Could not load notifications.");
+    } finally {
+      setNotificationsLoading(false);
     }
-    setNotificationError("");
-    setNotifications(data || []);
-  }, [client]);
+  }, [authUserId, client]);
   useEffect(() => {
     loadNotifications();
     const channel = client.channel(`notifications:${authUserId}`)
@@ -59,9 +72,22 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
     setNotifications((current) => current.map((notification) => notification.id === item.id ? { ...notification, read_at: readAt } : notification));
     return true;
   };
-  const openNotification = async (event, item) => {
-    event.preventDefault();
-    if (await markRead(item)) window.location.assign(item.href);
+  const openNotifications = async () => {
+    notificationOpenRef.current = true;
+    setNotificationOpen(true);
+    setMenu(false);
+    try {
+      const readAt = new Date().toISOString();
+      await markAllNotificationsRead(client, authUserId, readAt);
+      setNotifications((current) => current.map((item) => item.read_at ? item : { ...item, read_at: readAt }));
+      setNotificationError("");
+    } catch (caught) {
+      setNotificationError(caught.message || "Could not mark notifications as read.");
+    }
+  };
+  const closeNotifications = () => {
+    notificationOpenRef.current = false;
+    setNotificationOpen(false);
   };
   return (
     <div className="app">
@@ -83,8 +109,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
           <div className="tools">
             <button className="ic" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Switch theme"><Icon n={theme === "light" ? "moon" : "sun"} /></button>
             <div className="notification-wrap">
-              <button className="ic notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} aria-expanded={notificationOpen} onClick={() => { setNotificationOpen((open) => !open); setMenu(false); }}><Icon n="bell" />{unreadCount > 0 && <em>{unreadCount > 99 ? "99+" : unreadCount}</em>}</button>
-              {notificationOpen && <><button className="ov" aria-label="Close notifications" onClick={() => setNotificationOpen(false)} /><section className="notification-panel" aria-label="Notifications"><header><b>Notifications</b><button className="lnk" onClick={loadNotifications}>Refresh</button></header>{notificationError && <p role="alert" className="attachment-error">{notificationError}</p>}{notifications.length === 0 ? <p className="notification-empty">You’re all caught up.</p> : notifications.map((item) => <a key={item.id} className={`notification-item${item.read_at ? "" : " unread"}`} href={item.href} onClick={(event) => openNotification(event, item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></a>)}</section></>}
+              <button className="ic notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} aria-expanded={notificationOpen} onClick={openNotifications}><Icon n="bell" />{unreadCount > 0 && <em>{unreadCount > 99 ? "99+" : unreadCount}</em>}</button>
             </div>
             <div style={{ position: "relative" }}>
               <button className="me" onClick={() => setMenu(!menu)} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
@@ -100,6 +125,14 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
         </header>
         <main className="page">{authError && <p className="workspace-error" role="alert">{authError}</p>}{!["home", "msgs", "verify"].includes(sec) && <h1 className="ptitle serif">{title}</h1>}{children}</main>
       </div>
+      {notificationOpen && <NotificationInbox
+        notifications={notifications}
+        loading={notificationsLoading}
+        error={notificationError}
+        onClose={closeNotifications}
+        onRefresh={loadNotifications}
+        onMarkRead={markRead}
+      />}
     </div>
   );
 }

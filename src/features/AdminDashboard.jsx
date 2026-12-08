@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTH } from "../data/config.js";
 import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
-import { saveNotificationPreference } from "../data/notifications.js";
+import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
 import { rememberAuthReturnPath } from "../lib/authRedirect.js";
 import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
+import NotificationInbox from "../components/NotificationInbox.jsx";
 
 const PRESETS = [
   { value: "manager", label: "Manager: doctor review and audit activity" },
@@ -273,6 +274,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const notificationsOpenRef = useRef(false);
   const [notificationError, setNotificationError] = useState("");
   const [notificationPreferences, setNotificationPreferences] = useState({ email_enabled: false, push_enabled: false });
   const [notificationBusy, setNotificationBusy] = useState(false);
@@ -339,16 +342,26 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   }, [adminProfile.avatar_path, client]);
 
   const loadNotifications = useCallback(async () => {
-    const { data, error: notificationLoadError } = await client.from("user_notifications")
-      .select("id, title, body, href, created_at, read_at")
-      .order("created_at", { ascending: false }).limit(20);
-    if (notificationLoadError) {
-      setNotificationError(notificationLoadError.message);
-      return;
+    setNotificationsLoading(true);
+    try {
+      const { data, error: notificationLoadError } = await client.from("user_notifications")
+        .select("id, title, body, href, created_at, read_at")
+        .order("created_at", { ascending: false }).limit(20);
+      if (notificationLoadError) throw notificationLoadError;
+      let nextNotifications = data || [];
+      if (notificationsOpenRef.current && nextNotifications.some((item) => !item.read_at)) {
+        const readAt = new Date().toISOString();
+        await markAllNotificationsRead(client, user.id, readAt);
+        nextNotifications = nextNotifications.map((item) => item.read_at ? item : { ...item, read_at: readAt });
+      }
+      setNotificationError("");
+      setNotifications(nextNotifications);
+    } catch (caught) {
+      setNotificationError(caught.message || "Could not load notifications.");
+    } finally {
+      setNotificationsLoading(false);
     }
-    setNotificationError("");
-    setNotifications(data || []);
-  }, [client]);
+  }, [client, user?.id]);
 
   useEffect(() => {
     if (!authorized || !user?.id) return undefined;
@@ -383,9 +396,23 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     setNotifications((current) => current.map((notification) => notification.id === item.id ? { ...notification, read_at: readAt } : notification));
     return true;
   };
-  const openNotification = async (event, item) => {
-    event.preventDefault();
-    if (await markNotificationRead(item)) window.location.assign(item.href);
+  const openNotifications = async () => {
+    if (!authorized || !user?.id) return;
+    notificationsOpenRef.current = true;
+    setNotificationsOpen(true);
+    setProfileMenuOpen(false);
+    try {
+      const readAt = new Date().toISOString();
+      await markAllNotificationsRead(client, user.id, readAt);
+      setNotifications((current) => current.map((item) => item.read_at ? item : { ...item, read_at: readAt }));
+      setNotificationError("");
+    } catch (caught) {
+      setNotificationError(caught.message || "Could not mark notifications as read.");
+    }
+  };
+  const closeNotifications = () => {
+    notificationsOpenRef.current = false;
+    setNotificationsOpen(false);
   };
 
   const updateNotificationPreference = async (channel, enabled) => {
@@ -834,14 +861,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 setTheme(nextTheme);
               }} />
               <div className="admin-notification-wrap">
-                <button className="admin-notification-button" aria-label={`Notifications${notifications.some((item) => !item.read_at) ? `, ${notifications.filter((item) => !item.read_at).length} unread` : ""}`} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((open) => !open); setProfileMenuOpen(false); }}>
+                <button className="admin-notification-button" aria-label={`Notifications${notifications.some((item) => !item.read_at) ? `, ${notifications.filter((item) => !item.read_at).length} unread` : ""}`} aria-expanded={notificationsOpen} onClick={openNotifications}>
                   <Icon n="bell" s={19} />{notifications.some((item) => !item.read_at) && <em>{notifications.filter((item) => !item.read_at).length}</em>}
                 </button>
-                {notificationsOpen && <><button className="admin-notification-overlay" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)} /><section className="admin-notification-panel" aria-label="Notifications">
-                  <header><b>Notifications</b><button className="lnk" onClick={loadNotifications}>Refresh</button></header>
-                  {notificationError && <p className="admin-alert" role="alert">{notificationError}</p>}
-                  {!notifications.length ? <p className="admin-muted">You’re all caught up.</p> : notifications.map((item) => <a key={item.id} className={`admin-notification-item${item.read_at ? "" : " unread"}`} href={item.href} onClick={(event) => openNotification(event, item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></a>)}
-                </section></>}
               </div>
               <div className="admin-profile-menu">
               <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><span className="admin-identity-role">{context.tier_name}</span></button>
@@ -849,6 +871,16 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </div>
             </div>
           </header>
+
+          {notificationsOpen && <NotificationInbox
+            notifications={notifications}
+            loading={notificationsLoading}
+            error={notificationError}
+            admin
+            onClose={closeNotifications}
+            onRefresh={loadNotifications}
+            onMarkRead={markNotificationRead}
+          />}
 
           <div className="admin-content">
             {error && <p role="alert" className="admin-alert">{error}</p>}

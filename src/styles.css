@@ -577,6 +577,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-profile-details span{color:var(--admin-muted);font-size:12px}
 .admin-profile-details b,.admin-profile-details code{overflow-wrap:anywhere}
 .admin-profile-details code{font-size:12px}
+.security-preferences{display:grid;justify-items:start;gap:10px;margin-top:30px;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.security-preferences h2{margin:0;font-size:24px}
+.security-preferences>p{margin:0}
+.security-preferences .field{display:grid;gap:6px;width:100%;max-width:320px}
+.security-settings-qr{width:min(220px,100%);height:auto;padding:10px;border-radius:12px;background:#fff}
 .admin-app.compact .admin-content{gap:12px}
 .admin-app.compact .admin-panel{padding:16px}
 .admin-app.compact .admin-metric{min-height:120px;padding:15px;gap:8px}

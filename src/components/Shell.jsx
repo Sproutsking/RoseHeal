@@ -3,6 +3,7 @@ import { NAVS, ROLES } from "../data/config.js";
 import { Avatar, Field, Icon } from "./ui.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { saveNotificationPreference } from "../data/notifications.js";
+import SecuritySettings from "../features/SecuritySettings.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
@@ -108,7 +109,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   );
 }
 
-export function Profile({ role, user, setUser, theme, setTheme, client, authUserId }) {
+export function Profile({ role, user, setUser, onSecurityMethodChange, theme, setTheme, client, authUserId }) {
   const [name, setName] = useState(user.name);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [saving, setSaving] = useState(false);
@@ -180,7 +181,8 @@ export function Profile({ role, user, setUser, theme, setTheme, client, authUser
     }
   };
   return (
-    <form style={{ maxWidth: 560 }} onSubmit={save}>
+    <div style={{ maxWidth: 560 }}>
+      <form onSubmit={save}>
       <div className="sw"><Avatar name={user.name} cls="lg" src={avatarUrl} /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{role === "doctor" ? user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending" : user.verificationStatus === "active" ? "Partner access active" : "Partner access pending"}</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
       {role === "doctor" && <div className="acts"><label className="btn line sm attachment-control">{photoBusy ? "Uploading…" : "Update profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadPhoto} /></label></div>}
       {photoError && <p className="attachment-error" role="alert">{photoError}</p>}
@@ -188,6 +190,8 @@ export function Profile({ role, user, setUser, theme, setTheme, client, authUser
       {user.email && <Field label="Account email"><input className="in" value={user.email} readOnly /></Field>}
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <div className="acts"><button className="btn" type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save profile"}</button></div>
+      </form>
+      <SecuritySettings client={client} securityMethod={user.securityMethod} onSecurityMethodChange={onSecurityMethodChange} />
       <h2 className="serif" style={{ fontSize: 24, margin: "30px 0 6px" }}>Notifications</h2>
       <p className="muted">Alerts use general descriptions only. Patient and clinical details are never included in email or browser push.</p>
       <label className="notification-setting"><span><b>Email notifications</b><small>Receive workflow alerts by email.</small></span><input type="checkbox" checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("email", event.target.checked)} /></label>
@@ -195,6 +199,6 @@ export function Profile({ role, user, setUser, theme, setTheme, client, authUser
       {notificationStatus && <p role="status" className="muted">{notificationStatus}</p>}
       <span className="lbl">Appearance</span>
       <div className="seg"><button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
-    </form>
+    </div>
   );
 }

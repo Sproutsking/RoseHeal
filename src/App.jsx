@@ -3,7 +3,6 @@ import { ROLES } from "./data/config.js";
 import { loadWorkspace, persistAction } from "./data/workspace.js";
 import { Profile, Shell } from "./components/Shell.jsx";
 import AuthFlow from "./features/AuthFlow.jsx";
-import SecuritySetup from "./features/SecuritySetup.jsx";
 import MfaChallenge from "./features/MfaChallenge.jsx";
 import AdminDashboard from "./features/AdminDashboard.jsx";
 import PublicLanding from "./features/PublicLanding.jsx";
@@ -11,6 +10,7 @@ import Doctor from "./features/Doctor.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
 import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
+import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getSupabaseClient } from "./lib/supabase.js";
 import { ThemeToggle } from "./components/ui.jsx";
 
@@ -84,7 +84,7 @@ function VerificationPending({ email, error, checking, onCheck, onSignOut, theme
         <div className="solo"><section className="gate" role="status" aria-live="polite">
           <span className="pill lg"><span className="live-dot" />Manual review</span>
           <h2 className="serif">Thank you for registering</h2>
-          <p className="sub">Your doctor application is received. Your signed-in session will stay here while we review your registration. After approval, you’ll complete the required security setup before entering the workspace.</p>
+          <p className="sub">Your doctor application is received. Your signed-in session will stay here while we review your registration. After approval, you can enter your workspace and optionally enable an authenticator from Profile settings.</p>
           <p className="note" style={{ marginTop: 16 }}>{email}</p>
           {error && <p role="alert" className="st warn">{error}</p>}
           <button className="btn wide" style={{ marginTop: 20 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check verification status"}</button>
@@ -268,12 +268,10 @@ export default function App() {
       setRole(currentProfile.role);
       setError("");
       setPendingError("");
-      setWorkspaceLoading(currentProfile.verification_status === "active" && currentProfile.security_setup_complete);
+      setWorkspaceLoading(currentProfile.verification_status === "active");
       if (currentProfile.verification_status === "pending") {
         setStep("pending");
-      } else if (!currentProfile.security_setup_complete) {
-        setStep("security");
-      } else if (["authenticator", "both"].includes(currentProfile.security_method)) {
+      } else if (profileRequiresAuthenticator(currentProfile)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
         setStep(assurance.currentLevel === "aal2" ? "account" : "mfa");
@@ -315,11 +313,11 @@ export default function App() {
   }, [client, isKnownPath, loadAccount]);
 
   const refreshWorkspace = useCallback(async (showLoading = false) => {
-    if (!profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return;
+    if (!profile || !sessionUser || profile.verification_status !== "active") return;
     if (showLoading) setWorkspaceLoading(true);
     setWorkspaceError("");
     try {
-      if (["authenticator", "both"].includes(profile.security_method)) {
+      if (profileRequiresAuthenticator(profile)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
         if (assurance.currentLevel !== "aal2") {
@@ -351,7 +349,7 @@ export default function App() {
   }, [refreshWorkspace]);
 
   useEffect(() => {
-    if (!client || !profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
+    if (!client || !profile || !sessionUser || profile.verification_status !== "active") return undefined;
     let active = true;
     const tables = profile.role === "doctor"
       ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue"]
@@ -392,7 +390,7 @@ export default function App() {
   }, [client, loadAccount, profile, sessionUser]);
 
   useEffect(() => {
-    if (!profile || !sessionUser || profile.verification_status !== "active" || !profile.security_setup_complete) return undefined;
+    if (!profile || !sessionUser || profile.verification_status !== "active") return undefined;
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") refreshWorkspace();
     };
@@ -576,9 +574,7 @@ export default function App() {
       setProfile(freshProfile);
       if (freshProfile.verification_status === "active") {
         setRole(freshProfile.role);
-        if (!freshProfile.security_setup_complete) {
-          setStep("security");
-        } else if (["authenticator", "both"].includes(freshProfile.security_method)) {
+        if (profileRequiresAuthenticator(freshProfile)) {
           const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
           if (assuranceError) throw assuranceError;
           setStep(assurance.currentLevel === "aal2" ? "account" : "mfa");
@@ -605,18 +601,16 @@ export default function App() {
     };
   }, [profile, refreshPendingProfile]);
 
-  const completeSecurity = async () => {
-    const { data: freshProfile, error: profileError } = await client
-      .from("profiles")
-      .select("*")
-      .eq("id", sessionUser.id)
-      .single();
-    if (profileError) {
-      setError(getErrorMessage(profileError));
-      throw profileError;
-    }
-    setProfile(freshProfile);
-    setStep("account");
+  const updateSecurityMethod = async (securityMethod) => {
+    const { error: updateError } = await client.rpc("set_optional_security_method", {
+      p_method: securityMethod,
+    });
+    if (updateError) throw updateError;
+    setProfile((current) => current && ({
+      ...current,
+      security_method: securityMethod,
+      security_setup_complete: securityMethod !== null,
+    }));
   };
 
   const dispatch = async (action) => {
@@ -683,9 +677,8 @@ export default function App() {
     if (profile.role === "doctor") {
       return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} theme={theme} setTheme={setTheme} />;
     }
-    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. After activation, complete the security setup to open your workspace.</Notice></div>;
+    return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. Once active, you can open your workspace and optionally enable extra security in Profile settings.</Notice></div>;
   }
-  if (sessionUser && profile && step === "security") return <div className="cl" data-theme={theme}><SecuritySetup client={client} user={sessionUser} role={profile.role} onComplete={completeSecurity} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
     return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" theme={theme} setTheme={setTheme} onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
@@ -698,6 +691,7 @@ export default function App() {
       email: sessionUser.email,
       provider: sessionUser.app_metadata?.provider || "OAuth",
       verificationStatus: profile.verification_status,
+      securityMethod: profile.security_method,
       avatarPath: profile.avatar_path,
       roleLabel: profile.organization_name || ROLES.find((item) => item.key === profile.role)?.name,
     };
@@ -707,7 +701,7 @@ export default function App() {
           {workspaceLoading ? <WorkspaceLoading /> : <>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
             {sec === "profile"
-              ? <Profile role={profile.role} user={user} setUser={updateProfile} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
+              ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
               : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
           </>}
         </Shell>

@@ -850,6 +850,27 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .cl .m2.open .msg{max-width:88%;padding:8px 10px}
   .cl .m2.open .chat-compose{padding:8px 9px max(8px,env(safe-area-inset-bottom))}
 }
+
+.admin-app{background-image:radial-gradient(ellipse at 86% -8%,rgba(104,81,224,.08),transparent 42%),linear-gradient(180deg,var(--admin-canvas),color-mix(in srgb,var(--admin-canvas) 92%,#dce4f2))}
+.admin-sidebar{background:linear-gradient(165deg,#17233b 0%,#101a2d 58%,#11192a 100%)}
+.admin-nav button{min-height:44px;transition:background .18s,color .18s,transform .18s}
+.admin-nav button:hover{transform:translateX(2px)}
+.admin-topbar{box-shadow:0 6px 24px -24px rgba(24,36,64,.55)}
+.admin-welcome{position:relative;overflow:hidden;background:radial-gradient(ellipse at 92% 10%,rgba(111,88,232,.12),transparent 40%),linear-gradient(115deg,#fff 25%,#f1efff 100%)}
+.admin-welcome:after{position:absolute;right:-50px;bottom:-105px;width:250px;height:250px;border:1px solid rgba(101,71,232,.13);border-radius:50%;box-shadow:0 0 0 24px rgba(101,71,232,.035),0 0 0 50px rgba(101,71,232,.025);content:"";pointer-events:none}
+.admin-welcome>*{position:relative;z-index:1}
+.admin-metric,.admin-panel{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.admin-metric{position:relative;overflow:hidden;background:linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 3%,var(--admin-card)),var(--admin-card) 58%)}
+.admin-metric:hover,.admin-panel:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--admin-violet) 28%,var(--admin-line));box-shadow:0 16px 34px -27px rgba(27,39,68,.55)}
+.admin-metric strong{letter-spacing:-.055em}
+.admin-panel{box-shadow:0 8px 28px -25px rgba(27,39,68,.45)}
+.admin-app[data-theme=dark]{background-image:radial-gradient(ellipse at 84% -10%,rgba(122,99,235,.16),transparent 42%),radial-gradient(ellipse at 8% 52%,rgba(47,120,199,.07),transparent 38%),linear-gradient(180deg,#0c1220,#080d16)}
+.admin-app[data-theme=dark] .admin-welcome{background:radial-gradient(ellipse at 90% 8%,rgba(144,124,255,.22),transparent 42%),linear-gradient(120deg,#121b2c 15%,#1b1b32 100%)}
+.admin-app[data-theme=dark] .admin-metric{background:linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 10%,var(--admin-card)),var(--admin-card) 62%)}
+.admin-app[data-theme=dark] .admin-metric:hover,.admin-app[data-theme=dark] .admin-panel:hover{border-color:color-mix(in srgb,var(--admin-violet) 45%,var(--admin-line));box-shadow:0 18px 38px -27px rgba(0,0,0,.8)}
+.admin-app[data-theme=dark] .admin-nav button:hover{background:#202d43}
+.admin-app[data-theme=dark] .admin-topbar{box-shadow:0 8px 28px -26px rgba(0,0,0,.9)}
+@media(prefers-reduced-motion:reduce){.admin-nav button,.admin-metric,.admin-panel{transition:none!important}.admin-nav button:hover,.admin-metric:hover,.admin-panel:hover{transform:none}}
 .patient-registry{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
 .patient-registry-card{display:flex;align-items:center;gap:12px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}
 .patient-registry-card:hover{transform:translateY(-1px);border-color:var(--v);box-shadow:0 10px 24px -20px color-mix(in srgb,var(--v) 65%,transparent)}

@@ -170,3 +170,63 @@ test("creates lab requests through the doctor-owned patient profile", async () =
   assert.equal(calls[0].args.p_patient_id, "doctor-patient-1");
   assert.equal("p_patient_name" in calls[0].args, false);
 });
+
+test("routes lab verification, processing, and result release through workflow RPCs", async () => {
+  const calls = [];
+  const client = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: null, error: null };
+    },
+  };
+
+  await persistAction(client, { type: "order:verify", requestCode: "LB-12345678", patientCode: "PT-ABCD2345" }, {
+    role: "lab", userId: "lab-1", organizationId: "lab-org",
+  });
+  await persistAction(client, { type: "order~", id: "request-1", patch: { status: "processing" } }, {
+    role: "lab", userId: "lab-1", organizationId: "lab-org",
+  });
+  await persistAction(client, { type: "order~", id: "request-1", patch: { status: "ready", results: [{ t: "CBC", v: "Normal" }] } }, {
+    role: "lab", userId: "lab-1", organizationId: "lab-org",
+  });
+
+  assert.deepEqual(calls, [
+    { name: "verify_lab_request", args: { request_code: "LB-12345678", patient_code: "PT-ABCD2345" } },
+    { name: "advance_lab_request", args: { p_request_id: "request-1" } },
+    { name: "release_lab_results", args: { request_id: "request-1", result_rows: [{ test_name: "CBC", value: "Normal" }] } },
+  ]);
+});
+
+test("persists pharmacy status changes and doctor-pharmacy messages", async () => {
+  const calls = [];
+  const inserted = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "messages");
+      return {
+        async insert(row) {
+          inserted.push(row);
+          return { error: null };
+        },
+      };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { error: null };
+    },
+  };
+  const context = { role: "pharmacy", userId: "pharmacy-user", organizationId: "pharmacy-org" };
+
+  await persistAction(client, { type: "rx~", id: "prescription-1", patch: { status: "accepted" } }, context);
+  await persistAction(client, { type: "chat", id: "prescription-1", msg: { text: "Ready for pickup" } }, context);
+
+  assert.deepEqual(calls, [{
+    name: "update_prescription_status",
+    args: { p_prescription_id: "prescription-1", p_status: "accepted", p_note: "" },
+  }]);
+  assert.deepEqual(inserted, [{
+    prescription_id: "prescription-1",
+    sender_id: "pharmacy-user",
+    body: "Ready for pickup",
+  }]);
+});

@@ -146,6 +146,8 @@ export default function App() {
   const [pendingError, setPendingError] = useState("");
   const [pendingChecking, setPendingChecking] = useState(false);
   const workspaceRefreshTimer = useRef(null);
+  const workspaceRequestRef = useRef(0);
+  const lastForegroundRefreshRef = useRef(0);
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
@@ -172,6 +174,7 @@ export default function App() {
   }, [theme]);
 
   const loadAccount = useCallback(async (authUser) => {
+    workspaceRequestRef.current += 1;
     if (!authUser) {
       setSessionUser(null);
       setProfile(null);
@@ -298,7 +301,8 @@ export default function App() {
     }
     setLoading(true);
     let active = true;
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
+      if (event === "TOKEN_REFRESHED") return;
       window.setTimeout(() => {
         if (active) loadAccount(session?.user ?? null).catch((caught) => {
           setError(getErrorMessage(caught));
@@ -314,23 +318,26 @@ export default function App() {
 
   const refreshWorkspace = useCallback(async (showLoading = false) => {
     if (!profile || !sessionUser || profile.verification_status !== "active") return;
+    const requestId = ++workspaceRequestRef.current;
     if (showLoading) setWorkspaceLoading(true);
-    setWorkspaceError("");
     try {
       if (profileRequiresAuthenticator(profile)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
         if (assurance.currentLevel !== "aal2") {
-          setWorkspace(EMPTY_WORKSPACE);
+          if (requestId === workspaceRequestRef.current) setWorkspace(EMPTY_WORKSPACE);
           return;
         }
       }
       const current = await loadWorkspace(client, profile.role, sessionUser.id, profile.organization_id);
-      setWorkspace(current);
+      if (requestId === workspaceRequestRef.current) {
+        setWorkspace(current);
+        setWorkspaceError("");
+      }
     } catch (caught) {
-      setWorkspaceError(getErrorMessage(caught));
+      if (requestId === workspaceRequestRef.current) setWorkspaceError(getErrorMessage(caught));
     } finally {
-      if (showLoading) setWorkspaceLoading(false);
+      if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
     }
   }, [client, profile, sessionUser]);
 
@@ -392,7 +399,11 @@ export default function App() {
   useEffect(() => {
     if (!profile || !sessionUser || profile.verification_status !== "active") return undefined;
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") refreshWorkspace();
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastForegroundRefreshRef.current < 3000) return;
+      lastForegroundRefreshRef.current = now;
+      refreshWorkspace();
     };
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);

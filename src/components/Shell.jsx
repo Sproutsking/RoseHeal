@@ -4,6 +4,7 @@ import { Avatar, Field, Icon } from "./ui.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { saveNotificationPreference } from "../data/notifications.js";
 import SecuritySettings from "../features/SecuritySettings.jsx";
+import WorkspaceLinks from "./WorkspaceLinks.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
@@ -90,13 +91,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
               {menu && (<><div className="ov" onClick={() => setMenu(false)} />
                 <div className="menu" role="menu">
                   <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
-                  <div className="portal-links">
-                    <small>Switch workspace</small>
-                    <a role="menuitem" href="/doctors">Doctor portal</a>
-                    <a role="menuitem" href="/partners?role=lab">Fastgate Laboratory</a>
-                    <a role="menuitem" href="/partners?role=pharmacy">Albany Pharmacy</a>
-                    <a role="menuitem" href="/admin">Admin dashboard</a>
-                  </div>
+                  <WorkspaceLinks client={client} currentPortal={role} />
                   <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
                   <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
                 </div></>)}

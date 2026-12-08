@@ -5,6 +5,7 @@ import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { saveNotificationPreference } from "../data/notifications.js";
 import { rememberAuthReturnPath } from "../lib/authRedirect.js";
+import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
 
 const PRESETS = [
   { value: "manager", label: "Manager: doctor review and audit activity" },
@@ -844,7 +845,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </div>
               <div className="admin-profile-menu">
               <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><span className="admin-identity-role">{context.tier_name}</span></button>
-              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><a role="menuitem" href="/doctors">Doctor portal</a><a role="menuitem" href="/partners?role=lab">Fastgate Laboratory</a><a role="menuitem" href="/partners?role=pharmacy">Albany Pharmacy</a><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
+              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
               </div>
             </div>
           </header>

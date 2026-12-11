@@ -88,12 +88,12 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const query = client.from("partner_conversations");
       if (role === "doctor") {
         return query
-          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at)")
+          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at)")
           .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
       }
       return query
-        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
+        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
@@ -150,7 +150,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   const orders = [];
   const rx = [];
   const conversations = (conversationResult.data || []).map((conversation) => {
-    const organization = conversation.organizations || {};
+    const organization = conversation.organization || {};
     const counterpart = conversation.counterpart || {};
     const isSupport = conversation.conversation_type === "support";
     const isPartnerPair = conversation.conversation_type === "partner_partner";

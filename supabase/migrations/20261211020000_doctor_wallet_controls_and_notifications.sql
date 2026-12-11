@@ -158,7 +158,7 @@ begin
   from claimed c
   join public.user_notifications n on n.id = c.notification_id
   join auth.users u on u.id = c.user_id;
-end if;
+end;
 $$;
 
 create or replace function public.record_doctor_spend(

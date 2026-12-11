@@ -82,19 +82,21 @@ function partialSaveError(error, recordName) {
 }
 
 export async function loadWorkspace(client, role, userId, organizationId) {
-  const conversationQuery = role === "doctor"
-    ? client.rpc("ensure_doctor_partner_conversations")
-      .then(async ({ error }) => {
-        fail(error);
-        return client.from("partner_conversations")
+  const conversationQuery = client.rpc("ensure_doctor_partner_conversations")
+    .then(async ({ error }) => {
+      fail(error);
+      const query = client.from("partner_conversations");
+      if (role === "doctor") {
+        return query
           .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at)")
           .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
-      })
-    : client.from("partner_conversations")
-      .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
-      .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
-      .order("updated_at", { ascending: false });
+      }
+      return query
+        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
+        .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
+        .order("updated_at", { ascending: false });
+    });
   const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })

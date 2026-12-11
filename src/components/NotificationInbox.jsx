@@ -65,7 +65,7 @@ export default function NotificationInbox({
           </button>
           <div className="notification-inbox-heading">
             <h1 id="notification-inbox-title">{selected ? "Notification" : "Notifications"}</h1>
-            <p>{selected ? "Notification details" : "Updates for your RoseHeal workspace"}</p>
+            {selected && <p>Notification details</p>}
           </div>
           {!selected && <button type="button" className="notification-refresh" onClick={onRefresh} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
         </header>

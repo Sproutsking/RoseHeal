@@ -71,7 +71,7 @@ export default function DoctorDashboard({ client }) {
           <div><span>Pharmacy</span><b>{Number(summary?.pharmacy_referrals_total || 0)}</b><small>{naira(Number(summary?.pharmacy_earnings_ngn || 0))} earned</small></div>
           <div><span>Combined</span><b>{Number(summary?.lab_referrals_total || 0) + Number(summary?.pharmacy_referrals_total || 0)}</b><small>{naira(Number(summary?.lab_earnings_ngn || 0) + Number(summary?.pharmacy_earnings_ngn || 0))} earned</small></div>
         </div>
-        <div className="referral-days">
+        {recentDays.length > 0 ? <div className="referral-days">
           {recentDays.map((day) => (
             <div key={day.settlement_date}>
               <span>{new Date(`${day.settlement_date}T12:00:00`).toLocaleDateString([], { weekday: "short" })}</span>
@@ -79,13 +79,12 @@ export default function DoctorDashboard({ client }) {
               <small>{Number(day.lab_referrals) + Number(day.pharmacy_referrals)} referrals</small>
             </div>
           ))}
-          {!recentDays.length && <div className="empty">No settled activity yet.</div>}
-        </div>
-        <MiniBarChart label="Recent referral activity" compact items={recentDays.slice(0, 7).map((day) => ({
+        </div> : <div className="referral-empty">No settled activity yet.</div>}
+        {recentDays.length > 0 && <MiniBarChart label="Recent referral activity" compact items={recentDays.slice(0, 7).map((day) => ({
           label: new Date(`${day.settlement_date}T12:00:00`).toLocaleDateString([], { weekday: "short" }),
           value: Number(day.lab_referrals || 0) + Number(day.pharmacy_referrals || 0),
           color: "var(--v)",
-        }))} />
+        }))} />}
       </article>
 
       <div className="dashboard-grid">

@@ -131,7 +131,7 @@ begin
       and d.attempts < 5
       and d.next_attempt_at <= now()
       and (
-        d.force_email
+        (d.channel = 'email' and d.force_email)
         or exists (
           select 1
           from public.notification_preferences p

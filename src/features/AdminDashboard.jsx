@@ -193,7 +193,7 @@ function PartnerSiteEditor({ site, busy, onSave }) {
   </form>;
 }
 
-function PartnerStaffEditor({ member, busy, onSave }) {
+function PartnerStaffEditor({ member, busy, onSave, onDelete }) {
   const [name, setName] = useState(member.display_name || "");
   const [status, setStatus] = useState(member.verification_status);
   useEffect(() => {
@@ -210,8 +210,19 @@ function PartnerStaffEditor({ member, busy, onSave }) {
     </div>
     <label className="field"><span className="lbl">Display name</span><input className="in" value={name} maxLength={100} minLength={1} required onChange={(event) => setName(event.target.value)} /></label>
     <label className="field"><span className="lbl">Account access</span><select className="in" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="pending" disabled>Pending activation</option><option value="suspended">Suspended</option></select></label>
-    <button className="btn line sm" type="submit" disabled={busy || !name.trim() || status === "pending"}>{busy ? "Saving…" : "Save staff account"}</button>
+    <div className="admin-partner-staff-actions"><button className="btn line sm" type="submit" disabled={busy || !name.trim() || status === "pending"}>{busy ? "Saving…" : "Save staff account"}</button><button className="admin-remove" type="button" disabled={busy} onClick={() => onDelete(member)}>Delete account</button></div>
   </form>;
+}
+
+function DoctorAccountEditor({ member, busy, onSave, onDelete }) {
+  const [status, setStatus] = useState(member.verification_status);
+  useEffect(() => setStatus(member.verification_status), [member.user_id, member.verification_status]);
+  return <article className="admin-doctor-account">
+    <div><b>{member.display_name || "Doctor"}</b><small>{member.email} · {member.provider}</small><small>Last sign in: {member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString() : "Not signed in yet"}</small></div>
+    <label className="field"><span className="lbl">Account access</span><select className="in" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
+    <button className="btn line sm" disabled={busy} onClick={() => onSave(member, status)}>{busy ? "Saving…" : "Save access"}</button>
+    <button className="admin-remove" disabled={busy} onClick={() => onDelete(member)}>Delete account</button>
+  </article>;
 }
 
 const PARTNER_EVENT_LABELS = {
@@ -256,6 +267,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [tiers, setTiers] = useState([]);
   const [partnerSites, setPartnerSites] = useState([]);
   const [partnerUsers, setPartnerUsers] = useState([]);
+  const [unprovisionedAccounts, setUnprovisionedAccounts] = useState([]);
+  const [clinicalAccounts, setClinicalAccounts] = useState([]);
   const [partnerActivity, setPartnerActivity] = useState([]);
   const [partnerSection, setPartnerSection] = useState("staff");
   const [loading, setLoading] = useState(false);
@@ -301,6 +314,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [partnerEmail, setPartnerEmail] = useState("");
   const [partnerName, setPartnerName] = useState("");
   const [partnerRole, setPartnerRole] = useState("lab");
+  const [existingAccountId, setExistingAccountId] = useState("");
+  const [existingAccountRole, setExistingAccountRole] = useState("lab");
+  const [existingAccountName, setExistingAccountName] = useState("");
   const [transferTarget, setTransferTarget] = useState("");
   const [previousOwnerTier, setPreviousOwnerTier] = useState("");
   const assignableTiers = tiers.filter((tier) => tier.preset !== "owner"
@@ -526,9 +542,15 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         context.can_manage_team
           ? client.rpc("admin_partner_activity", { p_limit: 50 }).abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
+        context.can_manage_team
+          ? client.rpc("admin_list_unprovisioned_accounts").abortSignal(requestController.signal)
+          : Promise.resolve({ data: [], error: null }),
+        context.can_manage_team
+          ? client.rpc("admin_list_clinical_accounts").abortSignal(requestController.signal)
+          : Promise.resolve({ data: [], error: null }),
       ];
-      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult] = await Promise.all(tasks);
-      const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult].find((result) => result.error);
+      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, clinicalResult] = await Promise.all(tasks);
+      const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, clinicalResult].find((result) => result.error);
       if (errorResult) throw errorResult.error;
       setActivity(activityResult.data || []);
       setApplications(applicationsResult.data || []);
@@ -550,6 +572,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setPartnerSites(partnerSitesResult.data || []);
       setPartnerUsers(partnerUsersResult.data || []);
       setPartnerActivity(partnerActivityResult.data || []);
+      setUnprovisionedAccounts(unprovisionedResult.data || []);
+      setClinicalAccounts(clinicalResult.data || []);
       const availableTiers = (tiersResult.data || []).filter((tier) => context.preset === "owner"
         || PRESET_RANK[tier.preset] < PRESET_RANK[context.preset]);
       setInviteTier((current) => availableTiers.some((tier) => tier.id === current)
@@ -852,6 +876,65 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     }
   };
 
+  const provisionExistingPartner = async (event) => {
+    event.preventDefault();
+    setBusyId("existing-partner");
+    setLoadError("");
+    try {
+      const { error } = await client.rpc("admin_provision_partner", {
+        p_user_id: existingAccountId,
+        p_role: existingAccountRole,
+        p_display_name: existingAccountName,
+      });
+      if (error) throw error;
+      setNotice("Existing sign-in was provisioned as a partner account.");
+      setExistingAccountId("");
+      setExistingAccountName("");
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not provision the existing account.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const updateDoctorAccount = async (member, status) => {
+    setBusyId(member.user_id);
+    setLoadError("");
+    try {
+      const { error } = await client.rpc("admin_update_doctor_account", {
+        p_doctor_id: member.user_id,
+        p_verification_status: status,
+      });
+      if (error) throw error;
+      setNotice("Doctor account access updated.");
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not update doctor account access.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const deleteClinicalAccount = async (member) => {
+    if (!window.confirm(`Delete ${member.display_name || member.email}? This permanently removes the sign-in and workspace profile.`)) return;
+    setBusyId(member.user_id);
+    setLoadError("");
+    try {
+      const { data, error } = await client.functions.invoke("admin-delete-account", {
+        body: { user_id: member.user_id },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      setNotice(`${member.display_name || member.email} was permanently deleted.`);
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not delete the account.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const saveAdminProfile = async (event) => {
     event.preventDefault();
     setProfileSaving(true);
@@ -1048,6 +1131,15 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   </div>
                   <button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : "Verification completed"}</button>
                 </article>)}
+              {context.can_manage_team && <>
+                <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend or permanently delete doctor sign-ins and workspace profiles.</p></div></div>
+                <div className="admin-doctor-account-list">
+                  {clinicalAccounts.filter((account) => account.role === "doctor").map((account) =>
+                    <DoctorAccountEditor key={account.user_id} member={account} busy={busyId === account.user_id} onSave={updateDoctorAccount} onDelete={deleteClinicalAccount} />
+                  )}
+                  {!clinicalAccounts.some((account) => account.role === "doctor") && <p className="admin-muted">No doctor accounts are available to manage.</p>}
+                </div>
+              </>}
             </section>}
 
             {tab === "team" && context.can_manage_team && <>
@@ -1091,6 +1183,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               {partnerSection === "staff" && <>
                 <section className="admin-panel">
                   <div className="admin-panel-heading"><div><span className="admin-eyebrow">INVITATION-ONLY ACCESS</span><h2>Add partner staff</h2><p>Each staff member has their own sign-in. Invitations are limited to a single laboratory or pharmacy and do not grant admin access.</p></div></div>
+                  {unprovisionedAccounts.length > 0 && <form className="admin-form admin-existing-partner-form" onSubmit={provisionExistingPartner}>
+                    <div className="admin-panel-heading"><div><span className="admin-eyebrow">EXISTING SIGN-IN</span><h2>Provision an existing account</h2><p>Use this when a partner already signed in with Google or email but has no workspace profile.</p></div></div>
+                    <label className="field"><span className="lbl">Existing account</span><select className="in" required value={existingAccountId} onChange={(event) => setExistingAccountId(event.target.value)}><option value="">Select an unprovisioned account</option>{unprovisionedAccounts.map((account) => <option key={account.user_id} value={account.user_id}>{account.email} · {account.provider}</option>)}</select></label>
+                    <label className="field"><span className="lbl">Display name</span><input className="in" required maxLength={100} value={existingAccountName} onChange={(event) => setExistingAccountName(event.target.value)} /></label>
+                    <label className="field"><span className="lbl">Workspace</span><select className="in" value={existingAccountRole} onChange={(event) => setExistingAccountRole(event.target.value)}><option value="lab">Fastgate Diagnostic Laboratory</option><option value="pharmacy">Albany Pharmacy</option></select></label>
+                    <button className="btn" type="submit" disabled={busyId === "existing-partner" || !existingAccountId || !existingAccountName.trim()}>{busyId === "existing-partner" ? "Provisioning…" : "Provision existing account"}</button>
+                  </form>}
                   <form className="admin-form admin-partner-invite-form" onSubmit={invitePartner}>
                     <label className="field"><span className="lbl">Staff email</span><input className="in" type="email" required value={partnerEmail} onChange={(event) => setPartnerEmail(event.target.value)} placeholder="staff@organization.com" /></label>
                     <label className="field"><span className="lbl">Display name</span><input className="in" required maxLength={100} value={partnerName} onChange={(event) => setPartnerName(event.target.value)} placeholder="Staff member name" /></label>
@@ -1101,7 +1200,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 <section className="admin-panel">
                   <div className="admin-panel-heading"><div><span className="admin-eyebrow">INDIVIDUAL ACCOUNTS</span><h2>Partner staff roster</h2><p>Review each person’s workspace, sign-in recency, and access status. Suspend a person without disabling the whole organization.</p></div></div>
                   <div className="admin-partner-staff-list">
-                    {partnerUsers.map((member) => <PartnerStaffEditor key={member.user_id} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} />)}
+                    {partnerUsers.map((member) => <PartnerStaffEditor key={member.user_id} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} onDelete={deleteClinicalAccount} />)}
                     {!partnerUsers.length && <div className="admin-empty"><strong>No partner accounts yet</strong><span>Invite approved laboratory or pharmacy staff above.</span></div>}
                   </div>
                 </section>

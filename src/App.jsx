@@ -142,6 +142,7 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [adminContext, setAdminContext] = useState(null);
   const [wrongPortal, setWrongPortal] = useState(null);
+  const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -186,6 +187,7 @@ export default function App() {
       setProfile(null);
       setAdminContext(null);
       setWrongPortal(false);
+      setPartnerAccountProvisioning(false);
       setWorkspace(EMPTY_WORKSPACE);
       setLoading(false);
       return;
@@ -196,6 +198,7 @@ export default function App() {
     sessionUserRef.current = authUser;
     setError("");
     setWrongPortal(null);
+    setPartnerAccountProvisioning(false);
     try {
       clearAuthReturnPath();
       if (isAdminRoute) {
@@ -246,8 +249,13 @@ export default function App() {
 
       if (!currentProfile) {
         if (role !== "doctor" || !isDoctorEntry) {
-          await client.auth.signOut({ scope: "local" });
-          throw new Error("This account has not been provisioned. Partner access is invitation-only.");
+          setSessionUser(authUser);
+          setProfile(null);
+          setRole(role);
+          setPartnerAccountProvisioning(true);
+          setStep("auth");
+          setError("");
+          return;
         }
         if (!DOCTOR_VERIFICATION_REQUIRED) {
           const { error: registerError } = await client.rpc("register_doctor_without_verification");
@@ -305,6 +313,7 @@ export default function App() {
       sessionStorage.removeItem("carelink.requested_role");
       sessionStorage.removeItem("carelink.doctor_license");
       setWrongPortal(null);
+      setPartnerAccountProvisioning(false);
       setSessionUser(authUser);
       setProfile(currentProfile);
       setRole(currentProfile.role);
@@ -326,6 +335,7 @@ export default function App() {
       setProfile(null);
       setAdminContext(null);
       setWrongPortal(false);
+      setPartnerAccountProvisioning(false);
       setError(getErrorMessage(caught));
       setStep("role");
     } finally {
@@ -467,6 +477,7 @@ export default function App() {
     setProfile(null);
     setAdminContext(null);
     setWrongPortal(false);
+    setPartnerAccountProvisioning(false);
     setRole(null);
     setStep("role");
     setId("");
@@ -723,6 +734,17 @@ export default function App() {
       error={error}
       onSwitchAccount={signOut}
     />;
+  }
+  if (partnerAccountProvisioning) {
+    return <div className="cl" data-theme={theme}><Notice
+      title="Partner account awaiting access"
+      theme={theme}
+      setTheme={setTheme}
+      onSignOut={signOut}
+      onCheck={() => loadAccount(sessionUser)}
+      checking={loading}
+      error={error}
+    >This sign-in is valid, but it has not been assigned to a laboratory or pharmacy workspace yet. Ask the RoseHeal owner to provision this account, then use Check access.</Notice></div>;
   }
   if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
   if (sessionUser && profile && profile.verification_status === "pending") {

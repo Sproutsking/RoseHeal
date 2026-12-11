@@ -702,7 +702,7 @@ begin
       on conflict (notification_id, channel)
       do update set force_email = true;
       email_count := email_count + 1;
-    end;
+    end if;
   end loop;
 
   update public.doctor_broadcasts

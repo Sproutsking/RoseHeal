@@ -82,7 +82,7 @@ begin
       and channel = 'email'
       and force_email = false
       and status in ('pending', 'retry');
-  end if;
+  end;
   if not new.push_enabled then
     update public.notification_deliveries
     set status = 'failed',
@@ -158,7 +158,7 @@ begin
   from claimed c
   join public.user_notifications n on n.id = c.notification_id
   join auth.users u on u.id = c.user_id;
-end;
+end if;
 $$;
 
 create or replace function public.record_doctor_spend(

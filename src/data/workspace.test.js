@@ -16,6 +16,7 @@ function createClient({ cases = [], catalogue = [], patients = [], partnerConver
         select() { return this; },
         order() { return this; },
         eq() { return this; },
+        or() { return this; },
         then(resolve, reject) {
           return Promise.resolve({ data: rows[table] || [], error: null }).then(resolve, reject);
         },
@@ -147,7 +148,7 @@ test("loads permanent lab and pharmacy conversations for a doctor", async () => 
         doctor_id: "doctor-1",
         organization_id: "lab-org",
         updated_at: "2026-12-02T10:00:00Z",
-        organizations: { name: "Fastgate Diagnostic Laboratory", role: "lab" },
+        organizations: { id: "lab-org", name: "Fastgate Diagnostic Laboratory", role: "lab" },
         partner_messages: [
           { sender_id: "lab-user", body: "Lab reply", created_at: "2026-12-02T10:02:00Z" },
           { sender_id: "doctor-1", body: "Doctor question", created_at: "2026-12-02T10:01:00Z" },
@@ -158,10 +159,50 @@ test("loads permanent lab and pharmacy conversations for a doctor", async () => 
         doctor_id: "doctor-1",
         organization_id: "pharmacy-org",
         updated_at: "2026-12-01T10:00:00Z",
-        organizations: { name: "Albany Pharmacy", role: "pharmacy" },
+        organizations: { id: "pharmacy-org", name: "Albany Pharmacy", role: "pharmacy" },
         partner_messages: [],
       },
     ],
+  });
+
+  test("loads pharmacy, doctor, and support conversations for a lab account", async () => {
+    const client = createClient({
+      cases: [],
+      partnerConversations: [
+        {
+          id: "partner-pair",
+          conversation_type: "partner_partner",
+          organization_id: "lab-org",
+          counterpart_organization_id: "pharmacy-org",
+          organizations: { id: "lab-org", name: "Fastgate Diagnostic Laboratory", role: "lab" },
+          counterpart: { id: "pharmacy-org", name: "Albany Pharmacy", role: "pharmacy" },
+          partner_messages: [],
+        },
+        {
+          id: "doctor-thread",
+          conversation_type: "doctor_partner",
+          doctor_id: "doctor-1",
+          organization_id: "lab-org",
+          organizations: { id: "lab-org", name: "Fastgate Diagnostic Laboratory", role: "lab" },
+          profiles: { display_name: "Dr. Ada" },
+          partner_messages: [],
+        },
+        {
+          id: "support-thread",
+          conversation_type: "support",
+          owner_user_id: "lab-user",
+          partner_messages: [],
+        },
+      ],
+    });
+
+    const workspace = await loadWorkspace(client, "lab", "lab-user", "lab-org");
+
+    assert.deepEqual(workspace.conversations.map(({ partnerRole, patient }) => ({ partnerRole, patient })), [
+      { partnerRole: "pharmacy", patient: "Albany Pharmacy" },
+      { partnerRole: "doctor", patient: "Dr. Ada" },
+      { partnerRole: "support", patient: "RoseHeal Support" },
+    ]);
   });
 
   const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);

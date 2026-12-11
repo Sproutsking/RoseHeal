@@ -87,13 +87,13 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       .then(async ({ error }) => {
         fail(error);
         return client.from("partner_conversations")
-          .select("id, doctor_id, organization_id, updated_at, organizations(name,role), partner_messages(id,sender_id,body,created_at)")
-          .eq("doctor_id", userId)
+          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at)")
+          .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
       })
     : client.from("partner_conversations")
-      .select("id, doctor_id, organization_id, updated_at, organizations(name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
-      .eq("organization_id", organizationId)
+      .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organizations(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
+      .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
       .order("updated_at", { ascending: false });
   const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
     role === "pharmacy"
@@ -149,16 +149,25 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   const rx = [];
   const conversations = (conversationResult.data || []).map((conversation) => {
     const organization = conversation.organizations || {};
-    const partnerRole = role === "doctor" ? organization.role : "doctor";
-    const partnerName = role === "doctor"
-      ? organization.name
-      : conversation.profiles?.display_name || "Doctor";
+    const counterpart = conversation.counterpart || {};
+    const isSupport = conversation.conversation_type === "support";
+    const isPartnerPair = conversation.conversation_type === "partner_partner";
+    const partnerRole = isSupport ? "support" : isPartnerPair
+      ? (organization.id === organizationId ? counterpart.role : organization.role)
+      : role === "doctor" ? organization.role : "doctor";
+    const partnerName = isSupport
+      ? "RoseHeal Support"
+      : isPartnerPair
+        ? (organization.id === organizationId ? counterpart.name : organization.name)
+        : role === "doctor"
+          ? organization.name
+          : conversation.profiles?.display_name || "Doctor";
     return {
       id: conversation.id,
       patient: partnerName,
       partnerName,
       partnerRole,
-      context: role === "doctor" ? `${organization.name} care team` : "Doctor care conversation",
+      context: isSupport ? "RoseHeal support" : isPartnerPair ? `${partnerName} care team` : role === "doctor" ? `${organization.name} care team` : "Doctor care conversation",
       dispatchType: "partner-chat",
       chat: mapMessages(conversation.partner_messages, userId, role, partnerRole),
     };

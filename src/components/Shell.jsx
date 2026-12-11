@@ -216,24 +216,51 @@ export function Profile({ role, user, setUser, onSecurityMethodChange, theme, se
     }
   };
   return (
-    <div style={{ maxWidth: 560 }}>
-      <form onSubmit={save}>
-      <div className="sw"><Avatar name={user.name} cls="lg" src={avatarUrl} /><div><h2 className="serif" style={{ margin: 0, fontSize: 32 }}>{user.name}</h2><span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{role === "doctor" ? user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending" : user.verificationStatus === "active" ? "Partner access active" : "Partner access pending"}</span><div className="muted">{user.id} · signed in with {user.provider}</div></div></div>
-      {role === "doctor" && <div className="acts"><label className="btn line sm attachment-control">{photoBusy ? "Uploading…" : "Update profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadPhoto} /></label></div>}
-      {photoError && <p className="attachment-error" role="alert">{photoError}</p>}
-      <Field label="Display name"><input className="in" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
-      {user.email && <Field label="Account email"><input className="in" value={user.email} readOnly /></Field>}
-      {error && <p className="attachment-error" role="alert">{error}</p>}
-      <div className="acts"><button className="btn" type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save profile"}</button></div>
-      </form>
-      <SecuritySettings client={client} securityMethod={user.securityMethod} onSecurityMethodChange={onSecurityMethodChange} />
-      <h2 className="serif" style={{ fontSize: 24, margin: "30px 0 6px" }}>Notifications</h2>
-      <p className="muted">Alerts use general descriptions only. Patient and clinical details are never included in email or browser push.</p>
-      <label className="notification-setting"><span><b>Email notifications</b><small>Receive workflow alerts by email.</small></span><input type="checkbox" checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("email", event.target.checked)} /></label>
-      <label className="notification-setting"><span><b>Browser push notifications</b><small>Requires browser permission and RoseHeal push setup.</small></span><input type="checkbox" checked={notificationSettings.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("push", event.target.checked)} /></label>
-      {notificationStatus && <p role="status" className="muted">{notificationStatus}</p>}
-      <span className="lbl">Appearance</span>
-      <div className="seg"><button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
+    <div className="profile-page">
+      <section className="profile-hero">
+        <div className="profile-identity">
+          <Avatar name={user.name} cls="lg" src={avatarUrl} />
+          <div>
+            <span className="eyebrow">ACCOUNT PROFILE</span>
+            <h2 className="serif">{user.name}</h2>
+            <span className={"st" + (user.verificationStatus === "active" ? " ok" : " warn")}>{role === "doctor" ? user.verificationStatus === "active" ? "Licence reviewed" : "Licence review pending" : user.verificationStatus === "active" ? "Partner access active" : "Partner access pending"}</span>
+          </div>
+        </div>
+        <div className="profile-hero-meta">
+          <span>{user.roleLabel || role}</span>
+          <small>{user.id} · {user.provider}</small>
+        </div>
+      </section>
+      <div className="profile-grid">
+        <form className="profile-card profile-editor" onSubmit={save}>
+          <div className="profile-card-heading"><span className="eyebrow">PERSONAL DETAILS</span><h3>Profile settings</h3></div>
+          {role === "doctor" && <label className="btn line sm attachment-control profile-photo-action">{photoBusy ? "Uploading…" : "Update profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadPhoto} /></label>}
+          {photoError && <p className="attachment-error" role="alert">{photoError}</p>}
+          <Field label="Display name"><input className="in" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+          {user.email && <Field label="Account email"><input className="in" value={user.email} readOnly /></Field>}
+          {error && <p className="attachment-error" role="alert">{error}</p>}
+          <button className="btn" type="submit" disabled={saving || !name.trim()}>{saving ? "Saving…" : "Save profile"}</button>
+        </form>
+        <section className="profile-card profile-account">
+          <div className="profile-card-heading"><span className="eyebrow">ACCOUNT</span><h3>Workspace identity</h3></div>
+          <div className="profile-account-grid">
+            <div><span>Role</span><b>{user.roleLabel || role}</b></div>
+            <div><span>Sign-in method</span><b>{user.provider}</b></div>
+            <div><span>Account ID</span><code>{user.id}</code></div>
+          </div>
+        </section>
+        <section className="profile-card profile-security"><SecuritySettings client={client} securityMethod={user.securityMethod} onSecurityMethodChange={onSecurityMethodChange} /></section>
+        <section className="profile-card profile-notifications">
+          <div className="profile-card-heading"><span className="eyebrow">NOTIFICATIONS</span><h3>Alerts</h3></div>
+          <label className="notification-setting"><span><b>Email notifications</b><small>Workflow alerts by email.</small></span><input type="checkbox" checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("email", event.target.checked)} /></label>
+          <label className="notification-setting"><span><b>Browser push</b><small>Browser permission required.</small></span><input type="checkbox" checked={notificationSettings.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("push", event.target.checked)} /></label>
+          {notificationStatus && <p role="status" className="muted">{notificationStatus}</p>}
+        </section>
+        <section className="profile-card profile-appearance">
+          <div className="profile-card-heading"><span className="eyebrow">APPEARANCE</span><h3>Theme</h3></div>
+          <div className="seg"><button type="button" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button><button type="button" aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button></div>
+        </section>
+      </div>
     </div>
   );
 }

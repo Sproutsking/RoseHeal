@@ -1173,7 +1173,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
             {tab === "partner-access" && context.can_manage_team && <>
               <section className="admin-partner-hub">
-                <div><span className="admin-eyebrow">PARTNER NETWORK</span><h2>People, access, and accountability</h2><p>Manage individual staff accounts, organization availability, and a privacy-conscious work activity trail.</p></div>
+                <div><span className="admin-eyebrow">PARTNER NETWORK</span><h2>Partner command</h2></div>
                 <div className="admin-partner-hub-stats"><span><b>{partnerUsers.length}</b> partner accounts</span><span><b>{partnerUsers.filter((member) => member.verification_status === "active").length}</b> active staff</span><span><b>{partnerActivity.length}</b> recent actions</span></div>
               </section>
               <nav className="admin-partner-tabs" aria-label="Partner management sections">
@@ -1182,9 +1182,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </nav>
               {partnerSection === "staff" && <>
                 <section className="admin-panel">
-                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INVITATION-ONLY ACCESS</span><h2>Add partner staff</h2><p>Each staff member has their own sign-in. Invitations are limited to a single laboratory or pharmacy and do not grant admin access.</p></div></div>
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INVITATION-ONLY ACCESS</span><h2>Add partner staff</h2></div></div>
                   {unprovisionedAccounts.length > 0 && <form className="admin-form admin-existing-partner-form" onSubmit={provisionExistingPartner}>
-                    <div className="admin-panel-heading"><div><span className="admin-eyebrow">EXISTING SIGN-IN</span><h2>Provision an existing account</h2><p>Use this when a partner already signed in with Google or email but has no workspace profile.</p></div></div>
+                    <div className="admin-panel-heading"><div><span className="admin-eyebrow">EXISTING SIGN-IN</span><h2>Provision existing account</h2></div></div>
                     <label className="field"><span className="lbl">Existing account</span><select className="in" required value={existingAccountId} onChange={(event) => setExistingAccountId(event.target.value)}><option value="">Select an unprovisioned account</option>{unprovisionedAccounts.map((account) => <option key={account.user_id} value={account.user_id}>{account.email} · {account.provider}</option>)}</select></label>
                     <label className="field"><span className="lbl">Display name</span><input className="in" required maxLength={100} value={existingAccountName} onChange={(event) => setExistingAccountName(event.target.value)} /></label>
                     <label className="field"><span className="lbl">Workspace</span><select className="in" value={existingAccountRole} onChange={(event) => setExistingAccountRole(event.target.value)}><option value="lab">Fastgate Diagnostic Laboratory</option><option value="pharmacy">Albany Pharmacy</option></select></label>
@@ -1198,7 +1198,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   </form>
                 </section>
                 <section className="admin-panel">
-                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INDIVIDUAL ACCOUNTS</span><h2>Partner staff roster</h2><p>Review each person’s workspace, sign-in recency, and access status. Suspend a person without disabling the whole organization.</p></div></div>
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">INDIVIDUAL ACCOUNTS</span><h2>Partner staff roster</h2></div></div>
                   <div className="admin-partner-staff-list">
                     {partnerUsers.map((member) => <PartnerStaffEditor key={member.user_id} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} onDelete={deleteClinicalAccount} />)}
                     {!partnerUsers.length && <div className="admin-empty"><strong>No partner accounts yet</strong><span>Invite approved laboratory or pharmacy staff above.</span></div>}
@@ -1206,11 +1206,11 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </section>
               </>}
               {partnerSection === "organizations" && <section className="admin-panel">
-                <div className="admin-panel-heading"><div><span className="admin-eyebrow">ORGANIZATION ACCESS</span><h2>Manage partner workspaces</h2><p>Turning an organization off suspends its active staff accounts. A disabled organization cannot access patient workflows.</p></div></div>
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">ORGANIZATION ACCESS</span><h2>Partner workspaces</h2></div></div>
                 {partnerSites.map((site) => <PartnerSiteEditor key={site.id} site={site} busy={busyId === site.id} onSave={updatePartnerSite} />)}
               </section>}
               {partnerSection === "activity" && <section className="admin-panel">
-                <div className="admin-panel-heading"><div><span className="admin-eyebrow">OPERATIONAL ACCOUNTABILITY</span><h2>Recent partner activity</h2><p>Actions are attributed to individual accounts and timestamps. The feed excludes patient names, clinical notes, messages, and results.</p></div></div>
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">OPERATIONAL ACCOUNTABILITY</span><h2>Partner activity</h2></div></div>
                 <div className="admin-partner-activity">
                   {partnerActivity.map((item) => <article className="admin-partner-activity-row" key={item.id}>
                     <span className={`admin-activity-mark ${item.role === "lab" ? "lab" : "pharmacy"}`} />
@@ -1283,20 +1283,31 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </form>
             </section>}
 
-            {tab === "profile" && <section className="admin-panel admin-profile-card">
-              <div className="admin-panel-heading"><div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>My profile</h2><p>This dedicated account is separate from all doctor, laboratory and pharmacy accounts. Every administrator can update their own name and profile photo.</p></div></div>
-              <form className="admin-profile-form" onSubmit={saveAdminProfile}>
-                <div className="admin-profile-photo"><div className="admin-avatar large">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</div><label className="btn line sm attachment-control">{profilePhotoBusy ? "Uploading…" : "Upload profile photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label></div>
-                <label className="field"><span className="lbl">Display name</span><input className="in" value={adminProfile.display_name} maxLength={100} onChange={(event) => setAdminProfile((current) => ({ ...current, display_name: event.target.value }))} placeholder="Your name" /></label>
-                <button className="btn" type="submit" disabled={profileSaving || profilePhotoBusy}>{profileSaving ? "Saving…" : "Save profile"}</button>
-              </form>
-              <div className="admin-profile-details">
-                <div><span>Account email</span><b>{user.email || "Email unavailable"}</b></div>
-                <div><span>Administrator tier</span><b>{context.tier_name}</b></div>
-                <div><span>Permission preset</span><b>{context.preset}</b></div>
-                <div><span>Sign-in method</span><b>{user.app_metadata?.provider || "Email verification"}</b></div>
-                <div><span>Last sign in</span><b>{user.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleString() : "Current session"}</b></div>
-                <div><span>Account ID</span><code>{user.id}</code></div>
+            {tab === "profile" && <section className="admin-profile-page">
+              <div className="admin-profile-hero">
+                <div className="admin-profile-identity">
+                  <div className="admin-avatar large">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</div>
+                  <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminProfile.display_name || context.tier_name}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
+                </div>
+                <label className="btn line attachment-control">{profilePhotoBusy ? "Uploading…" : "Update photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label>
+              </div>
+              <div className="admin-profile-grid">
+                <form className="admin-profile-editor" onSubmit={saveAdminProfile}>
+                  <div className="admin-profile-card-heading"><span className="admin-eyebrow">PERSONAL DETAILS</span><h3>Profile settings</h3></div>
+                  <label className="field"><span className="lbl">Display name</span><input className="in" value={adminProfile.display_name} maxLength={100} onChange={(event) => setAdminProfile((current) => ({ ...current, display_name: event.target.value }))} placeholder="Your name" /></label>
+                  <button className="btn" type="submit" disabled={profileSaving || profilePhotoBusy}>{profileSaving ? "Saving…" : "Save profile"}</button>
+                </form>
+                <section className="admin-profile-account">
+                  <div className="admin-profile-card-heading"><span className="admin-eyebrow">ACCOUNT</span><h3>Access identity</h3></div>
+                  <div className="admin-profile-details">
+                    <div><span>Account email</span><b>{user.email || "Email unavailable"}</b></div>
+                    <div><span>Administrator tier</span><b>{context.tier_name}</b></div>
+                    <div><span>Permission preset</span><b>{context.preset}</b></div>
+                    <div><span>Sign-in method</span><b>{user.app_metadata?.provider || "Email verification"}</b></div>
+                    <div><span>Last sign in</span><b>{user.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleString() : "Current session"}</b></div>
+                    <div><span>Account ID</span><code>{user.id}</code></div>
+                  </div>
+                </section>
               </div>
             </section>}
 

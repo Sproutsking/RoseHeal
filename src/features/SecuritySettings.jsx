@@ -78,7 +78,6 @@ export default function SecuritySettings({ client, securityMethod, onSecurityMet
   return (
     <section className="security-preferences" aria-labelledby="security-preferences-title">
       <h2 className="serif" id="security-preferences-title">Additional security</h2>
-      <p className="muted">Your sign-in provider remains your primary sign-in method. An authenticator is optional and never blocks account approval or workspace access.</p>
       {enabled ? (
         <>
           <p className="st ok">Authenticator protection is enabled.</p>

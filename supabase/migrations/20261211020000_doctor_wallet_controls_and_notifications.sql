@@ -93,7 +93,7 @@ begin
       and status in ('pending', 'retry');
   end if;
   return new;
-end;
+end if;
 $$;
 
 create or replace function public.notification_claim_deliveries(p_limit integer default 50)

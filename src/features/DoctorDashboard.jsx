@@ -36,6 +36,10 @@ export default function DoctorDashboard({ client }) {
   const completedCases = Number(summary?.completed_cases || 0);
   const completion = casesTotal ? Math.round(completedCases / casesTotal * 100) : 0;
   const recent = summary?.recent_earnings || [];
+  const todayLab = Number(summary?.today_lab_referrals || 0);
+  const todayPharmacy = Number(summary?.today_pharmacy_referrals || 0);
+  const todayTotal = todayLab + todayPharmacy;
+  const recentDays = summary?.recent_days || [];
 
   return (
     <section className="doctor-dashboard" aria-label="Doctor dashboard">
@@ -51,6 +55,32 @@ export default function DoctorDashboard({ client }) {
         <article><span>Completed lab cases</span><b>{loading ? "—" : completedCases}</b><small>{Number(summary?.active_cases || 0)} still active</small></article>
         <article><span>Dispensed prescriptions</span><b>{loading ? "—" : Number(summary?.dispensed_prescriptions || 0)}</b><small>Completed pharmacy care</small></article>
       </div>
+
+      <div className="dashboard-daily">
+        <article><span>Today’s referrals</span><b>{loading ? "—" : todayTotal}</b><small>{todayLab} lab · {todayPharmacy} pharmacy</small></article>
+        <article><span>Today’s earnings</span><b>{loading ? "—" : naira(Number(summary?.today_earnings_ngn || 0))}</b><small>Posted from daily settlement</small></article>
+        <article><span>Lab referrals</span><b>{loading ? "—" : Number(summary?.lab_referrals_total || 0)}</b><small>All settled lab referrals</small></article>
+        <article><span>Pharmacy referrals</span><b>{loading ? "—" : Number(summary?.pharmacy_referrals_total || 0)}</b><small>All settled pharmacy referrals</small></article>
+      </div>
+
+      <article className="dashboard-card referral-engagement">
+        <div className="dashboard-card-heading"><div><span className="eyebrow">REFERRAL ENGAGEMENT</span><h3>Lab and pharmacy activity</h3></div><span>Last 14 days</span></div>
+        <div className="engagement-grid">
+          <div><span>Lab</span><b>{Number(summary?.lab_referrals_total || 0)}</b><small>{naira(Number(summary?.lab_earnings_ngn || 0))} earned</small></div>
+          <div><span>Pharmacy</span><b>{Number(summary?.pharmacy_referrals_total || 0)}</b><small>{naira(Number(summary?.pharmacy_earnings_ngn || 0))} earned</small></div>
+          <div><span>Combined</span><b>{Number(summary?.lab_referrals_total || 0) + Number(summary?.pharmacy_referrals_total || 0)}</b><small>{naira(Number(summary?.lab_earnings_ngn || 0) + Number(summary?.pharmacy_earnings_ngn || 0))} earned</small></div>
+        </div>
+        <div className="referral-days">
+          {recentDays.map((day) => (
+            <div key={day.settlement_date}>
+              <span>{new Date(`${day.settlement_date}T12:00:00`).toLocaleDateString([], { weekday: "short" })}</span>
+              <div><i style={{ height: `${Math.max(8, Math.min(100, Number(day.lab_referrals) * 18))}px` }} /><i className="pharmacy" style={{ height: `${Math.max(8, Math.min(100, Number(day.pharmacy_referrals) * 18))}px` }} /></div>
+              <small>{Number(day.lab_referrals) + Number(day.pharmacy_referrals)} referrals</small>
+            </div>
+          ))}
+          {!recentDays.length && <div className="empty">Daily referral activity will appear after settlement.</div>}
+        </div>
+      </article>
 
       <div className="dashboard-grid">
         <article className="dashboard-card dashboard-progress">

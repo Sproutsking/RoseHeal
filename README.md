@@ -50,7 +50,11 @@ The doctor portal includes a private patient registry with shareable RoseHeal ca
 
 Apply `20261211010000_doctor_wallet_and_spending.sql` to enable the doctor wallet, 5% lab/pharmacy earning rules, immutable wallet ledger and secure withdrawal RPCs. The lab and pharmacy workspaces must record the patient spend amount when results are released or a prescription is dispensed; that amount is what generates the doctor earning.
 
+Apply `20261211020000_doctor_wallet_controls_and_notifications.sql` to enable admin-controlled earning percentages, the $1 standby reserve and USD-to-Naira rate, daily settlement posting, doctor daily reports, and general doctor broadcasts. The migration creates a UTC 23:00 daily report job through `pg_cron`; verify that the project has `pg_cron` enabled.
+
 Set `PAYSTACK_SECRET_KEY` and `APP_URL` as Supabase Edge Function secrets, then deploy `paystack-withdrawal` and `paystack-webhook`. Configure the Paystack webhook URL to `https://YOUR_PROJECT_ID.supabase.co/functions/v1/paystack-webhook` and enable `transfer.success`, `transfer.failed`, and `transfer.reversed` events. Keep the Paystack secret server-side only. Never place it in a `VITE_` variable or browser code.
+
+Deploy `paystack-treasury` for the owner-only Paystack balance view and `doctor-daily-report` for the daily report worker. The notification worker must remain scheduled to process forced email deliveries. General doctor broadcasts are available only to the owner and send an in-app notification plus email to every active doctor.
 9. The admin opens `/admin`, reviews the doctor's email and registration number, and selects **Verification completed** only after independently reviewing the registration through an authorized process. The registration number is not automatically checked against MDCN.
 10. Set only public Vite variables in the deployment environment, including `VITE_VAPID_PUBLIC_KEY` after push is configured, and redeploy. Test each role-specific link, doctor email verification and pending-review flow, administrator invitation and tier enforcement, admin authorization and approval, partner accounts, OTP/MFA, RLS boundaries, profile photos, notification delivery, realtime updates, and workflow transitions before any real-patient use.
 

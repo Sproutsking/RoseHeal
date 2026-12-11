@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { naira } from "../data/config.js";
+import { maxWithdrawableBalance } from "../lib/doctorWallet.js";
 
 const MIN_WITHDRAWAL = 100;
 
@@ -86,8 +87,8 @@ export default function DoctorWallet({ client }) {
       setError("Select a bank and enter a valid 10-digit account number.");
       return;
     }
-    if (amountNgN > Number(summary?.available_ngn || 0)) {
-      setError("The withdrawal amount exceeds your available balance.");
+    if (amountNgN > Number(summary?.max_withdrawable_ngn || 0)) {
+      setError("The withdrawal amount exceeds your withdrawable balance after the $1 standby reserve.");
       return;
     }
     setWithdrawing(true);
@@ -162,6 +163,12 @@ export default function DoctorWallet({ client }) {
 
   const available = Number(summary?.available_ngn || 0);
   const pending = Number(summary?.pending_ngn || 0);
+  const reserveUsd = Number(summary?.minimum_reserve_usd || 1);
+  const reserveNgn = Number(summary?.minimum_reserve_ngn || 0);
+  const maxWithdrawable = maxWithdrawableBalance(available, reserveNgn);
+  const fxRate = Number(summary?.usd_ngn_rate || 0);
+  const labPercentage = Number(summary?.lab_percentage || 5);
+  const pharmacyPercentage = Number(summary?.pharmacy_percentage || 5);
   const transactions = summary?.transactions || [];
 
   return (
@@ -170,12 +177,13 @@ export default function DoctorWallet({ client }) {
         <div>
           <span className="pill"><span className="live-dot" />RoseHeal wallet</span>
           <h2 className="serif">Your earnings, ready when you are.</h2>
-          <p>5% is added from qualifying lab and pharmacy patient spending. Withdraw securely to your Nigerian bank account through Paystack.</p>
+          <p>{labPercentage}% from lab patient spending and {pharmacyPercentage}% from pharmacy patient spending is added to your wallet. Withdraw securely to your Nigerian bank account through Paystack.</p>
         </div>
         <div className="wallet-balance">
           <span>Available balance</span>
           <b>{loading ? "Loading…" : naira(available)}</b>
           <small>{pending > 0 ? `${naira(pending)} pending withdrawal` : "No pending withdrawals"}</small>
+          <small>{loading ? "Loading standby reserve…" : `Standby reserve: $${reserveUsd} ≈ ${naira(reserveNgn)} at ${naira(fxRate)}/$`}</small>
         </div>
       </div>
 
@@ -187,6 +195,7 @@ export default function DoctorWallet({ client }) {
         <form className="wallet-card wallet-withdraw" onSubmit={withdraw}>
           <div className="wallet-card-heading"><span className="wallet-icon">₦</span><div><span className="eyebrow">PAYSTACK WITHDRAWAL</span><h3>Withdraw funds</h3></div></div>
           <p>Funds are sent to the bank account you verify. Your full account number is never stored by RoseHeal.</p>
+          <div className="wallet-reserve"><span>Maximum available now</span><b>{naira(maxWithdrawable)}</b><small>At least {naira(reserveNgn)} stays in your wallet as the $1 standby reserve.</small></div>
           <label className="field"><span className="lbl">Amount (₦)</span><input className="in" type="number" min={MIN_WITHDRAWAL} step="1" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
           <label className="field"><span className="lbl">Bank</span>
             <select className="in" value={bankCode} onChange={(event) => setBankCode(event.target.value)} required>
@@ -195,7 +204,7 @@ export default function DoctorWallet({ client }) {
             </select>
           </label>
           <label className="field"><span className="lbl">Account number</span><input className="in" inputMode="numeric" autoComplete="off" maxLength={10} value={accountNumber} onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, "").slice(0, 10))} required /></label>
-          <button className="btn wide" type="submit" disabled={withdrawing || loading || available < MIN_WITHDRAWAL}>{withdrawing ? "Starting Paystack transfer…" : `Withdraw ${amount ? naira(Number(amount)) : "funds"}`}</button>
+          <button className="btn wide" type="submit" disabled={withdrawing || loading || maxWithdrawable < MIN_WITHDRAWAL}>{withdrawing ? "Starting Paystack transfer…" : `Withdraw ${amount ? naira(Number(amount)) : "funds"}`}</button>
           {otpRequired && <div className="wallet-otp"><label className="field"><span className="lbl">Paystack transfer OTP</span><input className="in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label><button className="btn wide" type="button" disabled={withdrawing || otp.length !== 6} onClick={finalize}>{withdrawing ? "Finalizing…" : "Complete transfer"}</button></div>}
           <small className="wallet-security">Protected by Paystack. Transfers are recorded in your wallet ledger.</small>
         </form>

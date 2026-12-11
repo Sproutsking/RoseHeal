@@ -55,7 +55,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
             {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "dispensed")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : r.note ? "Dispense approved alternative" : "Mark dispensed"}</button>}
             <button className="btn sm line" onClick={() => { setSel(r.id); setSec("msgs"); }}>Chat with doctor</button>
           </div>
-          {r.status === "accepted" && <p className="note">The doctor earns 5% of this patient spend after the prescription is dispensed.</p>}
+          {r.status === "accepted" && <p className="note">The configured doctor earning percentage is applied after the prescription is dispensed.</p>}
           {r.status === "accepted" && spendError && <p className="attachment-error" role="alert">{spendError}</p>}
           {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
         </div>))}

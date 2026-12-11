@@ -495,6 +495,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .wallet-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--grad);color:#fff;font-weight:800;box-shadow:var(--glow)}
 .wallet-withdraw p{margin:0;color:var(--ink2);font-size:13px;line-height:1.55}
 .wallet-withdraw .field{display:grid;gap:6px}
+.wallet-reserve{display:grid;gap:4px;padding:14px;border:1px solid color-mix(in srgb,var(--v) 24%,var(--line));border-radius:16px;background:var(--tint)}
+.wallet-reserve span,.wallet-reserve small{color:var(--ink2)}
+.wallet-reserve b{font-size:22px}
 .wallet-otp{display:grid;gap:10px;padding:14px;border:1px solid color-mix(in srgb,var(--v) 28%,var(--line));border-radius:16px;background:var(--tint)}
 .wallet-security{color:var(--ink2);text-align:center}
 .wallet-activity{display:grid;align-content:start;gap:10px}
@@ -506,6 +509,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .wallet-transaction strong.out{color:var(--bad)}
 .dashboard-welcome{align-items:center}
 .dashboard-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.dashboard-daily{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.dashboard-daily article{display:grid;gap:7px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--sh)}
+.dashboard-daily span,.dashboard-daily small{color:var(--ink2)}
+.dashboard-daily b{font-family:Fraunces,Georgia,serif;font-size:clamp(24px,4vw,34px);font-weight:400;line-height:1}
 .dashboard-metrics article{display:grid;gap:7px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--sh)}
 .dashboard-metrics span,.dashboard-metrics small{color:var(--ink2)}
 .dashboard-metrics b{font-family:Fraunces,Georgia,serif;font-size:38px;font-weight:400;line-height:1}
@@ -533,10 +540,21 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .earning-source{display:grid;place-items:center;min-width:74px;padding:8px;border-radius:999px;background:var(--tint);color:var(--v);font-size:12px;font-weight:700;text-transform:capitalize}
 .earning-source.pharmacy{background:color-mix(in srgb,#f0a15a 15%,var(--card));color:#bb681e}
 .earning-record strong{color:var(--ok)}
+.referral-engagement{display:grid;gap:16px}
+.engagement-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.engagement-grid>div{display:grid;gap:5px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+.engagement-grid span,.engagement-grid small{color:var(--ink2)}
+.engagement-grid b{font-family:Fraunces,Georgia,serif;font-size:34px;font-weight:400}
+.referral-days{display:grid;grid-template-columns:repeat(14,minmax(28px,1fr));align-items:end;gap:8px;min-height:140px;padding-top:10px}
+.referral-days>div:not(.empty){display:grid;justify-items:center;gap:6px}
+.referral-days>div>div{display:flex;align-items:flex-end;gap:3px;height:90px}
+.referral-days i{display:block;width:7px;border-radius:7px 7px 2px 2px;background:var(--v)}
+.referral-days i.pharmacy{background:#f0a15a}
+.referral-days span,.referral-days small{font-size:9px;color:var(--ink2);text-align:center}
 .spend-field{display:grid;gap:5px;min-width:150px}
 .spend-field>span{color:var(--ink2);font-size:11px;font-weight:700;text-transform:uppercase}
-@media(max-width:900px){.wallet-layout,.dashboard-grid{grid-template-columns:1fr}.dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.wallet-hero,.dashboard-welcome{align-items:stretch;flex-direction:column}.wallet-balance{text-align:left}.dashboard-metrics{grid-template-columns:1fr}.wallet-transaction,.earning-record{grid-template-columns:auto minmax(0,1fr)}.wallet-transaction strong,.earning-record strong{grid-column:2}.dashboard-card-heading{align-items:flex-start;flex-direction:column}.earnings-badge{align-self:flex-start}}
+@media(max-width:900px){.wallet-layout,.dashboard-grid{grid-template-columns:1fr}.dashboard-metrics,.dashboard-daily{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.wallet-hero,.dashboard-welcome{align-items:stretch;flex-direction:column}.wallet-balance{text-align:left}.dashboard-metrics,.dashboard-daily{grid-template-columns:1fr}.wallet-transaction,.earning-record{grid-template-columns:auto minmax(0,1fr)}.wallet-transaction strong,.earning-record strong{grid-column:2}.dashboard-card-heading{align-items:flex-start;flex-direction:column}.earnings-badge{align-self:flex-start}.engagement-grid{grid-template-columns:1fr}.referral-days{grid-template-columns:repeat(7,minmax(28px,1fr))}}
 .entry .roles-1{grid-template-columns:minmax(0,480px);justify-content:center}
 .entry .roles-2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:860px}
 .auth-password{display:grid;gap:12px;width:100%;margin:0}
@@ -685,6 +703,32 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app[data-theme=dark] .admin-team-row .admin-avatar{background:#312c50;color:#c3b9ff}
 .admin-app[data-theme=dark] .admin-tier-row,.admin-app[data-theme=dark] .admin-profile-details>div{border-color:var(--admin-line)}
 @media(max-width:420px){.admin-profile-details{grid-template-columns:1fr}}
+.doctor-operations{display:grid;gap:18px}
+.doctor-treasury-grid,.doctor-operation-grid{display:grid;gap:14px}
+.doctor-treasury-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.doctor-treasury-grid article{display:grid;gap:6px;padding:16px;border:1px solid var(--admin-line);border-radius:16px;background:var(--admin-canvas)}
+.doctor-treasury-grid span,.doctor-treasury-grid small{color:var(--admin-muted)}
+.doctor-treasury-grid b{font-size:24px}
+.doctor-treasury-actions{margin-top:14px}
+.doctor-treasury-gap{display:grid;gap:4px;margin-top:12px;padding:14px;border:1px solid #b8decf;border-radius:14px;background:#edf9f4;color:#0f7552}
+.doctor-treasury-gap.danger{border-color:#e8a7b1;background:#fff1f3;color:#b52f43}
+.doctor-treasury-gap b{font-size:22px}
+.doctor-operation-grid{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+.doctor-settings-form,.doctor-settlement,.doctor-broadcast{display:grid;gap:14px}
+.doctor-reserve-preview{display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:14px;background:color-mix(in srgb,var(--admin-violet) 9%,var(--admin-card))}
+.doctor-reserve-preview b{color:var(--admin-violet)}
+.doctor-settlement-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.doctor-settlement-summary span{display:grid;gap:3px;padding:12px;border:1px solid var(--admin-line);border-radius:12px;background:var(--admin-canvas);color:var(--admin-muted)}
+.doctor-settlement-summary b{color:var(--admin-ink)}
+.doctor-settlement-list,.doctor-broadcast-history{display:grid;gap:8px}
+.doctor-settlement-list article,.doctor-broadcast-history article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px;border:1px solid var(--admin-line);border-radius:12px;background:var(--admin-canvas)}
+.doctor-settlement-list article>div,.doctor-broadcast-history article>div{display:grid;gap:3px}
+.doctor-settlement-list small,.doctor-broadcast-history small,.doctor-broadcast-history time{color:var(--admin-muted)}
+.doctor-settlement-list strong{color:#168d61}
+.doctor-broadcast-history article{grid-template-columns:minmax(0,1fr) auto}
+.doctor-broadcast-history time{grid-column:2}
+@media(max-width:1050px){.doctor-treasury-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.doctor-operation-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.doctor-treasury-grid,.doctor-settlement-summary{grid-template-columns:1fr}.doctor-settlement-list article,.doctor-broadcast-history article{grid-template-columns:1fr}.doctor-broadcast-history time{grid-column:1}}
 .theme-toggle{transition:transform .18s ease,border-color .18s ease,background .18s ease,color .18s ease}
 .theme-toggle:hover{transform:translateY(-1px)}
 .theme-toggle:focus-visible,.admin-partner-tabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--v) 65%,transparent);outline-offset:3px}

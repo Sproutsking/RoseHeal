@@ -279,6 +279,25 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [notificationError, setNotificationError] = useState("");
   const [notificationPreferences, setNotificationPreferences] = useState({ email_enabled: false, push_enabled: false });
   const [notificationBusy, setNotificationBusy] = useState(false);
+  const [doctorOperations, setDoctorOperations] = useState(null);
+  const [doctorOperationsLoading, setDoctorOperationsLoading] = useState(false);
+  const [doctorBusy, setDoctorBusy] = useState("");
+  const [settlementDate, setSettlementDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [doctorSettings, setDoctorSettings] = useState({
+    lab_percentage: 5,
+    pharmacy_percentage: 5,
+    minimum_reserve_usd: 1,
+    usd_ngn_rate: 1600,
+    payout_safety_buffer_ngn: 0,
+  });
+  const [broadcastSubject, setBroadcastSubject] = useState("");
+  const [broadcastBody, setBroadcastBody] = useState("");
+  const [paystackBalance, setPaystackBalance] = useState(null);
+  const [paystackBalanceError, setPaystackBalanceError] = useState("");
+  const doctorLiabilities = Number(doctorOperations?.treasury?.doctor_liabilities_ngn || 0);
+  const paystackAvailable = Number(paystackBalance?.available_ngn || 0);
+  const payoutSafetyBuffer = Number(doctorOperations?.treasury?.payout_safety_buffer_ngn || 0);
+  const treasuryGap = paystackAvailable - doctorLiabilities - payoutSafetyBuffer;
   const [partnerEmail, setPartnerEmail] = useState("");
   const [partnerName, setPartnerName] = useState("");
   const [partnerRole, setPartnerRole] = useState("lab");
@@ -552,6 +571,105 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const loadDoctorOperations = useCallback(async () => {
+    if (!context?.can_manage_tiers) return;
+    setDoctorOperationsLoading(true);
+    setLoadError("");
+    try {
+      const { data, error } = await client.rpc("admin_doctor_wallet_overview", {
+        p_settlement_date: settlementDate,
+      });
+      if (error) throw error;
+      setDoctorOperations(data);
+      setDoctorSettings(data?.settings || doctorSettings);
+    } catch (caught) {
+      setLoadError(caught.message || "Could not load doctor settlement controls.");
+    } finally {
+      setDoctorOperationsLoading(false);
+    }
+  }, [client, context?.can_manage_tiers, settlementDate]);
+
+  useEffect(() => {
+    if (tab === "doctor-operations") loadDoctorOperations();
+  }, [loadDoctorOperations, tab]);
+
+  const saveDoctorSettings = async (event) => {
+    event.preventDefault();
+    setDoctorBusy("settings");
+    setLoadError("");
+    try {
+      const { error } = await client.rpc("admin_update_doctor_wallet_settings", {
+        p_lab_percentage: Number(doctorSettings.lab_percentage),
+        p_pharmacy_percentage: Number(doctorSettings.pharmacy_percentage),
+        p_minimum_reserve_usd: Number(doctorSettings.minimum_reserve_usd),
+        p_usd_ngn_rate: Number(doctorSettings.usd_ngn_rate),
+        p_payout_safety_buffer_ngn: Number(doctorSettings.payout_safety_buffer_ngn),
+      });
+      if (error) throw error;
+      setNotice("Doctor wallet settings saved.");
+      await loadDoctorOperations();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not save doctor wallet settings.");
+    } finally {
+      setDoctorBusy("");
+    }
+  };
+
+  const postDoctorSettlement = async () => {
+    setDoctorBusy("settlement");
+    setLoadError("");
+    try {
+      const { data, error } = await client.rpc("admin_post_doctor_earnings", {
+        p_settlement_date: settlementDate,
+      });
+      if (error) throw error;
+      setNotice(`${data?.posted_count || 0} earnings posted for ${settlementDate}.`);
+      await loadDoctorOperations();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not post doctor earnings.");
+    } finally {
+      setDoctorBusy("");
+    }
+  };
+
+  const sendDoctorBroadcast = async (event) => {
+    event.preventDefault();
+    setDoctorBusy("broadcast");
+    setLoadError("");
+    try {
+      const { data, error } = await client.rpc("admin_broadcast_doctors", {
+        p_subject: broadcastSubject,
+        p_body: broadcastBody,
+      });
+      if (error) throw error;
+      setNotice(`Doctor broadcast queued${data ? ` (${data})` : ""}.`);
+      setBroadcastSubject("");
+      setBroadcastBody("");
+      await loadDoctorOperations();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not send the doctor broadcast.");
+    } finally {
+      setDoctorBusy("");
+    }
+  };
+
+  const loadPaystackBalance = async () => {
+    setDoctorBusy("paystack");
+    setPaystackBalanceError("");
+    try {
+      const { data, error } = await client.functions.invoke("paystack-treasury", {
+        body: { action: "balance" },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      setPaystackBalance(data);
+    } catch (caught) {
+      setPaystackBalanceError(caught.message || "Could not load Paystack balance.");
+    } finally {
+      setDoctorBusy("");
+    }
+  };
 
   const approve = async (doctorId) => {
     setBusyId(doctorId);
@@ -835,9 +953,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
-            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), "profile", "settings"].map((item) => (
+            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), ...(context.can_manage_tiers ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
               <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
-                <span className="admin-nav-dot" />{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "profile" ? "My profile" : "Settings"}
+                <span className="admin-nav-dot" />{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}
                 {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
               </button>
             ))}
@@ -850,7 +968,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
         <main className="admin-main">
           <header className="admin-topbar">
-            <div><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+            <div><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
             <div className="admin-topbar-actions">
               <ThemeToggle theme={theme} setTheme={(nextTheme) => {
                 try {
@@ -1005,6 +1123,66 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </div>
               </section>}
             </>}
+
+            {tab === "doctor-operations" && context.can_manage_tiers && <section className="doctor-operations">
+              <div className="admin-panel doctor-treasury">
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">DOCTOR TREASURY</span><h2>Settlement and payout controls</h2><p>Post daily earnings, manage the $1 standby reserve and compare doctor liabilities with Paystack funds.</p></div><button className="btn line" disabled={doctorOperationsLoading} onClick={loadDoctorOperations}>{doctorOperationsLoading ? "Refreshing…" : "Refresh"}</button></div>
+                <div className="doctor-treasury-grid">
+                  <article><span>Doctor liabilities</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.doctor_liabilities_ngn || 0).toLocaleString()}` : "—"}</b><small>Total wallet balance owed</small></article>
+                  <article><span>Available doctor funds</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.available_doctor_liabilities_ngn || 0).toLocaleString()}` : "—"}</b><small>Above the $1 standby reserve</small></article>
+                  <article><span>Paystack available</span><b>{paystackBalance ? `₦${Number(paystackBalance.available_ngn || 0).toLocaleString()}` : "—"}</b><small>{paystackBalance?.currency || "NGN"} available balance</small></article>
+                  <article><span>Paystack pending</span><b>{paystackBalance ? `₦${Number(paystackBalance.pending_ngn || 0).toLocaleString()}` : "—"}</b><small>Pending transfer funds</small></article>
+                </div>
+                <div className="doctor-treasury-actions">
+                  <button className="btn line" disabled={doctorBusy === "paystack"} onClick={loadPaystackBalance}>{doctorBusy === "paystack" ? "Loading Paystack…" : "Refresh Paystack balance"}</button>
+                  {paystackBalanceError && <p className="admin-alert" role="alert">{paystackBalanceError}</p>}
+                  {paystackBalance && <div className={`doctor-treasury-gap ${treasuryGap < 0 ? "danger" : ""}`}><span>Usable payout margin</span><b>₦{treasuryGap.toLocaleString()}</b><small>{treasuryGap < 0 ? "Paystack balance is below the total doctor liability." : "Paystack balance covers the current doctor liability."}</small></div>}
+                </div>
+              </div>
+
+              <div className="doctor-operation-grid">
+                <form className="admin-panel doctor-settings-form" onSubmit={saveDoctorSettings}>
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">WALLET SETTINGS</span><h2>Doctor earning controls</h2><p>These values apply to future earnings and withdrawals.</p></div></div>
+                  <label className="field"><span className="lbl">Lab earning percentage</span><input className="in" type="number" min="0" max="100" step="1" value={doctorSettings.lab_percentage} onChange={(event) => setDoctorSettings((current) => ({ ...current, lab_percentage: event.target.value }))} /></label>
+                  <label className="field"><span className="lbl">Pharmacy earning percentage</span><input className="in" type="number" min="0" max="100" step="1" value={doctorSettings.pharmacy_percentage} onChange={(event) => setDoctorSettings((current) => ({ ...current, pharmacy_percentage: event.target.value }))} /></label>
+                  <label className="field"><span className="lbl">Standby reserve (USD)</span><input className="in" type="number" min="0" step="0.01" value={doctorSettings.minimum_reserve_usd} onChange={(event) => setDoctorSettings((current) => ({ ...current, minimum_reserve_usd: event.target.value }))} /></label>
+                  <label className="field"><span className="lbl">USD to NGN rate</span><input className="in" type="number" min="1" step="0.01" value={doctorSettings.usd_ngn_rate} onChange={(event) => setDoctorSettings((current) => ({ ...current, usd_ngn_rate: event.target.value }))} /></label>
+                  <div className="doctor-reserve-preview"><span>Current reserve</span><b>${Number(doctorSettings.minimum_reserve_usd || 0)} ≈ ₦{Math.round(Number(doctorSettings.minimum_reserve_usd || 0) * Number(doctorSettings.usd_ngn_rate || 0)).toLocaleString()}</b></div>
+                  <label className="field"><span className="lbl">Payout safety buffer (₦)</span><input className="in" type="number" min="0" step="1" value={doctorSettings.payout_safety_buffer_ngn} onChange={(event) => setDoctorSettings((current) => ({ ...current, payout_safety_buffer_ngn: event.target.value }))} /></label>
+                  <button className="btn" type="submit" disabled={doctorBusy === "settings"}>{doctorBusy === "settings" ? "Saving…" : "Save wallet settings"}</button>
+                </form>
+
+                <div className="admin-panel doctor-settlement">
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">DAILY SETTLEMENT</span><h2>Post doctor earnings</h2><p>Review confirmed patient spending for the selected day before posting it to doctor wallets.</p></div></div>
+                  <label className="field"><span className="lbl">Settlement date</span><input className="in" type="date" value={settlementDate} onChange={(event) => setSettlementDate(event.target.value)} /></label>
+                  <div className="doctor-settlement-summary">
+                    <span><b>{doctorOperations?.settlement?.pending_count || 0}</b> pending records</span>
+                    <span><b>₦{Number(doctorOperations?.settlement?.pending_amount_ngn || 0).toLocaleString()}</b> pending earnings</span>
+                    <span><b>{doctorOperations?.settlement?.posted_count || 0}</b> already posted</span>
+                  </div>
+                  <div className="doctor-settlement-list">
+                    {(doctorOperations?.settlement?.pending_records || []).map((record) => (
+                      <article key={record.id}><div><b>{record.display_name || "Doctor"}</b><small>{record.source_type === "lab" ? "Lab" : "Pharmacy"} · {record.percentage}% earning</small></div><span>₦{Number(record.amount_ngn).toLocaleString()} spend</span><strong>+₦{Number(record.earning_ngn).toLocaleString()}</strong></article>
+                    ))}
+                    {!doctorOperations?.settlement?.pending_records?.length && <p className="admin-muted">No pending earnings for this date.</p>}
+                  </div>
+                  <button className="btn" disabled={doctorBusy === "settlement" || !doctorOperations?.settlement?.pending_count} onClick={postDoctorSettlement}>{doctorBusy === "settlement" ? "Posting…" : "Post selected day"}</button>
+                </div>
+              </div>
+
+              <form className="admin-panel doctor-broadcast" onSubmit={sendDoctorBroadcast}>
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">DOCTOR COMMUNICATION</span><h2>Broadcast to active doctors</h2><p>This creates an in-app notification and queues an email for every active doctor.</p></div></div>
+                <label className="field"><span className="lbl">Subject</span><input className="in" maxLength={100} value={broadcastSubject} onChange={(event) => setBroadcastSubject(event.target.value)} required /></label>
+                <label className="field"><span className="lbl">Message</span><textarea className="in" maxLength={220} value={broadcastBody} onChange={(event) => setBroadcastBody(event.target.value)} required /></label>
+                <button className="btn" type="submit" disabled={doctorBusy === "broadcast" || !broadcastSubject.trim() || !broadcastBody.trim()}>{doctorBusy === "broadcast" ? "Sending…" : "Send to all active doctors"}</button>
+                <div className="doctor-broadcast-history">
+                  {(doctorOperations?.broadcasts || []).map((broadcast) => (
+                    <article key={`${broadcast.created_at}-${broadcast.subject}`}><div><b>{broadcast.subject}</b><small>{broadcast.body}</small></div><span>{broadcast.recipient_count} app · {broadcast.email_queued_count} email</span><time>{new Date(broadcast.created_at).toLocaleString()}</time></article>
+                  ))}
+                  {!doctorOperations?.broadcasts?.length && <p className="admin-muted">No doctor broadcasts have been sent.</p>}
+                </div>
+              </form>
+            </section>}
 
             {tab === "profile" && <section className="admin-panel admin-profile-card">
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>My profile</h2><p>This dedicated account is separate from all doctor, laboratory and pharmacy accounts. Every administrator can update their own name and profile photo.</p></div></div>

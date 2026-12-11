@@ -170,8 +170,8 @@ Deno.serve(async (request) => {
   if (walletError || !wallet) {
     return response({ error: "Only an active doctor can withdraw funds." }, 403, origin);
   }
-  if (Number(amount) > Number(wallet.available_ngn || 0)) {
-    return response({ error: "The withdrawal amount exceeds your available balance." }, 400, origin);
+  if (Number(amount) > Number(wallet.max_withdrawable_ngn || 0)) {
+    return response({ error: "The withdrawal amount exceeds your balance after the $1 standby reserve." }, 400, origin);
   }
 
   const { data: existingRequest, error: existingError } = await admin

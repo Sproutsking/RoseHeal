@@ -16,7 +16,13 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   const notificationOpenRef = useRef(false);
   const [notificationError, setNotificationError] = useState("");
   const unreadCount = notifications.filter((item) => !item.read_at).length;
-  const title = sec === "profile" ? "Profile" : items.find((i) => i.k === sec)?.l;
+  const title = sec === "profile"
+    ? "Profile"
+    : sec === "wallet"
+      ? "Wallet"
+      : sec === "dashboard"
+        ? "Dashboard"
+        : items.find((i) => i.k === sec)?.l;
   const badge = (k) => (badges[k] > 0 ? <em className="bd">{badges[k]}</em> : null);
   const labels = (i) => (<span className="t"><span className="full">{i.l}</span><span className="short">{i.m}</span></span>);
   const go = (k) => { setSec(k); setMenu(false); };
@@ -117,6 +123,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
                 <div className="menu" role="menu">
                   <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
                   <WorkspaceLinks client={client} currentPortal={role} />
+                  {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
                   <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
                   <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
                 </div></>)}

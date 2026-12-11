@@ -5,7 +5,7 @@ import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
@@ -30,12 +30,17 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   };
   const release = async (o) => {
     const results = o.tests.map((test) => ({ t: test, v: vals[o.id + test]?.trim() || "" }));
+    const amount = Number(spend[o.id]);
     if (results.some((result) => !result.v)) {
       setResultErr("Enter a result for every requested test.");
       return;
     }
+    if (!Number.isInteger(amount) || amount <= 0) {
+      setResultErr("Enter the patient spend amount in whole naira.");
+      return;
+    }
     setResultErr("");
-    if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results } })) setEnt(null);
+    if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount } })) setEnt(null);
   };
   const Card = ({ o, children }) => (<article className="cd">
     <div className="cd-head"><Avatar name={o.patient} /><div className="cd-patient"><b>{o.patient}</b><span className="code">{o.orderCode}</span></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
@@ -107,7 +112,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           if (await runAction("catalogue:add", { type: "cat+", test })) setNt("");
         }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
-      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
+      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}<Field label="Patient spend (₦)"><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[entO.id] || ""} onChange={(event) => setSpend({ ...spend, [entO.id]: event.target.value })} /></Field><p className="note">The doctor earns 5% of this amount after the result is released.</p>{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
     </>
   );
 }

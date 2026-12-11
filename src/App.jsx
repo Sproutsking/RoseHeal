@@ -7,9 +7,12 @@ import MfaChallenge from "./features/MfaChallenge.jsx";
 import AdminDashboard from "./features/AdminDashboard.jsx";
 import PublicLanding from "./features/PublicLanding.jsx";
 import Doctor from "./features/Doctor.jsx";
+import DoctorDashboard from "./features/DoctorDashboard.jsx";
+import DoctorWallet from "./features/DoctorWallet.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
 import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
+import { shouldReloadAccount } from "./lib/authSession.js";
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getSupabaseClient } from "./lib/supabase.js";
 import { ThemeToggle } from "./components/ui.jsx";
@@ -18,6 +21,7 @@ const getErrorMessage = (error) => error?.message || "Something went wrong. Plea
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
+const DOCTOR_VERIFICATION_REQUIRED = import.meta.env.VITE_DOCTOR_VERIFICATION_REQUIRED !== "false";
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],
   "/partners": ["lab", "pharmacy"],
@@ -148,6 +152,7 @@ export default function App() {
   const workspaceRefreshTimer = useRef(null);
   const workspaceRequestRef = useRef(0);
   const lastForegroundRefreshRef = useRef(0);
+  const sessionUserRef = useRef(null);
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
@@ -176,6 +181,7 @@ export default function App() {
   const loadAccount = useCallback(async (authUser) => {
     workspaceRequestRef.current += 1;
     if (!authUser) {
+      sessionUserRef.current = null;
       setSessionUser(null);
       setProfile(null);
       setAdminContext(null);
@@ -185,7 +191,9 @@ export default function App() {
       return;
     }
 
-    setLoading(true);
+    const existingSession = sessionUserRef.current?.id === authUser.id;
+    if (!existingSession) setLoading(true);
+    sessionUserRef.current = authUser;
     setError("");
     setWrongPortal(null);
     try {
@@ -241,12 +249,43 @@ export default function App() {
           await client.auth.signOut({ scope: "local" });
           throw new Error("This account has not been provisioned. Partner access is invitation-only.");
         }
+        if (!DOCTOR_VERIFICATION_REQUIRED) {
+          const { error: registerError } = await client.rpc("register_doctor_without_verification");
+          if (registerError) throw registerError;
+          const { data: createdProfile, error: createdProfileError } = await client
+            .from("profiles")
+            .select("*")
+            .eq("id", authUser.id)
+            .single();
+          if (createdProfileError) throw createdProfileError;
+          setSessionUser(authUser);
+          setProfile(createdProfile);
+          setRole("doctor");
+          setStep("account");
+          setWorkspaceLoading(true);
+          setError("");
+          return;
+        }
         setSessionUser(authUser);
         setProfile(null);
         setRole("doctor");
         setStep("id");
         setError("");
         return;
+      }
+
+      if (!DOCTOR_VERIFICATION_REQUIRED
+        && currentProfile.role === "doctor"
+        && currentProfile.verification_status === "pending") {
+        const { error: activateError } = await client.rpc("register_doctor_without_verification");
+        if (activateError) throw activateError;
+        const { data: activeProfile, error: activeProfileError } = await client
+          .from("profiles")
+          .select("*")
+          .eq("id", authUser.id)
+          .single();
+        if (activeProfileError) throw activeProfileError;
+        currentProfile = activeProfile;
       }
 
       if (currentProfile.role !== role) {
@@ -282,6 +321,7 @@ export default function App() {
         setStep("account");
       }
     } catch (caught) {
+      sessionUserRef.current = null;
       setSessionUser(null);
       setProfile(null);
       setAdminContext(null);
@@ -302,7 +342,7 @@ export default function App() {
     setLoading(true);
     let active = true;
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
-      if (event === "TOKEN_REFRESHED") return;
+      if (!shouldReloadAccount(event, sessionUserRef.current?.id, session?.user?.id)) return;
       window.setTimeout(() => {
         if (active) loadAccount(session?.user ?? null).catch((caught) => {
           setError(getErrorMessage(caught));
@@ -423,6 +463,7 @@ export default function App() {
       return;
     }
     setSessionUser(null);
+    sessionUserRef.current = null;
     setProfile(null);
     setAdminContext(null);
     setWrongPortal(false);
@@ -711,9 +752,13 @@ export default function App() {
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} client={client} authUserId={sessionUser.id}>
           {workspaceLoading ? <WorkspaceLoading /> : <>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
-            {sec === "profile"
-              ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
-              : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
+            {sec === "wallet"
+              ? <DoctorWallet client={client} />
+              : sec === "dashboard"
+                ? <DoctorDashboard client={client} />
+                : sec === "profile"
+                  ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
+                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
           </>}
         </Shell>
       </div>

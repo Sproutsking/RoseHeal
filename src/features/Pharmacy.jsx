@@ -4,7 +4,7 @@ import { Avatar, DashboardHero, Icon, Messages, Metrics, sentence, Tasks } from 
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
-  const [sub, setSub] = useState({}); const [sel, setSel] = useState(() => s.rx[0]?.id ?? null); const [nd, setNd] = useState("");
+  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [sel, setSel] = useState(() => s.rx[0]?.id ?? null); const [nd, setNd] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
@@ -21,7 +21,15 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
   useEffect(() => setBadges({ incoming: waiting.length }), [waiting.length]);
   const low = s.stock.filter((x) => x.qty < 10);
   const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub((current) => ({ ...current, [r.id]: "" })); };
-  const updatePrescription = (r, status) => runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status, note: r.note || "" } });
+  const updatePrescription = (r, status) => {
+    const amount = Number(spend[r.id]);
+    if (status === "dispensed" && (!Number.isInteger(amount) || amount <= 0)) {
+      setSpendError("Enter the patient spend amount in whole naira.");
+      return;
+    }
+    setSpendError("");
+    return runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status, note: r.note || "", amount } });
+  };
   return (
     <>
       {sec === "home" && (<>
@@ -43,9 +51,12 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           <div className="rx-actions">
             {r.status === "sent" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
             {r.status === "substitute" && <span className="note">Awaiting doctor approval</span>}
+            {r.status === "accepted" && <label className="spend-field"><span>Patient spend (₦)</span><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[r.id] || ""} onChange={(event) => setSpend({ ...spend, [r.id]: event.target.value })} /></label>}
             {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "dispensed")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : r.note ? "Dispense approved alternative" : "Mark dispensed"}</button>}
             <button className="btn sm line" onClick={() => { setSel(r.id); setSec("msgs"); }}>Chat with doctor</button>
           </div>
+          {r.status === "accepted" && <p className="note">The doctor earns 5% of this patient spend after the prescription is dispensed.</p>}
+          {r.status === "accepted" && spendError && <p className="attachment-error" role="alert">{spendError}</p>}
           {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
         </div>))}
       </>)}

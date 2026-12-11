@@ -282,9 +282,10 @@ export async function persistAction(client, action, { role, userId, organization
     }
     case "order~": {
       if (action.patch.status === "ready") {
-        const { error } = await client.rpc("release_lab_results", {
+        const { error } = await client.rpc("release_lab_results_with_spend", {
           request_id: action.id,
           result_rows: action.patch.results.map((result) => ({ test_name: result.t, value: result.v })),
+          p_amount_ngn: action.patch.amount,
         });
         fail(error);
         return;
@@ -320,10 +321,23 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "rx~": {
-      const { error } = await client.rpc("update_prescription_status", {
-        p_prescription_id: action.id,
-        p_status: action.patch.status,
-        p_note: action.patch.note || "",
+      const rpcName = action.patch.status === "dispensed"
+        ? "update_prescription_status_with_spend"
+        : "update_prescription_status";
+      const args = action.patch.status === "dispensed"
+        ? {
+          p_prescription_id: action.id,
+          p_status: action.patch.status,
+          p_note: action.patch.note || "",
+          p_amount_ngn: action.patch.amount,
+        }
+        : {
+          p_prescription_id: action.id,
+          p_status: action.patch.status,
+          p_note: action.patch.note || "",
+        };
+      const { error } = await client.rpc(rpcName, {
+        ...args,
       });
       fail(error);
       return;

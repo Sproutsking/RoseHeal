@@ -112,6 +112,41 @@ export const Metrics = ({ items }) => (
     {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span><small>{item.detail}</small></div></div>))}
   </section>
 );
+export const DonutChart = ({ items, label = "Total", size = 132 }) => {
+  const total = items.reduce((sum, item) => sum + Math.max(0, Number(item.value) || 0), 0);
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  return (
+    <div className="chart-donut" aria-label={`${label}: ${total}`}>
+      <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-hidden="true">
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--line)" strokeWidth="10" />
+        {items.map((item) => {
+          const value = Math.max(0, Number(item.value) || 0);
+          const length = total ? circumference * value / total : 0;
+          const dashOffset = -offset;
+          offset += length;
+          return <circle key={item.label} cx="60" cy="60" r={radius} fill="none" stroke={item.color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={dashOffset} transform="rotate(-90 60 60)" />;
+        })}
+      </svg>
+      <div><b>{total}</b><span>{label}</span></div>
+    </div>
+  );
+};
+export const MiniBarChart = ({ items, label = "Activity", compact = false }) => {
+  const max = Math.max(1, ...items.map((item) => Number(item.value) || 0));
+  return (
+    <div className={`chart-bars${compact ? " compact" : ""}`} role="img" aria-label={label}>
+      {items.map((item) => (
+        <div key={item.label} className="chart-bar-column">
+          <span className="chart-bar-value">{item.value}</span>
+          <div className="chart-bar-track"><i style={{ height: `${Math.max(8, (Number(item.value) || 0) / max * 100)}%`, background: item.color || "var(--v)" }} /></div>
+          <small>{item.label}</small>
+        </div>
+      ))}
+    </div>
+  );
+};
 export const DashboardHero = ({ icon, children, caption }) => (
   <section className="hero2">
     <div className="hero-copy"><span className="pill"><span className="live-dot" />Today at a glance</span><h2 className="serif big">{children}</h2><p>{caption}</p></div>

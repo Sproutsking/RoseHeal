@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTH } from "../data/config.js";
-import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
+import { AuthIcon, DonutChart, Icon, MiniBarChart, ThemeToggle } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
@@ -1099,6 +1099,32 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 <Metric label="Lab requests" value={summary?.lab_requests} detail="Diagnostic workflows" tone="teal" loading={loading} />
                 <Metric label="Prescriptions" value={summary?.prescriptions} detail="Medication workflows" tone="amber" loading={loading} />
               </div>
+              <section className="admin-chart-grid">
+                <article className="admin-chart-card">
+                  <div className="admin-chart-heading"><div><span className="admin-eyebrow">WORKFLOW MIX</span><h3>Platform activity</h3></div><span>Live totals</span></div>
+                  <div className="admin-chart-layout">
+                    <DonutChart label="Records" items={[
+                      { label: "Cases", value: summary?.total_cases || 0, color: "#765ce9" },
+                      { label: "Lab", value: summary?.lab_requests || 0, color: "#1ba88e" },
+                      { label: "Rx", value: summary?.prescriptions || 0, color: "#e2a23f" },
+                    ]} />
+                    <div className="admin-chart-legend">
+                      <span><i style={{ background: "#765ce9" }} />Cases <b>{summary?.total_cases || 0}</b></span>
+                      <span><i style={{ background: "#1ba88e" }} />Lab requests <b>{summary?.lab_requests || 0}</b></span>
+                      <span><i style={{ background: "#e2a23f" }} />Prescriptions <b>{summary?.prescriptions || 0}</b></span>
+                    </div>
+                  </div>
+                </article>
+                <article className="admin-chart-card">
+                  <div className="admin-chart-heading"><div><span className="admin-eyebrow">ACCESS HEALTH</span><h3>Account status</h3></div><span>Current</span></div>
+                  <MiniBarChart label="Account status" items={[
+                    { label: "Verified", value: summary?.active_doctors || 0, color: "#765ce9" },
+                    { label: "Pending", value: summary?.pending_doctors || 0, color: "#e2a23f" },
+                    { label: "Suspended", value: summary?.suspended_accounts || 0, color: "#d55379" },
+                    { label: "Partners", value: summary?.active_partners || 0, color: "#1ba88e" },
+                  ]} />
+                </article>
+              </section>
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">ACCESS CONTROL</span><h2>Your administrator tier</h2></div><span className={`tier-chip tier-${context.preset}`}>{context.tier_name}</span></div>
                 <p>{context.can_manage_tiers ? "Full access to dashboard, application review, administrator team, partner access and tier management." : context.can_review_doctors && context.can_view_activity ? "Dashboard access, doctor application review and audit activity." : context.can_review_doctors ? "Dashboard access and doctor application review." : context.can_view_activity ? "Dashboard and administrator audit activity." : "Read-only access to dashboard summaries."}</p>

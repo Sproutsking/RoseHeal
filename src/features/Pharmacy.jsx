@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RX_STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Icon, Messages, Metrics, sentence, Tasks } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Icon, Messages, Metrics, MiniBarChart, sentence, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
@@ -40,6 +40,14 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           { value: s.rx.filter((r) => r.status === "dispensed").length, label: "Dispensed", detail: "Completed today", icon: "check" },
           { value: low.length, label: "Low on stock", detail: "Needs a restock check", icon: "box" },
         ]} />
+        <article className="partner-chart-card">
+          <div className="partner-chart-heading"><div><span className="eyebrow">PHARMACY WORKFLOW</span><h3>Prescription movement</h3></div><span>{s.rx.length} total</span></div>
+          <MiniBarChart label="Prescription status" compact items={[
+            { label: "Waiting", value: s.rx.filter((r) => r.status === "sent").length, color: "#b85d78" },
+            { label: "Accepted", value: s.rx.filter((r) => r.status === "accepted").length, color: "#8a6af1" },
+            { label: "Dispensed", value: s.rx.filter((r) => r.status === "dispensed").length, color: "#168f84" },
+          ]} />
+        </article>
       </>)}
       {sec === "incoming" && (<>
         {s.rx.filter((r) => r.status !== "dispensed").length === 0 && <div className="empty">Prescriptions from doctors arrive here.</div>}

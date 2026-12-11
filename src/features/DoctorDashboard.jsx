@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { naira } from "../data/config.js";
+import { MiniBarChart } from "../components/ui.jsx";
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -80,6 +81,11 @@ export default function DoctorDashboard({ client }) {
           ))}
           {!recentDays.length && <div className="empty">Daily referral activity will appear after settlement.</div>}
         </div>
+        <MiniBarChart label="Recent referral activity" compact items={recentDays.slice(0, 7).map((day) => ({
+          label: new Date(`${day.settlement_date}T12:00:00`).toLocaleDateString([], { weekday: "short" }),
+          value: Number(day.lab_referrals || 0) + Number(day.pharmacy_referrals || 0),
+          color: "var(--v)",
+        }))} />
       </article>
 
       <div className="dashboard-grid">

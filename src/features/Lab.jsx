@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Metrics, sentence, Sheet, Tasks } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
@@ -70,6 +70,14 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           { value: by("processing").length, label: "Processing", detail: "Tests underway", icon: "flask" },
           { value: by("ready").length, label: "Results released", detail: "Shared with doctors", icon: "doc" },
         ]} />
+        <article className="partner-chart-card">
+          <div className="partner-chart-heading"><div><span className="eyebrow">LAB WORKFLOW</span><h3>Request movement</h3></div><span>{s.orders.length} total</span></div>
+          <MiniBarChart label="Lab request status" compact items={[
+            { label: "Verified", value: by("verified").length, color: "#168f84" },
+            { label: "Processing", value: by("processing").length, color: "#36b9a9" },
+            { label: "Released", value: by("ready").length, color: "#705cf4" },
+          ]} />
+        </article>
         {urgent.length > 0 && <><h2 className="serif sec">Urgent first</h2><Tasks list={urgent.map((o) => ({ k: o.id, t: o.patient, d: o.tests.join(", "), a: "Open queue", f: () => setSec("queue") }))} /></>}
       </>)}
       {sec === "verify" && (<div className="verify">

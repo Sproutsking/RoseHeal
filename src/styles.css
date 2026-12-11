@@ -917,6 +917,24 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
     radial-gradient(ellipse at 92% -12%,var(--workspace-soft),transparent 44%),
     linear-gradient(180deg,color-mix(in srgb,var(--workspace-accent) 2.5%,var(--page)),var(--page) 38%);
 }
+.app .main:before{
+  content:"";
+  position:fixed;
+  inset:58px 0 0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    linear-gradient(90deg,color-mix(in srgb,var(--workspace-accent) 5%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--workspace-accent) 4%,transparent) 1px,transparent 1px);
+  background-size:28px 28px;
+  opacity:.42;
+  -webkit-mask-image:radial-gradient(70% 55% at 100% 0%,#000,transparent 78%);
+  mask-image:radial-gradient(70% 55% at 100% 0%,#000,transparent 78%);
+}
+.app .main>*{
+  position:relative;
+  z-index:1;
+}
 .app .top{
   background:color-mix(in srgb,var(--page) 88%,transparent);
   border-bottom:1px solid color-mix(in srgb,var(--workspace-accent) 8%,var(--line));
@@ -999,6 +1017,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   -webkit-mask-image:radial-gradient(60% 90% at 100% 0%,#000,transparent 78%);
   mask-image:radial-gradient(60% 90% at 100% 0%,#000,transparent 78%);
   opacity:.7;
+}
+.app .hero2:before{
+  background:
+    radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--workspace-accent) 16%,transparent),transparent 42%),
+    repeating-linear-gradient(118deg,transparent 0 32px,color-mix(in srgb,var(--workspace-accent) 5%,transparent) 33px 34px);
 }
 .app .hero-symbol{
   background:linear-gradient(145deg,color-mix(in srgb,var(--workspace-accent) 10%,var(--card)),color-mix(in srgb,var(--workspace-accent2) 12%,var(--card)));
@@ -1101,23 +1124,80 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   border-color:color-mix(in srgb,var(--admin-violet) 12%,var(--admin-line));
   box-shadow:0 14px 34px -30px rgba(29,45,73,.54);
 }
+.admin-app .admin-metric>*{
+  position:relative;
+  z-index:1;
+}
 .admin-app .admin-metric:before{
   content:"";
   position:absolute;
-  left:18px;
-  top:0;
-  width:34px;
-  height:3px;
-  border-radius:0 0 4px 4px;
-  background:linear-gradient(90deg,var(--admin-violet),#4e86ff);
+  inset:0;
+  pointer-events:none;
+  background:
+    linear-gradient(90deg,color-mix(in srgb,var(--admin-violet) 16%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--admin-violet) 10%,transparent) 1px,transparent 1px),
+    radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--admin-violet) 18%,transparent),transparent 48%);
+  background-size:18px 18px,18px 18px,100% 100%;
+  opacity:.55;
+  -webkit-mask-image:linear-gradient(130deg,#000,transparent 70%);
+  mask-image:linear-gradient(130deg,#000,transparent 70%);
 }
-.admin-app .admin-metric:nth-child(3n):before{background:linear-gradient(90deg,#168f84,#36b9a9)}
-.admin-app .admin-metric:nth-child(4n):before{background:linear-gradient(90deg,#c05c78,#e5a858)}
+.admin-app .admin-metric:nth-child(3n):before{
+  background:
+    linear-gradient(90deg,color-mix(in srgb,#168f84 14%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,#168f84 9%,transparent) 1px,transparent 1px),
+    radial-gradient(circle at 100% 0%,rgba(22,143,132,.16),transparent 48%);
+  background-size:18px 18px,18px 18px,100% 100%;
+}
+.admin-app .admin-metric:nth-child(4n):before{
+  background:
+    linear-gradient(90deg,color-mix(in srgb,#c05c78 14%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,#c05c78 9%,transparent) 1px,transparent 1px),
+    radial-gradient(circle at 100% 0%,rgba(192,92,120,.15),transparent 48%);
+  background-size:18px 18px,18px 18px,100% 100%;
+}
 .admin-app .admin-panel{
   background:
     linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 2.5%,var(--admin-card)),var(--admin-card) 58%);
   border-color:color-mix(in srgb,var(--admin-violet) 9%,var(--admin-line));
   box-shadow:0 14px 36px -32px rgba(29,45,73,.48);
+}
+.admin-app .admin-panel,
+.admin-app .admin-metric,
+.admin-app .admin-chart-card,
+.admin-app .admin-partner-hub,
+.admin-app .admin-profile-hero,
+.admin-app .admin-profile-editor,
+.admin-app .admin-profile-account{
+  position:relative;
+  overflow:hidden;
+}
+.admin-app .admin-panel:before,
+.admin-app .admin-chart-card:before,
+.admin-app .admin-partner-hub:before,
+.admin-app .admin-profile-hero:before,
+.admin-app .admin-profile-editor:before,
+.admin-app .admin-profile-account:before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:
+    linear-gradient(90deg,color-mix(in srgb,var(--admin-violet) 7%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--admin-violet) 5%,transparent) 1px,transparent 1px);
+  background-size:22px 22px;
+  opacity:.55;
+  -webkit-mask-image:radial-gradient(75% 75% at 100% 0%,#000,transparent 72%);
+  mask-image:radial-gradient(75% 75% at 100% 0%,#000,transparent 72%);
+}
+.admin-app .admin-panel>*,
+.admin-app .admin-chart-card>*,
+.admin-app .admin-partner-hub>*,
+.admin-app .admin-profile-hero>*,
+.admin-app .admin-profile-editor>*,
+.admin-app .admin-profile-account>*{
+  position:relative;
+  z-index:1;
 }
 .admin-app .admin-nav button.active{
   background:linear-gradient(100deg,color-mix(in srgb,var(--admin-violet) 24%,transparent),rgba(67,83,121,.34));

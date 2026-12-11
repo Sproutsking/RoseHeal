@@ -82,7 +82,7 @@ begin
       and channel = 'email'
       and force_email = false
       and status in ('pending', 'retry');
-  end;
+  end if;
   if not new.push_enabled then
     update public.notification_deliveries
     set status = 'failed',

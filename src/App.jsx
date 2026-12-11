@@ -409,10 +409,10 @@ export default function App() {
     if (!client || !profile || !sessionUser || profile.verification_status !== "active") return undefined;
     let active = true;
     const tables = profile.role === "doctor"
-      ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue"]
+      ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
       : profile.role === "lab"
-        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue"]
-        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock"];
+        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
+        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
     const channel = client.channel(`workspace:${sessionUser.id}`);
     for (const table of tables) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {

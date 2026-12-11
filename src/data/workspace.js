@@ -7,14 +7,14 @@ const shortTime = (value) => {
   return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
 
-const mapMessages = (messages = [], userId, role) => [...messages]
+const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [...messages]
   .sort((a, b) => {
     const first = Date.parse(a.created_at);
     const second = Date.parse(b.created_at);
     return (Number.isNaN(first) ? Number.POSITIVE_INFINITY : first) - (Number.isNaN(second) ? Number.POSITIVE_INFINITY : second);
   })
   .map((message) => ({
-    from: message.sender_id === userId ? role : role === "doctor" ? "pharmacy" : "doctor",
+    from: message.sender_id === userId ? role : partnerRole,
     text: message.body,
     createdAt: message.created_at,
     at: shortTime(message.created_at),
@@ -82,7 +82,20 @@ function partialSaveError(error, recordName) {
 }
 
 export async function loadWorkspace(client, role, userId, organizationId) {
-  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult] = await Promise.all([
+  const conversationQuery = role === "doctor"
+    ? client.rpc("ensure_doctor_partner_conversations")
+      .then(async ({ error }) => {
+        fail(error);
+        return client.from("partner_conversations")
+          .select("id, doctor_id, organization_id, updated_at, organizations(name,role), partner_messages(id,sender_id,body,created_at)")
+          .eq("doctor_id", userId)
+          .order("updated_at", { ascending: false });
+      })
+    : client.from("partner_conversations")
+      .select("id, doctor_id, organization_id, updated_at, organizations(name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
+      .eq("organization_id", organizationId)
+      .order("updated_at", { ascending: false });
+  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -110,11 +123,13 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .select("id, doctor_id, patient_identity_id, display_name, patient_age, created_at, updated_at, patient_identities(patient_code)")
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    conversationQuery,
   ]);
   fail(caseResult.error);
   fail(stockResult.error);
   fail(catalogueResult.error);
   fail(patientResult.error);
+  fail(conversationResult.error);
   if (pharmacyResult) {
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
@@ -132,6 +147,22 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
   const rx = [];
+  const conversations = (conversationResult.data || []).map((conversation) => {
+    const organization = conversation.organizations || {};
+    const partnerRole = role === "doctor" ? organization.role : "doctor";
+    const partnerName = role === "doctor"
+      ? organization.name
+      : conversation.profiles?.display_name || "Doctor";
+    return {
+      id: conversation.id,
+      patient: partnerName,
+      partnerName,
+      partnerRole,
+      context: role === "doctor" ? `${organization.name} care team` : "Doctor care conversation",
+      dispatchType: "partner-chat",
+      chat: mapMessages(conversation.partner_messages, userId, role, partnerRole),
+    };
+  });
   const attachmentGroups = [];
   if (pharmacyResult) {
     const patientByPrescription = new Map(pharmacyResult[0].data.map((item) => [item.prescription_id, item]));
@@ -214,7 +245,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     drug: item.drug,
     qty: item.quantity,
   }));
-  return { orders, rx, stock, catalogue, patients };
+  return { orders, rx, stock, catalogue, patients, conversations };
 }
 
 export async function persistAction(client, action, { role, userId, organizationId }) {
@@ -354,6 +385,14 @@ export async function persistAction(client, action, { role, userId, organization
         prescription_id: action.id,
         sender_id: userId,
         body: action.msg.text,
+      });
+      fail(error);
+      return;
+    }
+    case "partner-chat": {
+      const { error } = await client.rpc("send_partner_message", {
+        p_conversation_id: action.id,
+        p_body: action.msg.text,
       });
       fail(error);
       return;

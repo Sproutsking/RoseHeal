@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
 }))) {
-  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients };
+  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, partner_conversations: partnerConversations };
   const signedUrlBatches = [];
   return {
     signedUrlBatches,
@@ -31,6 +31,10 @@ function createClient({ cases = [], catalogue = [], patients = [] }, signFiles =
           },
         };
       },
+    },
+    async rpc(name) {
+      if (name === "ensure_doctor_partner_conversations") return { data: null, error: null };
+      return { data: null, error: null };
     },
   };
 }
@@ -131,6 +135,44 @@ test("loads prescription messages in chronological order with their timestamps",
   assert.deepEqual(workspace.rx[0].chat.map(({ text, from, createdAt }) => ({ text, from, createdAt })), [
     { text: "First message", from: "doctor", createdAt: "2026-12-02T10:01:00Z" },
     { text: "Second message", from: "pharmacy", createdAt: "2026-12-02T10:02:00Z" },
+  ]);
+});
+
+test("loads permanent lab and pharmacy conversations for a doctor", async () => {
+  const client = createClient({
+    cases: [],
+    partnerConversations: [
+      {
+        id: "lab-conversation",
+        doctor_id: "doctor-1",
+        organization_id: "lab-org",
+        updated_at: "2026-12-02T10:00:00Z",
+        organizations: { name: "Fastgate Diagnostic Laboratory", role: "lab" },
+        partner_messages: [
+          { sender_id: "lab-user", body: "Lab reply", created_at: "2026-12-02T10:02:00Z" },
+          { sender_id: "doctor-1", body: "Doctor question", created_at: "2026-12-02T10:01:00Z" },
+        ],
+      },
+      {
+        id: "pharmacy-conversation",
+        doctor_id: "doctor-1",
+        organization_id: "pharmacy-org",
+        updated_at: "2026-12-01T10:00:00Z",
+        organizations: { name: "Albany Pharmacy", role: "pharmacy" },
+        partner_messages: [],
+      },
+    ],
+  });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.deepEqual(workspace.conversations.map(({ partnerRole, patient }) => ({ partnerRole, patient })), [
+    { partnerRole: "lab", patient: "Fastgate Diagnostic Laboratory" },
+    { partnerRole: "pharmacy", patient: "Albany Pharmacy" },
+  ]);
+  assert.deepEqual(workspace.conversations[0].chat.map(({ from, text }) => ({ from, text })), [
+    { from: "doctor", text: "Doctor question" },
+    { from: "lab", text: "Lab reply" },
   ]);
 });
 

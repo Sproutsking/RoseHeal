@@ -209,7 +209,7 @@ function CaseSheet({ o, s, onClose, prescribe, chat }) {
   );
 }
 export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
-  const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(() => s.rx[0]?.id ?? null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
+  const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? s.rx[0]?.id ?? null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
   const [legacyLink, setLegacyLink] = useState({}); const [linkingCase, setLinkingCase] = useState(""); const [patientNotice, setPatientNotice] = useState("");
   const [approving, setApproving] = useState(new Set()); const approvalLocks = useRef(new Set());
   const approveSubstitute = async (id) => {
@@ -254,7 +254,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
   return (
     <>
       {sec === "home" && (<>
-        <DashboardHero icon="steth" caption="Your patient cases, results and prescriptions in one coordinated workspace.">{sentence(tasks.length, "thing needs you.", "things need you.", "You’re all caught up.")}</DashboardHero>
+        <DashboardHero icon="steth">{sentence(tasks.length, "thing needs you.", "things need you.", "You’re all caught up.")}</DashboardHero>
         <Tasks list={tasks} />
         <Metrics items={[
           { value: s.orders.filter((o) => o.status !== "ready").length, label: "Tests in progress", detail: "Across active cases", icon: "flask" },

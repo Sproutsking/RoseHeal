@@ -33,7 +33,7 @@ export function Sheet({ title, onClose, children }) {
   useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
 }
-export function Chat({ rx, me, dispatch, tall }) {
+export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner" }) {
   const [t, setT] = useState(""); const [sending, setSending] = useState(false); const end = useRef(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [rx.chat.length]);
   const go = async (e) => {
@@ -42,7 +42,7 @@ export function Chat({ rx, me, dispatch, tall }) {
     if (!text || sending) return;
     setSending(true);
     try {
-      if (await dispatch({ type: "chat", id: rx.id, msg: { from: me, text, at: now() } })) setT("");
+      if (await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } })) setT("");
     } finally {
       setSending(false);
     }
@@ -59,7 +59,7 @@ export function Chat({ rx, me, dispatch, tall }) {
               {day !== previousDay && <div className="date-divider"><span>{day}</span></div>}
               <div className={"msg" + (m.from === me ? " me" : "")}>
                 <span className="msg-body">{messageText(m.text)}</span>
-                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : "Pharmacy"} · {m.at || "Time unavailable"}</small>
+                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}</small>
               </div>
             </Fragment>
           );
@@ -74,10 +74,11 @@ export function Chat({ rx, me, dispatch, tall }) {
   );
 }
 export function Messages({ s, dispatch, me, sel, setSel }) {
-  const cur = s.rx.find((r) => r.id === sel);
+  const sourceConversations = s.conversations?.length ? s.conversations : s.rx;
+  const cur = sourceConversations.find((r) => r.id === sel);
   const [query, setQuery] = useState("");
-  const conversations = s.rx.filter((r) => `${r.patient} ${r.items.map((item) => item.drug).join(" ")}`.toLowerCase().includes(query.toLowerCase()));
-  const partner = me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor";
+  const conversations = sourceConversations.filter((r) => `${r.patient} ${r.context || r.items?.map((item) => item.drug).join(" ") || ""}`.toLowerCase().includes(query.toLowerCase()));
+  const partner = cur?.partnerName || (me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor");
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
@@ -86,16 +87,16 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
             <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => setSel(r.id)}>
-              <Avatar name={r.patient} /><span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text) : r.items[0].drug}</small><span className="thread-drug">{r.items.length} prescribed {r.items.length === 1 ? "medicine" : "medicines"}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
+              <Avatar name={r.patient} />              <span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text) : r.context || "Start a conversation"}</small><span className="thread-drug">{r.context || (r.items?.length ? `${r.items.length} prescribed ${r.items.length === 1 ? "medicine" : "medicines"}` : "Secure conversation")}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
             </button>); })}
-          {conversations.length === 0 && <div className="empty thread-empty">{s.rx.length ? "No conversations match that search." : "Conversations start when a prescription is sent."}</div>}
+          {conversations.length === 0 && <div className="empty thread-empty">{sourceConversations.length ? "No conversations match that search." : "Conversations start when a care-team account is available."}</div>}
         </div>
       </aside>
       <section className="cv" aria-label={cur ? `Conversation with ${cur.patient}` : "Conversation"}>
         {cur ? (<>
-          <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div><span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span></div>
-          <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((i) => i.drug).join(", ")}</b><span className="muted">{cur.items.map((i) => i.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>
-          <Chat rx={cur} me={me} dispatch={dispatch} />
+          <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
+          <div className="rx-context"><span className="context-icon"><Icon n={cur.partnerRole === "lab" ? "flask" : cur.partnerRole === "pharmacy" ? "pill" : "chat"} s={18} /></span><div className="context-copy"><span className="eyebrow">{cur.context ? "CARE TEAM" : "PRESCRIPTION CONTEXT"}</span><b>{cur.context || cur.items?.map((i) => i.drug).join(", ")}</b><span className="muted">{cur.context ? "Secure partner conversation" : cur.items?.map((i) => i.how).join(" · ")}</span></div><span className="context-link">{cur.context ? "Secure" : cur.interim ? "Interim" : "Care plan"}</span></div>
+          <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} />
         </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}
       </section>
     </section>
@@ -109,7 +110,7 @@ export const Tasks = ({ list }) => list.length === 0 ? null : (
 );
 export const Metrics = ({ items }) => (
   <section className="stats" aria-label="Workspace summary">
-    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span><small>{item.detail}</small></div></div>))}
+    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span></div></div>))}
   </section>
 );
 export const DonutChart = ({ items, label = "Total", size = 132 }) => {
@@ -149,7 +150,7 @@ export const MiniBarChart = ({ items, label = "Activity", compact = false }) => 
 };
 export const DashboardHero = ({ icon, children, caption }) => (
   <section className="hero2">
-    <div className="hero-copy"><span className="pill"><span className="live-dot" />Today at a glance</span><h2 className="serif big">{children}</h2><p>{caption}</p></div>
+    <div className="hero-copy"><span className="pill"><span className="live-dot" />Today at a glance</span><h2 className="serif big">{children}</h2>{caption && <p>{caption}</p>}</div>
     <div className="hero-art" aria-hidden="true"><span className="hero-orbit orbit-one" /><span className="hero-orbit orbit-two" /><span className="hero-symbol"><Icon n={icon} s={30} /></span><span className="hero-art-label">ROSEHEAL <i>·</i> CONNECTED CARE</span></div>
   </section>
 );

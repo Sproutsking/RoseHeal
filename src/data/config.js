@@ -13,7 +13,7 @@ export const ROLES = [
   pickup tracking, multi-user staff accounts per lab / pharmacy.
 ------------------------------------------------------------------------------- */
 
-/* Five items max per role, so the phone bar stays clean. */
+/* Keep navigation compact; partner chat is available in the lab workspace too. */
 export const NAVS = {
   doctor: [
     { k: "home", l: "Home", m: "Home", i: "home" }, { k: "patients", l: "Patients", m: "Patients", i: "users" },
@@ -23,7 +23,7 @@ export const NAVS = {
   lab: [
     { k: "home", l: "Overview", m: "Home", i: "home" }, { k: "verify", l: "Verify", m: "Verify", i: "scan" },
     { k: "queue", l: "Queue", m: "Queue", i: "list" }, { k: "results", l: "Results", m: "Results", i: "doc" },
-    { k: "tests", l: "Test catalogue", m: "Tests", i: "box" },
+    { k: "tests", l: "Test catalogue", m: "Tests", i: "box" }, { k: "msgs", l: "Messages", m: "Chats", i: "chat" },
   ],
   pharmacy: [
     { k: "home", l: "Overview", m: "Home", i: "home" }, { k: "incoming", l: "Incoming", m: "New", i: "inbox" },

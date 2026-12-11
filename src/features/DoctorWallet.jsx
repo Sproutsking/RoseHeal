@@ -175,16 +175,20 @@ export default function DoctorWallet({ client }) {
     <section className="doctor-wallet" aria-label="Doctor wallet">
       <div className="wallet-hero">
         <div>
-          <span className="pill"><span className="live-dot" />RoseHeal wallet</span>
-          <h2 className="serif">Your earnings, ready when you are.</h2>
-          <p>{labPercentage}% from lab patient spending and {pharmacyPercentage}% from pharmacy patient spending is added to your wallet. Withdraw securely to your Nigerian bank account through Paystack.</p>
+          <span className="pill"><span className="live-dot" />Wallet</span>
+          <h2 className="serif">Available funds</h2>
         </div>
         <div className="wallet-balance">
-          <span>Available balance</span>
+          <span>Balance</span>
           <b>{loading ? "Loading…" : naira(available)}</b>
-          <small>{pending > 0 ? `${naira(pending)} pending withdrawal` : "No pending withdrawals"}</small>
-          <small>{loading ? "Loading standby reserve…" : `Standby reserve: $${reserveUsd} ≈ ${naira(reserveNgn)} at ${naira(fxRate)}/$`}</small>
+          <small>{pending > 0 ? `${naira(pending)} pending` : "No pending withdrawal"}</small>
         </div>
+      </div>
+      <div className="wallet-summary-grid">
+        <article><span>Withdrawable now</span><b>{naira(maxWithdrawable)}</b><small>After standby reserve</small></article>
+        <article><span>Standby reserve</span><b>${reserveUsd} ≈ {naira(reserveNgn)}</b><small>{naira(fxRate)} / $1</small></article>
+        <article><span>Lab earnings</span><b>{labPercentage}%</b><small>From patient spending</small></article>
+        <article><span>Pharmacy earnings</span><b>{pharmacyPercentage}%</b><small>From patient spending</small></article>
       </div>
 
       {error && <p className="workspace-error" role="alert">{error}</p>}
@@ -194,8 +198,7 @@ export default function DoctorWallet({ client }) {
       <div className="wallet-layout">
         <form className="wallet-card wallet-withdraw" onSubmit={withdraw}>
           <div className="wallet-card-heading"><span className="wallet-icon">₦</span><div><span className="eyebrow">PAYSTACK WITHDRAWAL</span><h3>Withdraw funds</h3></div></div>
-          <p>Funds are sent to the bank account you verify. Your full account number is never stored by RoseHeal.</p>
-          <div className="wallet-reserve"><span>Maximum available now</span><b>{naira(maxWithdrawable)}</b><small>At least {naira(reserveNgn)} stays in your wallet as the $1 standby reserve.</small></div>
+          <div className="wallet-reserve"><span>Maximum available now</span><b>{naira(maxWithdrawable)}</b></div>
           <label className="field"><span className="lbl">Amount (₦)</span><input className="in" type="number" min={MIN_WITHDRAWAL} step="1" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
           <label className="field"><span className="lbl">Bank</span>
             <select className="in" value={bankCode} onChange={(event) => setBankCode(event.target.value)} required>

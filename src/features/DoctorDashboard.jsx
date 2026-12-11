@@ -45,7 +45,7 @@ export default function DoctorDashboard({ client }) {
   return (
     <section className="doctor-dashboard" aria-label="Doctor dashboard">
       <div className="dashboard-welcome">
-        <div><span className="eyebrow">DOCTOR PERFORMANCE</span><h2 className="serif">Your care. Your progress. Your earnings.</h2><p>Follow patient care records, completed work and the earnings generated from patient spending.</p></div>
+        <div><span className="eyebrow">DOCTOR PERFORMANCE</span><h2 className="serif">Performance</h2></div>
         <button className="btn line" onClick={loadSummary} disabled={loading}>{loading ? "Refreshing…" : "Refresh dashboard"}</button>
       </div>
       {error && <p className="workspace-error" role="alert">{error}</p>}
@@ -79,7 +79,7 @@ export default function DoctorDashboard({ client }) {
               <small>{Number(day.lab_referrals) + Number(day.pharmacy_referrals)} referrals</small>
             </div>
           ))}
-          {!recentDays.length && <div className="empty">Daily referral activity will appear after settlement.</div>}
+          {!recentDays.length && <div className="empty">No settled activity yet.</div>}
         </div>
         <MiniBarChart label="Recent referral activity" compact items={recentDays.slice(0, 7).map((day) => ({
           label: new Date(`${day.settlement_date}T12:00:00`).toLocaleDateString([], { weekday: "short" }),

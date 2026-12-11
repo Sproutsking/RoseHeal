@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
+  const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? null);
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
     busyRef.current.add(key);
@@ -64,7 +65,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   return (
     <>
       {sec === "home" && (<>
-        <DashboardHero icon="flask" caption="Accept requests, move work forward and release verified results.">{sentence(open, "request is in your queue.", "requests are in your queue.", "Your queue is clear.")}</DashboardHero>
+        <DashboardHero icon="flask">{sentence(open, "request is in your queue.", "requests are in your queue.", "Your queue is clear.")}</DashboardHero>
         <Metrics items={[
           { value: by("verified").length, label: "Ready to start", detail: "Verified requests", icon: "scan" },
           { value: by("processing").length, label: "Processing", detail: "Tests underway", icon: "flask" },
@@ -120,6 +121,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           if (await runAction("catalogue:add", { type: "cat+", test })) setNt("");
         }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} />}
       {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}<Field label="Patient spend (₦)"><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[entO.id] || ""} onChange={(event) => setSpend({ ...spend, [entO.id]: event.target.value })} /></Field><p className="note">The configured doctor earning percentage is applied after the result is released.</p>{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
     </>
   );

@@ -857,6 +857,219 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .admin-partner-hub{gap:16px;padding:18px}
   .admin-partner-staff-row{gap:9px;padding:12px}
 }
+
+/* Premium workspace system: atmospheric surfaces, restrained depth, role identity */
+.app-doctor{
+  --workspace-accent:#705cf4;
+  --workspace-accent2:#4585f7;
+  --workspace-soft:rgba(112,92,244,.12);
+  --v:#705cf4;
+  --grad:linear-gradient(120deg,#705cf4,#4585f7);
+}
+.app-lab{
+  --workspace-accent:#168f84;
+  --workspace-accent2:#36b9a9;
+  --workspace-soft:rgba(22,143,132,.12);
+  --v:#168f84;
+  --grad:linear-gradient(120deg,#168f84,#36b9a9);
+}
+.app-pharmacy{
+  --workspace-accent:#b85d78;
+  --workspace-accent2:#8a6af1;
+  --workspace-soft:rgba(184,93,120,.12);
+  --v:#b85d78;
+  --grad:linear-gradient(120deg,#b85d78,#8a6af1);
+}
+.app .main{
+  background:
+    radial-gradient(ellipse at 92% -12%,var(--workspace-soft),transparent 44%),
+    linear-gradient(180deg,color-mix(in srgb,var(--workspace-accent) 2.5%,var(--page)),var(--page) 38%);
+}
+.app .top{
+  background:color-mix(in srgb,var(--page) 88%,transparent);
+  border-bottom:1px solid color-mix(in srgb,var(--workspace-accent) 8%,var(--line));
+}
+.app .side{
+  background:
+    radial-gradient(ellipse at 20% 0%,var(--workspace-soft),transparent 42%),
+    var(--bg);
+}
+.app .nv[aria-current=page]{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--workspace-accent) 13%,var(--card)),color-mix(in srgb,var(--workspace-accent2) 7%,var(--card)));
+  border:1px solid color-mix(in srgb,var(--workspace-accent) 13%,transparent);
+}
+.app .tnav{
+  background:color-mix(in srgb,var(--card) 78%,var(--bg2));
+  border-color:color-mix(in srgb,var(--workspace-accent) 13%,var(--line));
+}
+.app .tn[aria-current=page]{
+  background:var(--grad);
+  box-shadow:0 9px 22px -18px var(--workspace-accent);
+}
+.app .hero2{
+  background:
+    radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--workspace-accent) 16%,transparent),transparent 42%),
+    radial-gradient(ellipse at 52% 110%,color-mix(in srgb,var(--workspace-accent2) 9%,transparent),transparent 48%),
+    linear-gradient(125deg,var(--card) 12%,color-mix(in srgb,var(--workspace-accent) 5%,var(--card)) 100%);
+  border:1px solid color-mix(in srgb,var(--workspace-accent) 15%,var(--line));
+  box-shadow:0 24px 58px -48px color-mix(in srgb,var(--workspace-accent) 68%,transparent);
+}
+.app .hero2:after{
+  background-image:
+    linear-gradient(color-mix(in srgb,var(--workspace-accent) 7%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,var(--workspace-accent) 7%,transparent) 1px,transparent 1px);
+  background-size:28px 28px;
+  -webkit-mask-image:radial-gradient(60% 90% at 100% 0%,#000,transparent 78%);
+  mask-image:radial-gradient(60% 90% at 100% 0%,#000,transparent 78%);
+  opacity:.7;
+}
+.app .hero-symbol{
+  background:linear-gradient(145deg,color-mix(in srgb,var(--workspace-accent) 10%,var(--card)),color-mix(in srgb,var(--workspace-accent2) 12%,var(--card)));
+  border-color:color-mix(in srgb,var(--workspace-accent) 28%,transparent);
+  box-shadow:0 18px 38px -25px color-mix(in srgb,var(--workspace-accent) 70%,transparent),inset 0 1px 0 rgba(255,255,255,.65);
+}
+.app .stats>div,
+.app .tk,
+.app .lr,
+.app .cs,
+.app .cd,
+.app .cat,
+.app .wallet-card,
+.app .dashboard-card{
+  background-image:
+    linear-gradient(145deg,color-mix(in srgb,var(--workspace-accent) 3.5%,var(--card)),var(--card) 58%,color-mix(in srgb,var(--workspace-accent2) 2.5%,var(--card)));
+  border-color:color-mix(in srgb,var(--workspace-accent) 10%,var(--line));
+  box-shadow:0 12px 34px -30px color-mix(in srgb,var(--workspace-accent) 38%,transparent);
+}
+.app .stats>div:hover,
+.app .tk:hover,
+.app .lr:hover,
+.app .cs:hover,
+.app .cd:hover{
+  border-color:color-mix(in srgb,var(--workspace-accent) 24%,var(--line));
+  box-shadow:0 16px 38px -32px color-mix(in srgb,var(--workspace-accent) 55%,transparent);
+}
+.app .metric-icon,
+.app .task-icon,
+.app .context-icon,
+.app .wallet-icon{
+  background:linear-gradient(145deg,color-mix(in srgb,var(--workspace-accent) 14%,var(--card)),color-mix(in srgb,var(--workspace-accent2) 8%,var(--card)));
+  border:1px solid color-mix(in srgb,var(--workspace-accent) 16%,transparent);
+  color:var(--workspace-accent);
+}
+.app .wallet-icon{
+  background:var(--grad);
+  color:#fff;
+  border:0;
+}
+.app .btn{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--workspace-accent) 92%,#fff),color-mix(in srgb,var(--workspace-accent2) 88%,var(--workspace-accent)));
+  border:1px solid color-mix(in srgb,#fff 24%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 12px 26px -22px color-mix(in srgb,var(--workspace-accent) 78%,transparent);
+}
+.app .btn:hover:not(:disabled){
+  transform:translateY(-2px);
+  filter:saturate(1.08) brightness(1.05);
+}
+.app .btn.line{
+  background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--workspace-accent) 5%,var(--card)));
+  border-color:color-mix(in srgb,var(--workspace-accent) 18%,var(--line2));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 45%,transparent);
+}
+.app .btn.line:hover:not(:disabled){
+  background:color-mix(in srgb,var(--workspace-accent) 7%,var(--card));
+  border-color:var(--workspace-accent);
+}
+.app .col{
+  background:
+    radial-gradient(ellipse at 100% 0%,var(--workspace-soft),transparent 48%),
+    color-mix(in srgb,var(--bg2) 80%,transparent);
+  border-color:color-mix(in srgb,var(--workspace-accent) 9%,var(--line));
+}
+.app .cd,
+.app .lr,
+.app .cat{
+  box-shadow:0 10px 28px -26px color-mix(in srgb,var(--workspace-accent) 42%,transparent);
+}
+.app[data-theme=dark] .hero2,
+.app[data-theme=dark] .stats>div,
+.app[data-theme=dark] .tk,
+.app[data-theme=dark] .lr,
+.app[data-theme=dark] .cs,
+.app[data-theme=dark] .cd,
+.app[data-theme=dark] .cat,
+.app[data-theme=dark] .wallet-card,
+.app[data-theme=dark] .dashboard-card{
+  background-image:
+    linear-gradient(145deg,color-mix(in srgb,var(--workspace-accent) 8%,var(--card)),var(--card) 58%,color-mix(in srgb,var(--workspace-accent2) 5%,var(--card)));
+  border-color:color-mix(in srgb,var(--workspace-accent) 17%,var(--line));
+  box-shadow:0 16px 38px -32px rgba(0,0,0,.86);
+}
+.app[data-theme=dark] .main{
+  background:
+    radial-gradient(ellipse at 92% -12%,color-mix(in srgb,var(--workspace-accent) 14%,transparent),transparent 45%),
+    linear-gradient(180deg,color-mix(in srgb,var(--workspace-accent) 4%,var(--page)),var(--page) 38%);
+}
+.admin-app .admin-welcome{
+  background:
+    radial-gradient(ellipse at 92% 0%,rgba(126,101,239,.19),transparent 43%),
+    radial-gradient(ellipse at 52% 120%,rgba(53,141,230,.08),transparent 52%),
+    linear-gradient(125deg,var(--admin-card) 8%,color-mix(in srgb,var(--admin-violet) 7%,var(--admin-card)) 100%);
+  border-color:color-mix(in srgb,var(--admin-violet) 19%,var(--admin-line));
+  box-shadow:0 22px 48px -42px rgba(65,51,131,.72);
+}
+.admin-app .admin-metric{
+  background:
+    linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 4%,var(--admin-card)),var(--admin-card) 58%);
+  border-color:color-mix(in srgb,var(--admin-violet) 12%,var(--admin-line));
+  box-shadow:0 14px 34px -30px rgba(29,45,73,.54);
+}
+.admin-app .admin-metric:before{
+  content:"";
+  position:absolute;
+  left:18px;
+  top:0;
+  width:34px;
+  height:3px;
+  border-radius:0 0 4px 4px;
+  background:linear-gradient(90deg,var(--admin-violet),#4e86ff);
+}
+.admin-app .admin-metric:nth-child(3n):before{background:linear-gradient(90deg,#168f84,#36b9a9)}
+.admin-app .admin-metric:nth-child(4n):before{background:linear-gradient(90deg,#c05c78,#e5a858)}
+.admin-app .admin-panel{
+  background:
+    linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 2.5%,var(--admin-card)),var(--admin-card) 58%);
+  border-color:color-mix(in srgb,var(--admin-violet) 9%,var(--admin-line));
+  box-shadow:0 14px 36px -32px rgba(29,45,73,.48);
+}
+.admin-app .admin-nav button.active{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--admin-violet) 24%,transparent),rgba(67,83,121,.34));
+  border-color:color-mix(in srgb,var(--admin-violet) 26%,transparent);
+}
+.admin-app .btn{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--admin-violet) 90%,#fff),#4e86ff);
+  border:1px solid color-mix(in srgb,#fff 23%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 12px 26px -22px color-mix(in srgb,var(--admin-violet) 78%,transparent);
+}
+.admin-app .btn:hover:not(:disabled){
+  transform:translateY(-2px);
+  filter:saturate(1.08) brightness(1.04);
+}
+.admin-app .btn.line{
+  background:linear-gradient(145deg,var(--admin-card),color-mix(in srgb,var(--admin-violet) 5%,var(--admin-card)));
+  border-color:color-mix(in srgb,var(--admin-violet) 19%,var(--admin-line));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 45%,transparent);
+}
+.admin-app .btn.line:hover:not(:disabled){
+  background:color-mix(in srgb,var(--admin-violet) 8%,var(--admin-card));
+  border-color:var(--admin-violet);
+}
+.admin-app[data-theme=dark] .admin-metric,
+.admin-app[data-theme=dark] .admin-panel{
+  background:
+    linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 8%,var(--admin-card)),var(--admin-card) 62%);
+  border-color:color-mix(in srgb,var(--admin-violet) 16%,var(--admin-line));
+}
 @media(max-width:359px){
   .wrap{padding-right:12px;padding-left:12px}
   .page{padding-right:10px;padding-left:10px}

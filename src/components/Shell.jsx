@@ -96,7 +96,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
     setNotificationOpen(false);
   };
   return (
-    <div className="app">
+    <div className={`app app-${role}`} data-role={role}>
       {/* Tablet rail + phone bottom bar. Max five items, profile never in the nav. */}
       <aside className="side">
         <div className="brandwrap"><span className="mark" /><span className="brandname">RoseHeal</span></div>

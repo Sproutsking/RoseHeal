@@ -25,6 +25,9 @@ on public.partner_messages (conversation_id, created_at);
 alter table public.partner_conversations enable row level security;
 alter table public.partner_messages enable row level security;
 
+grant select on public.partner_conversations to authenticated;
+grant select on public.partner_messages to authenticated;
+
 create policy "Doctor and partner users read their conversations"
 on public.partner_conversations for select to authenticated
 using (

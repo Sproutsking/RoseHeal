@@ -68,7 +68,7 @@ begin
         and verification_status = 'pending';
     end if;
     return;
-  end;
+  end if;
 
   insert into public.profiles (id, role, display_name, contact_email, verification_status)
   values (

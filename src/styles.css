@@ -1743,9 +1743,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .legacy-patient-row{grid-template-columns:1fr}
 }
 
-/* Reuse the app's original dotted surface treatment across themes. */
-.cl{--surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 28%,transparent) 1.15px,transparent 1.7px)}
-.cl[data-theme=dark]{--surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 40%,transparent) 1.15px,transparent 1.7px)}
+/* Keep dots on broad sections and the original fine line grid on cards. */
+.cl{
+  --surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 28%,transparent) 1.15px,transparent 1.7px);
+  --surface-lines:
+    linear-gradient(90deg,color-mix(in srgb,var(--v) 6%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--v) 5%,transparent) 1px,transparent 1px);
+}
+.cl[data-theme=dark]{
+  --surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 40%,transparent) 1.15px,transparent 1.7px);
+  --surface-lines:
+    linear-gradient(90deg,color-mix(in srgb,var(--v) 9%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--v) 8%,transparent) 1px,transparent 1px);
+}
 .cl .entry{
   background-color:var(--page);
   background-image:var(--surface-dots);
@@ -1798,15 +1808,14 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .app .earning-record,
 .cl .app .engagement-grid>div,
 .cl .app .profile-account-grid>div,
-.cl .app .cv,
 .cl .app .rx-context,
 .cl .app .partner-chart-card,
 .cl .auth button,
 .cl .notification-inbox-item{
   background-color:var(--card);
-  background-image:var(--surface-dots);
+  background-image:var(--surface-lines);
   background-repeat:repeat;
-  background-size:24px 24px;
+  background-size:22px 22px;
 }
 .cl[data-theme=dark] .app .hero2,
 .cl[data-theme=dark] .app .stats>div,
@@ -1837,13 +1846,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl[data-theme=dark] .app .earning-record,
 .cl[data-theme=dark] .app .engagement-grid>div,
 .cl[data-theme=dark] .app .profile-account-grid>div,
-.cl[data-theme=dark] .app .cv,
 .cl[data-theme=dark] .app .rx-context,
 .cl[data-theme=dark] .app .partner-chart-card,
 .cl[data-theme=dark] .auth button,
 .cl[data-theme=dark] .notification-inbox-item{
   background-color:var(--card);
-  background-image:var(--surface-dots);
+  background-image:var(--surface-lines);
 }
 .cl .app .hero2:before,.cl .app .hero2:after{display:none}
 .cl .app .task-section{
@@ -1859,12 +1867,17 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .public-hero,
 .cl .public-section,
 .cl .public-about,
-.cl .public-bottom-cta,
-.cl .public-feature-grid article{
+.cl .public-bottom-cta{
   background-color:var(--card);
   background-image:var(--surface-dots);
   background-repeat:repeat;
   background-size:24px 24px;
+}
+.cl .public-feature-grid article{
+  background-color:var(--card);
+  background-image:var(--surface-lines);
+  background-repeat:repeat;
+  background-size:22px 22px;
 }
 .cl .public-hero,
 .cl .public-section,
@@ -1888,12 +1901,18 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 
 .admin-app{
   --admin-surface-dots:radial-gradient(circle,color-mix(in srgb,var(--admin-violet) 28%,transparent) 1.15px,transparent 1.7px);
+  --admin-surface-lines:
+    linear-gradient(90deg,color-mix(in srgb,var(--admin-violet) 6%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--admin-violet) 5%,transparent) 1px,transparent 1px);
   background-color:var(--admin-canvas);
   background-image:var(--admin-surface-dots);
   background-size:24px 24px;
 }
 .admin-app[data-theme=dark]{
   --admin-surface-dots:radial-gradient(circle,color-mix(in srgb,var(--admin-violet) 40%,transparent) 1.15px,transparent 1.7px);
+  --admin-surface-lines:
+    linear-gradient(90deg,color-mix(in srgb,var(--admin-violet) 9%,transparent) 1px,transparent 1px),
+    linear-gradient(0deg,color-mix(in srgb,var(--admin-violet) 8%,transparent) 1px,transparent 1px);
   background-image:var(--admin-surface-dots);
 }
 .admin-app .admin-sidebar{
@@ -1925,11 +1944,17 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app .admin-profile-details>div,
 .cl .app .partner-chart-card{
   background-color:var(--admin-card,var(--card));
-  background-image:var(--admin-surface-dots,var(--surface-dots));
+  background-image:var(--admin-surface-lines,var(--surface-lines));
   background-repeat:repeat;
-  background-size:24px 24px;
+  background-size:22px 22px;
 }
 .admin-app .admin-metric:before{display:none}
+.admin-app .admin-panel:before,
+.admin-app .admin-chart-card:before,
+.admin-app .admin-partner-hub:before,
+.admin-app .admin-profile-hero:before,
+.admin-app .admin-profile-editor:before,
+.admin-app .admin-profile-account:before{display:none}
 .admin-app .admin-team-row{
   display:grid;
   grid-template-columns:42px minmax(0,1fr);
@@ -1940,8 +1965,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   border:1px solid var(--admin-line);
   border-radius:15px;
   background-color:var(--admin-card);
-  background-image:var(--admin-surface-dots);
-  background-size:24px 24px;
+  background-image:var(--admin-surface-lines);
+  background-size:22px 22px;
 }
 .admin-app .admin-team-person{grid-column:2}
 .admin-app .admin-team-status,
@@ -1973,21 +1998,21 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app[data-theme=dark] .admin-profile-details>div,
 .admin-app[data-theme=dark] .admin-team-row{
   background-color:var(--admin-card);
-  background-image:var(--admin-surface-dots);
+  background-image:var(--admin-surface-lines);
 }
 .admin-app .admin-tier-row,
 .admin-app .admin-partner-hub-stats span,
 .admin-app .admin-partner-tabs{
   background-color:var(--admin-card);
-  background-image:var(--admin-surface-dots);
+  background-image:var(--admin-surface-lines);
   background-repeat:repeat;
-  background-size:24px 24px;
+  background-size:22px 22px;
 }
 .admin-app[data-theme=dark] .admin-tier-row,
 .admin-app[data-theme=dark] .admin-partner-hub-stats span,
 .admin-app[data-theme=dark] .admin-partner-tabs{
   background-color:var(--admin-card);
-  background-image:var(--admin-surface-dots);
+  background-image:var(--admin-surface-lines);
 }
 .admin-app .admin-team-row{border-top:1px solid var(--admin-line)}
 

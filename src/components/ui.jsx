@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef, useId } from "react";
 import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
 
 const messageText = (value) => typeof value === "string" ? value : "Message content unavailable";
@@ -27,12 +27,13 @@ export const AuthIcon = ({ provider }) => {
 };
 
 export const Field = ({ label, children }) => (<label><span className="lbl">{label}</span>{children}</label>);
-export const Toggle = ({ checked, onChange, disabled = false, label, compact = false }) => (
+export const Toggle = ({ checked, onChange, disabled = false, label, compact = false, describedBy }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
     aria-label={label}
+    aria-describedby={describedBy}
     disabled={disabled}
     className={`premium-toggle${checked ? " on" : ""}${compact ? " compact" : ""}`}
     onClick={() => onChange(!checked)}
@@ -40,6 +41,21 @@ export const Toggle = ({ checked, onChange, disabled = false, label, compact = f
     <span><i /></span>
   </button>
 );
+export const ToggleRow = ({ checked, onChange, disabled = false, label, description, stateLabel, compact = false, className = "" }) => {
+  const descriptionId = useId();
+  return (
+    <div className={`toggle-row${compact ? " compact" : ""}${className ? ` ${className}` : ""}`}>
+      <span className="toggle-row-copy">
+        <span className="toggle-row-label">{label}</span>
+        {description && <span className="toggle-row-description" id={descriptionId}>{description}</span>}
+      </span>
+      <span className="toggle-row-control">
+        {stateLabel && <span className="toggle-row-state" aria-hidden="true">{stateLabel}</span>}
+        <Toggle checked={checked} onChange={onChange} disabled={disabled} label={label} compact={compact} describedBy={description ? descriptionId : undefined} />
+      </span>
+    </div>
+  );
+};
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
 export function Sheet({ title, onClose, children }) {

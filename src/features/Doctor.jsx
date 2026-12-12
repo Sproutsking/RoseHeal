@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, Toggle } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
 function CaseRow({ o, s, open }) {
@@ -89,7 +89,7 @@ function NewRequest({ s, user, dispatch, onClose }) {
         {!s.catalogue.length && <p className="note">The lab has not published its test catalogue yet.</p>}
         <Field label="Clinical notes"><textarea className="in" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Symptoms, history" /></Field>
         <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
-        <label className="urgent-toggle"><span>Mark urgent</span><Toggle checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} label="Mark urgent" /></label>
+        <ToggleRow className="urgent-toggle" label="Mark urgent" checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} />
         {!ageValid && <p className="attachment-error" role="alert">Age must be between 0 and 130.</p>}
         <div className="acts"><button onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || !f.tests.length || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
       </div>

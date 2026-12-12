@@ -1743,30 +1743,31 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .legacy-patient-row{grid-template-columns:1fr}
 }
 
-/* Crisp intersecting grid surfaces shared across workspaces and themes. */
-.cl{--surface-grid:url("/roseheal-grid-light.svg")}
-.cl[data-theme=dark]{--surface-grid:url("/roseheal-grid-dark.svg")}
+/* Reuse the app's original dotted surface treatment across themes. */
+.cl{--surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 28%,transparent) 1.15px,transparent 1.7px)}
+.cl[data-theme=dark]{--surface-dots:radial-gradient(circle,color-mix(in srgb,var(--v) 40%,transparent) 1.15px,transparent 1.7px)}
 .cl .entry{
   background-color:var(--page);
-  background-image:var(--surface-grid);
-  background-size:96px 96px;
+  background-image:var(--surface-dots);
+  background-size:24px 24px;
 }
 .cl .entry:before,.cl .entry:after{display:none}
 .cl[data-theme=dark] .entry:before,.cl[data-theme=dark] .entry:after{display:none}
 .cl .gate{
-  background-image:var(--surface-grid);
-  background-size:96px 96px;
+  background-color:var(--page);
+  background-image:var(--surface-dots);
+  background-size:24px 24px;
 }
 .cl .main{
   background-color:var(--page);
-  background-image:var(--surface-grid);
-  background-size:112px 112px;
+  background-image:var(--surface-dots);
+  background-size:24px 24px;
 }
 .cl .main:before{display:none}
 .cl .app .side{
   background-color:var(--bg);
-  background-image:var(--surface-grid);
-  background-size:96px 96px;
+  background-image:var(--surface-dots);
+  background-size:24px 24px;
 }
 .cl .app .hero2,
 .cl .app .stats>div,
@@ -1802,9 +1803,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .app .partner-chart-card,
 .cl .auth button,
 .cl .notification-inbox-item{
-  background-image:var(--surface-grid);
+  background-color:var(--card);
+  background-image:var(--surface-dots);
   background-repeat:repeat;
-  background-size:104px 104px;
+  background-size:24px 24px;
 }
 .cl[data-theme=dark] .app .hero2,
 .cl[data-theme=dark] .app .stats>div,
@@ -1840,7 +1842,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl[data-theme=dark] .app .partner-chart-card,
 .cl[data-theme=dark] .auth button,
 .cl[data-theme=dark] .notification-inbox-item{
-  background-image:var(--surface-grid);
+  background-color:var(--card);
+  background-image:var(--surface-dots);
 }
 .cl .app .hero2:before,.cl .app .hero2:after{display:none}
 .cl .app .task-section{
@@ -1848,10 +1851,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   border:1px solid var(--line);
   border-radius:22px;
   background-color:var(--card);
-  background-image:var(--surface-grid);
-  background-size:104px 104px;
+  background-image:var(--surface-dots);
+  background-size:24px 24px;
 }
-.cl .app .main{background-image:var(--surface-grid)}
+.cl .app .main{background-image:var(--surface-dots)}
 
 .cl .public-hero,
 .cl .public-section,
@@ -1859,9 +1862,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .public-bottom-cta,
 .cl .public-feature-grid article{
   background-color:var(--card);
-  background-image:var(--surface-grid);
+  background-image:var(--surface-dots);
   background-repeat:repeat;
-  background-size:104px 104px;
+  background-size:24px 24px;
 }
 .cl .public-hero,
 .cl .public-section,
@@ -1884,23 +1887,23 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .public-feature-grid article{border-color:var(--line2)}
 
 .admin-app{
-  --admin-surface-grid:url("/roseheal-grid-light.svg");
+  --admin-surface-dots:radial-gradient(circle,color-mix(in srgb,var(--admin-violet) 28%,transparent) 1.15px,transparent 1.7px);
   background-color:var(--admin-canvas);
-  background-image:var(--admin-surface-grid);
-  background-size:112px 112px;
+  background-image:var(--admin-surface-dots);
+  background-size:24px 24px;
 }
 .admin-app[data-theme=dark]{
-  --admin-surface-grid:url("/roseheal-grid-dark.svg");
-  background-image:var(--admin-surface-grid);
+  --admin-surface-dots:radial-gradient(circle,color-mix(in srgb,var(--admin-violet) 40%,transparent) 1.15px,transparent 1.7px);
+  background-image:var(--admin-surface-dots);
 }
 .admin-app .admin-sidebar{
   background-color:#111b31;
-  background-image:var(--admin-surface-grid);
-  background-size:96px 96px;
+  background-image:var(--admin-surface-dots);
+  background-size:24px 24px;
 }
 .admin-app[data-theme=dark] .admin-sidebar{
   background-color:#080e18;
-  background-image:var(--admin-surface-grid);
+  background-image:var(--admin-surface-dots);
 }
 .admin-app .admin-panel,
 .admin-app .admin-metric,
@@ -1912,6 +1915,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app .admin-existing-partner-form,
 .admin-app .admin-doctor-account,
 .admin-app .admin-profile-hero,
+.admin-app .admin-profile-editor,
+.admin-app .admin-profile-account,
 .admin-app .admin-tier-editor,
 .admin-app .doctor-treasury-grid article,
 .admin-app .doctor-settlement-summary span,
@@ -1919,9 +1924,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app .doctor-broadcast-history article,
 .admin-app .admin-profile-details>div,
 .cl .app .partner-chart-card{
-  background-image:var(--admin-surface-grid, var(--surface-grid));
+  background-color:var(--admin-card,var(--card));
+  background-image:var(--admin-surface-dots,var(--surface-dots));
   background-repeat:repeat;
-  background-size:104px 104px;
+  background-size:24px 24px;
 }
 .admin-app .admin-metric:before{display:none}
 .admin-app .admin-team-row{
@@ -1934,8 +1940,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   border:1px solid var(--admin-line);
   border-radius:15px;
   background-color:var(--admin-card);
-  background-image:var(--admin-surface-grid);
-  background-size:104px 104px;
+  background-image:var(--admin-surface-dots);
+  background-size:24px 24px;
 }
 .admin-app .admin-team-person{grid-column:2}
 .admin-app .admin-team-status,
@@ -1957,6 +1963,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app[data-theme=dark] .admin-existing-partner-form,
 .admin-app[data-theme=dark] .admin-doctor-account,
 .admin-app[data-theme=dark] .admin-profile-hero,
+.admin-app[data-theme=dark] .admin-profile-editor,
+.admin-app[data-theme=dark] .admin-profile-account,
 .admin-app[data-theme=dark] .admin-tier-editor,
 .admin-app[data-theme=dark] .doctor-treasury-grid article,
 .admin-app[data-theme=dark] .doctor-settlement-summary span,
@@ -1964,19 +1972,22 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app[data-theme=dark] .doctor-broadcast-history article,
 .admin-app[data-theme=dark] .admin-profile-details>div,
 .admin-app[data-theme=dark] .admin-team-row{
-  background-image:var(--admin-surface-grid);
+  background-color:var(--admin-card);
+  background-image:var(--admin-surface-dots);
 }
 .admin-app .admin-tier-row,
 .admin-app .admin-partner-hub-stats span,
 .admin-app .admin-partner-tabs{
-  background-image:var(--admin-surface-grid);
+  background-color:var(--admin-card);
+  background-image:var(--admin-surface-dots);
   background-repeat:repeat;
-  background-size:104px 104px;
+  background-size:24px 24px;
 }
 .admin-app[data-theme=dark] .admin-tier-row,
 .admin-app[data-theme=dark] .admin-partner-hub-stats span,
 .admin-app[data-theme=dark] .admin-partner-tabs{
-  background-image:var(--admin-surface-grid);
+  background-color:var(--admin-card);
+  background-image:var(--admin-surface-dots);
 }
 .admin-app .admin-team-row{border-top:1px solid var(--admin-line)}
 

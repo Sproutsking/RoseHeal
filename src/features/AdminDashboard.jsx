@@ -5,6 +5,7 @@ import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
 import { rememberAuthReturnPath } from "../lib/authRedirect.js";
+import { getAdminTeamStatus } from "../lib/adminTeam.js";
 import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
 import NotificationInbox from "../components/NotificationInbox.jsx";
 
@@ -27,6 +28,9 @@ function getAdminOperationError(error, fallback) {
   if (error?.code === "PGRST202" && details.includes("admin_list_partner_sites")) {
     return "Partner Access is unavailable because the Supabase platform-controls migration is missing or the API schema cache is stale. Apply supabase/migrations/20261130000000_roseheal_platform_controls.sql to the intended project, reload the PostgREST schema cache, then refresh this dashboard.";
   }
+  if (error?.code === "PGRST202" && details.includes("admin_record_presence")) {
+    return "Live team presence is unavailable. Apply supabase/migrations/20261213000000_admin_team_presence.sql to the intended Supabase project, reload the PostgREST schema cache, then refresh this dashboard.";
+  }
   if (/bucket.*not found|not found.*bucket/i.test(details)) {
     return "Profile photo storage is not configured. Apply supabase/migrations/20261130000000_roseheal_platform_controls.sql to the intended project, then try the upload again.";
   }
@@ -46,6 +50,21 @@ async function getEdgeFunctionError(error, functionName, fallback) {
     return `Could not reach the ${functionName} Edge Function. Confirm it is deployed to this Supabase project and that its APP_URL secret matches this app's origin.`;
   }
   return error?.message || fallback;
+}
+
+function AdminTeamMemberRow({ member, canManageMember, busy, assignableTiers, onAssign, onRemove }) {
+  const status = getAdminTeamStatus(member);
+  return <div className="admin-team-row">
+    <div className="admin-avatar">{member.avatar_url ? <img src={member.avatar_url} alt="" /> : (member.display_name || member.email)?.slice(0, 1).toUpperCase()}</div>
+    <div className="admin-team-person">
+      <b>{member.display_name || member.email}</b>
+      <small>{member.email}{member.mfa_verified ? " · Authenticator enrolled" : ""} · Added {new Date(member.created_at).toLocaleDateString()}</small>
+      <small>{status.detail}</small>
+    </div>
+    <span className={`admin-team-status status-${status.state}`} title={status.detail}><i />{status.label}</span>
+    {canManageMember ? <select className="in admin-tier-select" aria-label={`Tier for ${member.email}`} disabled={busy} value={member.tier_id} onChange={(event) => onAssign(member, event.target.value)}>{assignableTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}</select> : <span className={`tier-chip tier-${member.preset}`}>{member.tier_name}</span>}
+    {canManageMember && <button className="admin-remove" disabled={busy} onClick={() => onRemove(member)}>Remove</button>}
+  </div>;
 }
 
 function AdminSignIn({ client, error, theme, setTheme }) {
@@ -284,6 +303,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [applications, setApplications] = useState([]);
   const [activity, setActivity] = useState([]);
   const [team, setTeam] = useState([]);
+  const [presenceError, setPresenceError] = useState("");
   const [tiers, setTiers] = useState([]);
   const [partnerSites, setPartnerSites] = useState([]);
   const [partnerUsers, setPartnerUsers] = useState([]);
@@ -616,6 +636,44 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (!authorized) return undefined;
+    let active = true;
+    const recordPresence = async () => {
+      try {
+        const { error: rpcError } = await client.rpc("admin_record_presence");
+        if (rpcError) throw rpcError;
+        if (active) setPresenceError("");
+      } catch (caught) {
+        if (active) setPresenceError(getAdminOperationError(caught, "Live team presence could not be updated."));
+      }
+    };
+    const refreshTeam = async () => {
+      if (!context?.can_manage_team) return;
+      try {
+        const { data, error: rpcError } = await client.rpc("admin_list_team");
+        if (rpcError) throw rpcError;
+        if (!active) return;
+        setTeam((current) => {
+          const avatars = new Map(current.map((member) => [member.user_id, member.avatar_url]));
+          return (data || []).map((member) => ({ ...member, avatar_url: avatars.get(member.user_id) || "" }));
+        });
+      } catch (caught) {
+        if (active) setLoadError(getAdminOperationError(caught, "Could not refresh administrator presence."));
+      }
+    };
+    const refresh = async () => {
+      await recordPresence();
+      void refreshTeam();
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 45000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [authorized, client, context?.can_manage_team]);
+
   const loadDoctorOperations = useCallback(async () => {
     if (!context?.can_manage_tiers) return;
     setDoctorOperationsLoading(true);
@@ -741,12 +799,19 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     setLoadError("");
     setNotice("");
     try {
-      const { error: inviteError } = await client.functions.invoke("admin-invite", {
+      const { data: inviteResult, error: inviteError } = await client.functions.invoke("admin-invite", {
         body: { email: inviteEmail.trim(), tierId: inviteTier },
       });
       if (inviteError) throw inviteError;
+      const email = inviteEmail.trim();
       setInviteEmail("");
-      setNotice(`Administrator invitation sent to ${inviteEmail.trim()}.`);
+      setNotice(inviteResult?.existingAccount
+        ? inviteResult.alreadyMember
+          ? `${email} is already on the administrator team. The current tier has not been changed.`
+          : inviteResult.emailVerified
+            ? `Existing account ${email} was added to the administrator team. They can sign in with their current credentials.`
+            : `Existing account ${email} was added, but its email is not confirmed yet. Ask them to verify their existing account before signing in.`
+        : `Administrator invitation sent to ${email}.`);
       await loadData();
     } catch (caught) {
       setLoadError(await getEdgeFunctionError(caught, "admin-invite", "Administrator invitation failed."));
@@ -1106,6 +1171,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <div className="admin-content">
             {error && <p role="alert" className="admin-alert">{error}</p>}
             {loadError && <p role="alert" className="admin-alert">{loadError}</p>}
+            {presenceError && !context.can_manage_team && <p role="status" className="admin-alert">Live team presence could not be updated: {presenceError}</p>}
             {notice && <p role="status" className="admin-notice">{notice}</p>}
             {tab === "overview" && <>
               <section className="admin-welcome"><div><span className="admin-eyebrow">ROSEHEAL CONTROL CENTER</span><h2>Good day, {adminProfile.display_name || context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
@@ -1207,12 +1273,29 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 <div className="admin-tier-list">{tiers.map((tier) => <TierEditor key={tier.id} tier={tier} busy={busyId === tier.id} onSave={updateTier} />)}</div>
               </section>}
               <section className="admin-panel">
-                <div className="admin-panel-heading"><div><span className="admin-eyebrow">CURRENT ADMINS</span><h2>Administrator team</h2></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
-                {team.map((member) => {
-                  const canManageMember = member.user_id !== user.id
-                    && (context.preset === "owner" || PRESET_RANK[member.preset] < PRESET_RANK[context.preset]);
-                  return <div className="admin-team-row" key={member.user_id}><div className="admin-avatar">{member.avatar_url ? <img src={member.avatar_url} alt="" /> : (member.display_name || member.email)?.slice(0, 1).toUpperCase()}</div><div className="admin-team-person"><b>{member.display_name || member.email}</b><small>{member.email} · {member.email_verified ? "Invitation accepted" : "Invitation pending"}{member.mfa_verified ? " · Authenticator enrolled" : ""} · Added {new Date(member.created_at).toLocaleDateString()}</small></div>{canManageMember ? <select className="in admin-tier-select" aria-label={`Tier for ${member.email}`} disabled={Boolean(busyId)} value={member.tier_id} onChange={(event) => assignMemberTier(member, event.target.value)}>{assignableTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}</select> : <span className={`tier-chip tier-${member.preset}`}>{member.tier_name}</span>}{canManageMember && <button className="admin-remove" disabled={Boolean(busyId)} onClick={() => removeMember(member)}>Remove</button>}</div>;
-                })}
+                <div className="admin-panel-heading"><div><span className="admin-eyebrow">CURRENT ADMINS</span><h2>Administrator team</h2><p>Invitation acceptance, sign-in history, and recent dashboard activity.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
+                <div className="admin-team-summary">
+                  <span><b>{team.filter((member) => !member.email_verified).length}</b> invited</span>
+                  <span><b>{team.filter((member) => member.email_verified).length}</b> accepted / confirmed</span>
+                  <span><b>{team.filter((member) => getAdminTeamStatus(member).state === "online").length}</b> online</span>
+                </div>
+                {presenceError && <p className="admin-presence-warning" role="status">Live presence is unavailable. {presenceError}</p>}
+                {team.filter((member) => !member.email_verified).length > 0 && <>
+                  <h3 className="admin-team-group-heading">Invited · awaiting acceptance</h3>
+                  {team.filter((member) => !member.email_verified).map((member) => {
+                    const canManageMember = member.user_id !== user.id
+                      && (context.preset === "owner" || PRESET_RANK[member.preset] < PRESET_RANK[context.preset]);
+                    return <AdminTeamMemberRow key={member.user_id} member={member} canManageMember={canManageMember} busy={Boolean(busyId)} assignableTiers={assignableTiers} onAssign={assignMemberTier} onRemove={removeMember} />;
+                  })}
+                </>}
+                {team.filter((member) => member.email_verified).length > 0 && <>
+                  <h3 className="admin-team-group-heading">Accepted / email confirmed team members</h3>
+                  {team.filter((member) => member.email_verified).map((member) => {
+                    const canManageMember = member.user_id !== user.id
+                      && (context.preset === "owner" || PRESET_RANK[member.preset] < PRESET_RANK[context.preset]);
+                    return <AdminTeamMemberRow key={member.user_id} member={member} canManageMember={canManageMember} busy={Boolean(busyId)} assignableTiers={assignableTiers} onAssign={assignMemberTier} onRemove={removeMember} />;
+                  })}
+                </>}
                 {!team.length && <p className="admin-muted">No additional administrators have been added.</p>}
               </section>
             </>}

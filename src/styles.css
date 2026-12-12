@@ -142,6 +142,8 @@ textarea.in{resize:vertical;min-height:80px}.lbl{display:block;font-size:14px;fo
 .me{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line2);border-radius:999px;padding:4px 14px 4px 4px;cursor:pointer;min-height:44px}.me:hover{border-color:var(--v)}
 .meT{display:grid;text-align:left;line-height:1.2}.meT small{color:var(--ink2);font-size:12px}
 .menu{position:absolute;right:0;top:calc(100% + 8px);min-width:min(280px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:6px;z-index:200;display:grid;box-shadow:0 18px 40px -14px rgba(0,0,0,.45)}
+.workspace-menu-overlay{z-index:1000}
+.workspace-menu-portal{position:fixed;z-index:1001;max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
 .notification-wrap{position:relative}
 .notification-button{position:relative}
 .notification-button em{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border:2px solid var(--page);border-radius:999px;background:var(--bad);color:#fff;font-size:10px;font-style:normal;font-weight:700}
@@ -739,6 +741,18 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-partner-row>div{display:grid;gap:2px}.admin-partner-row>.admin-partner-toggle{display:flex}.admin-partner-row small{color:var(--admin-muted)}
 .admin-team-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--admin-line)}
 .admin-team-person{display:grid;flex:1;min-width:0}.admin-team-person b{overflow:hidden;text-overflow:ellipsis}.admin-team-person small{color:var(--admin-muted)}
+.admin-team-summary{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 16px}
+.admin-team-summary>span{display:flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid var(--admin-line);border-radius:999px;background:var(--admin-canvas);color:var(--admin-muted);font-size:12px}
+.admin-team-summary b{color:var(--admin-ink);font-size:14px}
+.admin-team-group-heading{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--admin-line);font-size:14px}
+.admin-team-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--admin-muted);font-size:12px;font-weight:650}
+.admin-team-status i{width:8px;height:8px;border-radius:50%;background:#a2aab8}
+.admin-team-status.status-invited i{background:#d99527}
+.admin-team-status.status-accepted i{background:#747d90}
+.admin-team-status.status-online i{background:#1b9a67;box-shadow:0 0 0 3px color-mix(in srgb,#1b9a67 14%,transparent)}
+.admin-team-status.status-offline i{background:#a2aab8}
+.admin-presence-warning{padding:10px 12px;border:1px solid #e8c67d;border-radius:10px;background:#fff8e7;color:#76551c;font-size:12px;overflow-wrap:anywhere}
+.admin-presence-warning code{font-size:11px}
 .admin-tier-select{width:auto;min-width:150px;min-height:38px;padding:6px 10px;background:#fff;color:#172239}
 .admin-remove{padding:8px;border:0;background:transparent;color:#a22d3f;font-size:12px;font-weight:700;cursor:pointer}
 .admin-remove:hover{text-decoration:underline}
@@ -1727,4 +1741,278 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .patient-profile-form.compact{grid-template-columns:1fr 100px}
   .patient-profile-form.compact .btn{grid-column:1/-1}
   .legacy-patient-row{grid-template-columns:1fr}
+}
+
+/* Woven, non-gradient surfaces shared across workspaces and themes. */
+.cl{--surface-weave:url("/roseheal-weave-light.svg")}
+.cl[data-theme=dark]{--surface-weave:url("/roseheal-weave-dark.svg")}
+.cl .entry{
+  background-color:var(--page);
+  background-image:var(--surface-weave);
+  background-size:96px 96px;
+}
+.cl .entry:before,.cl .entry:after{display:none}
+.cl[data-theme=dark] .entry:before,.cl[data-theme=dark] .entry:after{display:none}
+.cl .gate{
+  background-image:var(--surface-weave);
+  background-size:96px 96px;
+}
+.cl .main{
+  background-color:var(--page);
+  background-image:var(--surface-weave);
+  background-size:112px 112px;
+}
+.cl .main:before{display:none}
+.cl .app .side{
+  background-color:var(--bg);
+  background-image:var(--surface-weave);
+  background-size:96px 96px;
+}
+.cl .app .hero2,
+.cl .app .stats>div,
+.cl .app .tk,
+.cl .app .lr,
+.cl .app .cs,
+.cl .app .cd,
+.cl .app .cat,
+.cl .app .wallet-hero,
+.cl .app .wallet-summary-grid article,
+.cl .app .wallet-card,
+.cl .app .dashboard-welcome,
+.cl .app .dashboard-metrics article,
+.cl .app .dashboard-daily article,
+.cl .app .dashboard-card,
+.cl .app .profile-hero,
+.cl .app .profile-card,
+.cl .app .patient-registry-card,
+.cl .app .patient-timeline-item,
+.cl .app .patient-timeline-rx,
+.cl .app .selected-patient,
+.cl .app .patient-card-id,
+.cl .app .new-patient-fields,
+.cl .app .request-codes>span,
+.cl .app .attachment-picker,
+.cl .app .attachment-item,
+.cl .app .wallet-transaction,
+.cl .app .earning-record,
+.cl .app .engagement-grid>div,
+.cl .app .profile-account-grid>div,
+.cl .app .cv,
+.cl .app .rx-context,
+.cl .app .partner-chart-card,
+.cl .auth button,
+.cl .notification-inbox-item{
+  background-image:var(--surface-weave);
+  background-repeat:repeat;
+  background-size:104px 104px;
+}
+.cl[data-theme=dark] .app .hero2,
+.cl[data-theme=dark] .app .stats>div,
+.cl[data-theme=dark] .app .tk,
+.cl[data-theme=dark] .app .lr,
+.cl[data-theme=dark] .app .cs,
+.cl[data-theme=dark] .app .cd,
+.cl[data-theme=dark] .app .cat,
+.cl[data-theme=dark] .app .wallet-hero,
+.cl[data-theme=dark] .app .wallet-summary-grid article,
+.cl[data-theme=dark] .app .wallet-card,
+.cl[data-theme=dark] .app .dashboard-welcome,
+.cl[data-theme=dark] .app .dashboard-metrics article,
+.cl[data-theme=dark] .app .dashboard-daily article,
+.cl[data-theme=dark] .app .dashboard-card,
+.cl[data-theme=dark] .app .profile-hero,
+.cl[data-theme=dark] .app .profile-card,
+.cl[data-theme=dark] .app .patient-registry-card,
+.cl[data-theme=dark] .app .patient-timeline-item,
+.cl[data-theme=dark] .app .patient-timeline-rx,
+.cl[data-theme=dark] .app .selected-patient,
+.cl[data-theme=dark] .app .patient-card-id,
+.cl[data-theme=dark] .app .new-patient-fields,
+.cl[data-theme=dark] .app .request-codes>span,
+.cl[data-theme=dark] .app .attachment-picker,
+.cl[data-theme=dark] .app .attachment-item,
+.cl[data-theme=dark] .app .wallet-transaction,
+.cl[data-theme=dark] .app .earning-record,
+.cl[data-theme=dark] .app .engagement-grid>div,
+.cl[data-theme=dark] .app .profile-account-grid>div,
+.cl[data-theme=dark] .app .cv,
+.cl[data-theme=dark] .app .rx-context,
+.cl[data-theme=dark] .app .partner-chart-card,
+.cl[data-theme=dark] .auth button,
+.cl[data-theme=dark] .notification-inbox-item{
+  background-image:var(--surface-weave);
+}
+.cl .app .hero2:before,.cl .app .hero2:after{display:none}
+.cl .app .task-section{
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:22px;
+  background-color:var(--card);
+  background-image:var(--surface-weave);
+  background-size:104px 104px;
+}
+.cl .app .main{background-image:var(--surface-weave)}
+
+.cl .public-hero,
+.cl .public-section,
+.cl .public-about,
+.cl .public-bottom-cta,
+.cl .public-feature-grid article{
+  background-color:var(--card);
+  background-image:var(--surface-weave);
+  background-repeat:repeat;
+  background-size:104px 104px;
+}
+.cl .public-hero,
+.cl .public-section,
+.cl .public-about,
+.cl .public-bottom-cta{
+  border:1px solid var(--line2);
+  border-radius:28px;
+  box-shadow:var(--sh);
+}
+.cl .public-hero{
+  margin-bottom:18px;
+  padding:clamp(24px,4vw,48px);
+}
+.cl .public-section,.cl .public-about,.cl .public-bottom-cta{
+  margin-block:18px;
+  padding-inline:clamp(20px,4vw,36px);
+}
+.cl .public-section{border-top:1px solid var(--line2)}
+.cl .public-bottom-cta{border-top:1px solid var(--line2)}
+.cl .public-feature-grid article{border-color:var(--line2)}
+
+.admin-app{
+  --admin-surface-weave:url("/roseheal-weave-light.svg");
+  background-color:var(--admin-canvas);
+  background-image:var(--admin-surface-weave);
+  background-size:112px 112px;
+}
+.admin-app[data-theme=dark]{
+  --admin-surface-weave:url("/roseheal-weave-dark.svg");
+  background-image:var(--admin-surface-weave);
+}
+.admin-app .admin-sidebar{
+  background-color:#111b31;
+  background-image:url("/roseheal-weave-dark.svg");
+  background-size:96px 96px;
+}
+.admin-app[data-theme=dark] .admin-sidebar{
+  background-color:#080e18;
+  background-image:url("/roseheal-weave-dark.svg");
+}
+.admin-app .admin-panel,
+.admin-app .admin-metric,
+.admin-app .admin-welcome,
+.admin-app .admin-chart-card,
+.admin-app .admin-application,
+.admin-app .admin-partner-hub,
+.admin-app .admin-partner-staff-row,
+.admin-app .admin-existing-partner-form,
+.admin-app .admin-doctor-account,
+.admin-app .admin-profile-hero,
+.admin-app .admin-tier-editor,
+.admin-app .doctor-treasury-grid article,
+.admin-app .doctor-settlement-summary span,
+.admin-app .doctor-settlement-list article,
+.admin-app .doctor-broadcast-history article,
+.admin-app .admin-profile-details>div,
+.cl .app .partner-chart-card{
+  background-image:var(--admin-surface-weave, var(--surface-weave));
+  background-repeat:repeat;
+  background-size:104px 104px;
+}
+.admin-app .admin-metric:before{display:none}
+.admin-app .admin-team-row{
+  margin-top:9px;
+  padding:13px;
+  border:1px solid var(--admin-line);
+  border-radius:15px;
+  background-color:var(--admin-card);
+  background-image:var(--admin-surface-weave);
+  background-size:104px 104px;
+}
+.admin-app[data-theme=dark] .admin-panel,
+.admin-app[data-theme=dark] .admin-metric,
+.admin-app[data-theme=dark] .admin-welcome,
+.admin-app[data-theme=dark] .admin-chart-card,
+.admin-app[data-theme=dark] .admin-application,
+.admin-app[data-theme=dark] .admin-partner-hub,
+.admin-app[data-theme=dark] .admin-partner-staff-row,
+.admin-app[data-theme=dark] .admin-existing-partner-form,
+.admin-app[data-theme=dark] .admin-doctor-account,
+.admin-app[data-theme=dark] .admin-profile-hero,
+.admin-app[data-theme=dark] .admin-tier-editor,
+.admin-app[data-theme=dark] .doctor-treasury-grid article,
+.admin-app[data-theme=dark] .doctor-settlement-summary span,
+.admin-app[data-theme=dark] .doctor-settlement-list article,
+.admin-app[data-theme=dark] .doctor-broadcast-history article,
+.admin-app[data-theme=dark] .admin-profile-details>div,
+.admin-app[data-theme=dark] .admin-team-row{
+  background-image:var(--admin-surface-weave);
+}
+.admin-app .admin-tier-row,
+.admin-app .admin-partner-hub-stats span,
+.admin-app .admin-partner-tabs{
+  background-image:var(--admin-surface-weave);
+  background-repeat:repeat;
+  background-size:104px 104px;
+}
+.admin-app[data-theme=dark] .admin-tier-row,
+.admin-app[data-theme=dark] .admin-partner-hub-stats span,
+.admin-app[data-theme=dark] .admin-partner-tabs{
+  background-image:var(--admin-surface-weave);
+}
+.admin-app .admin-team-row{border-top:1px solid var(--admin-line)}
+
+@media(max-width:760px){
+  .admin-app .admin-team-row{
+    display:grid;
+    grid-template-columns:38px minmax(0,1fr);
+    align-items:center;
+    gap:10px;
+    padding:14px;
+  }
+  .admin-app .admin-team-person{grid-column:2}
+  .admin-app .admin-team-status,
+  .admin-app .admin-tier-select,
+  .admin-app .admin-team-row>.tier-chip,
+  .admin-app .admin-team-row>.admin-remove{
+    grid-column:1/-1;
+    justify-self:start;
+  }
+  .admin-app .admin-tier-select{width:100%;min-width:0}
+}
+@media(max-width:620px){
+  .admin-app .admin-partner-activity-row{
+    grid-template-columns:10px minmax(0,1fr);
+    align-items:start;
+    gap:8px 10px;
+    padding:13px 2px;
+  }
+  .admin-app .admin-partner-activity-row .admin-activity-mark{
+    grid-column:1;
+    grid-row:1/4;
+    margin-top:4px;
+  }
+  .admin-app .admin-partner-activity-row>div,
+  .admin-app .admin-partner-activity-row .admin-partner-org,
+  .admin-app .admin-partner-activity-row time{
+    grid-column:2;
+    grid-row:auto;
+    text-align:left;
+  }
+}
+@media(max-width:480px){
+  .cl .public-hero,.cl .public-section,.cl .public-about,.cl .public-bottom-cta{
+    padding:24px 18px;
+    border-radius:22px;
+  }
+  .admin-app .admin-partner-staff-row,
+  .admin-app .admin-existing-partner-form{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .admin-app .admin-existing-partner-form>.admin-panel-heading{grid-column:1}
+  .cl .app .wallet-summary-grid{grid-template-columns:1fr}
 }

@@ -19,6 +19,18 @@ const json = (body: unknown, status: number, origin: string | null) => new Respo
   },
 );
 
+async function findAuthUserByEmail(admin: ReturnType<typeof createClient>, email: string) {
+  let page = 1;
+  for (;;) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const existing = data.users.find((item) => item.email?.toLowerCase() === email);
+    if (existing) return existing;
+    if (data.nextPage == null) return null;
+    page = data.nextPage;
+  }
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
   if (request.method === "OPTIONS") return json({}, 204, origin);
@@ -85,10 +97,34 @@ Deno.serve(async (request) => {
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: new URL("/admin", appUrl).toString(),
   });
-  if (inviteError || !invited.user) return json({ error: inviteError?.message || "The invitation could not be created." }, 400, origin);
+  let invitedUser = invited?.user || null;
+  let existingAccount = false;
+  if (inviteError) {
+    const duplicateEmail = inviteError.code === "email_exists"
+      || /already been registered|already exists/i.test(inviteError.message);
+    if (!duplicateEmail) return json({ error: inviteError.message || "The invitation could not be created." }, 400, origin);
+    try {
+      invitedUser = await findAuthUserByEmail(admin, email);
+    } catch (caught) {
+      return json({ error: caught instanceof Error ? caught.message : "The existing account could not be looked up." }, 500, origin);
+    }
+    if (!invitedUser) {
+      return json({ error: "This email already has an account, but it could not be located. Refresh the dashboard or contact support." }, 409, origin);
+    }
+    existingAccount = true;
+  }
+  if (!invitedUser) return json({ error: "The invitation could not be created." }, 400, origin);
+
+  if (existingAccount) {
+    const { data: currentTeam, error: teamError } = await caller.rpc("admin_list_team");
+    if (teamError) return json({ error: teamError.message }, 500, origin);
+    if (currentTeam?.some((member: { user_id: string }) => member.user_id === invitedUser.id)) {
+      return json({ invited: false, existingAccount: true, alreadyMember: true, emailVerified: Boolean(invitedUser.email_confirmed_at) }, 200, origin);
+    }
+  }
 
   const { error: assignError } = await caller.rpc("admin_assign_tier", {
-    p_user_id: invited.user.id,
+    p_user_id: invitedUser.id,
     p_tier_id: tierId,
   });
   if (assignError) {
@@ -96,5 +132,5 @@ Deno.serve(async (request) => {
       error: `Administrator access could not be confirmed: ${assignError.message}. The Auth account was not deleted; verify its status before retrying.`,
     }, 500, origin);
   }
-  return json({ invited: true }, 200, origin);
+  return json({ invited: !existingAccount, existingAccount, emailVerified: Boolean(invitedUser.email_confirmed_at) }, 200, origin);
 });

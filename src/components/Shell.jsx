@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NAVS, ROLES } from "../data/config.js";
 import { Avatar, Field, Icon, ToggleRow } from "./ui.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
@@ -9,6 +10,8 @@ import NotificationInbox from "./NotificationInbox.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
+  const [menuPosition, setMenuPosition] = useState(null);
+  const profileButtonRef = useRef(null);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -26,6 +29,33 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   const badge = (k) => (badges[k] > 0 ? <em className="bd">{badges[k]}</em> : null);
   const labels = (i) => (<span className="t"><span className="full">{i.l}</span><span className="short">{i.m}</span></span>);
   const go = (k) => { setSec(k); setMenu(false); };
+  const toggleProfileMenu = () => {
+    if (menu) {
+      setMenu(false);
+      return;
+    }
+    const bounds = profileButtonRef.current?.getBoundingClientRect();
+    if (bounds) setMenuPosition({ top: bounds.bottom + 8, right: Math.max(16, window.innerWidth - bounds.right) });
+    setMenu(true);
+  };
+  useEffect(() => {
+    if (!menu) return undefined;
+    const updateMenuPosition = () => {
+      const bounds = profileButtonRef.current?.getBoundingClientRect();
+      if (bounds) setMenuPosition({ top: bounds.bottom + 8, right: Math.max(16, window.innerWidth - bounds.right) });
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menu]);
   useEffect(() => {
     let active = true;
     getProfileAvatarUrl(client, user.avatarPath).then((url) => {
@@ -117,16 +147,18 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
             <div className="notification-wrap">
               <button className="ic notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} aria-expanded={notificationOpen} onClick={openNotifications}><Icon n="bell" />{unreadCount > 0 && <em>{unreadCount > 99 ? "99+" : unreadCount}</em>}</button>
             </div>
-            <div style={{ position: "relative" }}>
-              <button className="me" onClick={() => setMenu(!menu)} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
-              {menu && (<><div className="ov" onClick={() => setMenu(false)} />
-                <div className="menu" role="menu">
+            <div>
+              <button ref={profileButtonRef} className="me" onClick={toggleProfileMenu} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
+              {menu && menuPosition && createPortal(<>
+                <div className="ov workspace-menu-overlay" onClick={() => setMenu(false)} />
+                <div className="menu workspace-menu-portal" role="menu" style={menuPosition}>
                   <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
                   <WorkspaceLinks client={client} currentPortal={role} />
                   {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
                   <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
                   <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
-                </div></>)}
+                </div>
+              </>, document.body)}
             </div>
           </div>
         </header>

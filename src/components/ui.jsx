@@ -198,7 +198,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
       <section className="cv" aria-label={cur ? `Conversation with ${cur.patient}` : "Conversation"}>
         {cur ? (<>
           <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
-          <div className="rx-context"><span className="context-icon"><Icon n={cur.partnerRole === "lab" ? "flask" : cur.partnerRole === "pharmacy" ? "pill" : "chat"} s={18} /></span><div className="context-copy"><span className="eyebrow">{cur.context ? "CARE TEAM" : "PRESCRIPTION CONTEXT"}</span><b>{cur.context || cur.items?.map((i) => i.drug).join(", ")}</b><span className="muted">{cur.context ? "Secure partner conversation" : cur.items?.map((i) => i.how).join(" · ")}</span></div><span className="context-link">{cur.context ? "Secure" : cur.interim ? "Interim" : "Care plan"}</span></div>
+          {cur.items?.length > 0 && <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((item) => item.drug).join(", ")}</b><span className="muted">{cur.items.map((item) => item.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>}
           <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} />
         </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}
       </section>
@@ -221,19 +221,21 @@ export const DonutChart = ({ items, label = "Total", size = 132 }) => {
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
+  const description = items.map((item) => `${item.label}: ${Math.max(0, Number(item.value) || 0)}`).join(", ");
   return (
-    <div className="chart-donut" aria-label={`${label}: ${total}`}>
-      <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-hidden="true">
-        <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--line)" strokeWidth="10" />
+    <div className="chart-donut" role="img" aria-label={`${label}: ${total}. ${description}`}>
+      <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--line)" strokeWidth="12" />
         {items.map((item) => {
           const value = Math.max(0, Number(item.value) || 0);
           const length = total ? circumference * value / total : 0;
           const dashOffset = -offset;
           offset += length;
-          return <circle key={item.label} cx="60" cy="60" r={radius} fill="none" stroke={item.color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${length} ${circumference - length}`} strokeDashoffset={dashOffset} transform="rotate(-90 60 60)" />;
+          const visibleLength = Math.max(0, length - 3);
+          return <circle key={item.label} cx="60" cy="60" r={radius} fill="none" stroke={item.color} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${visibleLength} ${circumference - visibleLength}`} strokeDashoffset={dashOffset} transform="rotate(-90 60 60)" />;
         })}
       </svg>
-      <div><b>{total}</b><span>{label}</span></div>
+      <div className="chart-donut-center"><b>{total}</b><span>{label}</span></div>
     </div>
   );
 };

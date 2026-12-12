@@ -150,13 +150,15 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
             <div>
               <button ref={profileButtonRef} className="me" onClick={toggleProfileMenu} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
               {menu && menuPosition && createPortal(<>
-                <div className="ov workspace-menu-overlay" onClick={() => setMenu(false)} />
-                <div className={`menu workspace-menu-portal cl app-${role}`} data-theme={theme} role="menu" style={menuPosition}>
-                  <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
-                  <WorkspaceLinks client={client} currentPortal={role} />
-                  {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
-                  <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
-                  <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
+                <div className={`workspace-menu-theme cl app-${role}`} data-theme={theme}>
+                  <div className="ov workspace-menu-overlay" onClick={() => setMenu(false)} />
+                  <div className="menu workspace-menu-portal" role="menu" style={menuPosition}>
+                    <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
+                    <WorkspaceLinks client={client} currentPortal={role} />
+                    {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
+                    <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
+                    <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
+                  </div>
                 </div>
               </>, document.body)}
             </div>

@@ -308,6 +308,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [context, setContext] = useState(initialContext);
   const authorized = Boolean(context?.can_view_dashboard);
   const [tab, setTab] = useState("overview");
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [summary, setSummary] = useState(null);
   const [applications, setApplications] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -374,6 +375,20 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   useEffect(() => {
     setContext(initialContext);
   }, [initialContext]);
+
+  useEffect(() => {
+    if (!navigationOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setNavigationOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [navigationOpen]);
 
   useEffect(() => {
     try {
@@ -1126,12 +1141,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   return (
     <div className={`cl admin-app${compact ? " compact" : ""}`} data-theme={theme}>
       <div className="admin-layout">
-        <aside className="admin-sidebar">
+        {navigationOpen && <button className="admin-drawer-backdrop" aria-label="Close navigation" onClick={() => setNavigationOpen(false)} />}
+        <aside id="admin-navigation" className={`admin-sidebar${navigationOpen ? " is-open" : ""}`}>
           <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
             {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), ...(context.can_manage_tiers ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
-              <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)}>
+              <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => { setTab(item); setNavigationOpen(false); }}>
                 <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
                 <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}</span>
                 {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
@@ -1146,7 +1162,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
         <main className="admin-main">
           <header className="admin-topbar">
-            <div><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+            <div className="admin-topbar-title">
+              <button className="admin-menu-toggle" aria-label={navigationOpen ? "Close navigation" : "Open navigation"} aria-expanded={navigationOpen} aria-controls="admin-navigation" onClick={() => setNavigationOpen((open) => !open)}><Icon n={navigationOpen ? "x" : "menu"} s={20} /></button>
+              <div className="admin-topbar-copy"><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+            </div>
             <div className="admin-topbar-actions">
               <ThemeToggle theme={theme} setTheme={(nextTheme) => {
                 try {

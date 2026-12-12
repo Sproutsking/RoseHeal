@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NAVS, ROLES } from "../data/config.js";
-import { Avatar, Field, Icon } from "./ui.jsx";
+import { Avatar, Field, Icon, Toggle } from "./ui.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
 import SecuritySettings from "../features/SecuritySettings.jsx";
@@ -252,8 +252,8 @@ export function Profile({ role, user, setUser, onSecurityMethodChange, theme, se
         <section className="profile-card profile-security"><SecuritySettings client={client} securityMethod={user.securityMethod} onSecurityMethodChange={onSecurityMethodChange} /></section>
         <section className="profile-card profile-notifications">
           <div className="profile-card-heading"><span className="eyebrow">NOTIFICATIONS</span><h3>Alerts</h3></div>
-          <label className="notification-setting"><span><b>Email notifications</b><small>Workflow alerts by email.</small></span><input type="checkbox" checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("email", event.target.checked)} /></label>
-          <label className="notification-setting"><span><b>Browser push</b><small>Browser permission required.</small></span><input type="checkbox" checked={notificationSettings.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationSettings("push", event.target.checked)} /></label>
+          <label className="notification-setting"><span><b>Email notifications</b><small>Workflow alerts by email.</small></span><Toggle checked={notificationSettings.email_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationSettings("email", value)} label="Email notifications" /></label>
+          <label className="notification-setting"><span><b>Browser push</b><small>Browser permission required.</small></span><Toggle checked={notificationSettings.push_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationSettings("push", value)} label="Browser push" /></label>
           {notificationStatus && <p role="status" className="muted">{notificationStatus}</p>}
         </section>
         <section className="profile-card profile-appearance">

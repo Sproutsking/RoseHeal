@@ -27,6 +27,19 @@ export const AuthIcon = ({ provider }) => {
 };
 
 export const Field = ({ label, children }) => (<label><span className="lbl">{label}</span>{children}</label>);
+export const Toggle = ({ checked, onChange, disabled = false, label, compact = false }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    disabled={disabled}
+    className={`premium-toggle${checked ? " on" : ""}${compact ? " compact" : ""}`}
+    onClick={() => onChange(!checked)}
+  >
+    <span><i /></span>
+  </button>
+);
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
 export function Sheet({ title, onClose, children }) {
@@ -34,38 +47,112 @@ export function Sheet({ title, onClose, children }) {
   return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
 }
 export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner" }) {
-  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const end = useRef(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [rx.chat.length]);
+  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editText, setEditText] = useState(""); const [actionError, setActionError] = useState(""); const end = useRef(null);
+  const serverMessages = rx.chat.map((message) => messageOverrides[message.id] ? { ...message, ...messageOverrides[message.id] } : message).filter((message) => !deletedIds.has(message.id));
+  const combinedMessages = [...new Map([...serverMessages, ...optimisticMessages].map((message) => [message.id, message])).values()];
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [combinedMessages.length, rx.id]);
+  useEffect(() => {
+    setOptimisticMessages([]);
+    setMessageOverrides({});
+    setDeletedIds(new Set());
+    setEditingId(null);
+    setActionError("");
+  }, [rx.id]);
   const go = async (e) => {
     e.preventDefault();
     const text = t.trim();
     if (!text || sending) return;
     setSending(true);
+    setActionError("");
+    if (dispatchType !== "partner-chat") {
+      try {
+        const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } });
+        if (!result) throw new Error("The message could not be sent.");
+        setT("");
+      } catch (caught) {
+        setActionError(caught.message || "The message could not be sent.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    const tempId = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `optimistic-${Date.now()}`;
+    const optimistic = { id: tempId, from: me, text, createdAt: new Date().toISOString(), at: now(), pending: true };
+    setOptimisticMessages((current) => [...current, optimistic]);
+    setT("");
     try {
-      if (await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } })) setT("");
+      const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } });
+      if (!result) throw new Error("The message could not be sent.");
+      setOptimisticMessages((current) => current.map((message) => message.id === tempId
+        ? { ...message, id: typeof result === "string" ? result : tempId, pending: false }
+        : message));
+    } catch (caught) {
+      setOptimisticMessages((current) => current.filter((message) => message.id !== tempId));
+      setActionError(caught.message || "The message could not be sent.");
     } finally {
       setSending(false);
+    }
+  };
+  const saveEdit = async (messageId) => {
+    const text = editText.trim();
+    if (!text) return;
+    setActionError("");
+    const previous = messageOverrides[messageId];
+    setMessageOverrides((current) => ({ ...current, [messageId]: { text, editedAt: new Date().toISOString() } }));
+    setEditingId(null);
+    const result = await dispatch({ type: "partner-chat:edit", id: messageId, text });
+    if (!result) {
+      setMessageOverrides((current) => {
+        const next = { ...current };
+        if (previous) next[messageId] = previous;
+        else delete next[messageId];
+        return next;
+      });
+      setActionError("The message could not be edited.");
+    }
+  };
+  const deleteMessage = async (messageId) => {
+    setActionError("");
+    setDeletedIds((current) => new Set([...current, messageId]));
+    const result = await dispatch({ type: "partner-chat:delete", id: messageId });
+    if (!result) {
+      setDeletedIds((current) => {
+        const next = new Set(current);
+        next.delete(messageId);
+        return next;
+      });
+      setActionError("The message could not be deleted.");
     }
   };
   return (
     <div className={"chat" + (tall ? " tall" : "")}>
       <div className="msgs" role="log" aria-live="polite">
-        {rx.chat.length === 0 && <div className="empty-chat"><span className="ibx"><Icon n="chat" /></span><b>Your conversation starts here</b><span className="muted">Send a message about this prescription.</span></div>}
-        {rx.chat.map((m, i) => {
+        {combinedMessages.length === 0 && <div className="empty-chat"><span className="ibx"><Icon n="chat" /></span><b>Your conversation starts here</b><span className="muted">Send a message to this care team.</span></div>}
+        {combinedMessages.map((m, i) => {
           const day = messageDayLabel(m.createdAt);
-          const previousDay = i > 0 ? messageDayLabel(rx.chat[i - 1].createdAt) : null;
+          const previousDay = i > 0 ? messageDayLabel(combinedMessages[i - 1].createdAt) : null;
           return (
-            <Fragment key={`${m.createdAt || m.at}-${i}`}>
+            <Fragment key={m.id || `${m.createdAt || m.at}-${i}`}>
               {day !== previousDay && <div className="date-divider"><span>{day}</span></div>}
               <div className={"msg" + (m.from === me ? " me" : "")}>
-                <span className="msg-body">{messageText(m.text)}</span>
-                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}</small>
+                {editingId === m.id ? (
+                  <div className="message-edit">
+                    <input className="in" value={editText} onChange={(event) => setEditText(event.target.value)} aria-label="Edit message" />
+                    <button type="button" className="btn sm" disabled={!editText.trim()} onClick={() => saveEdit(m.id)}>Save</button>
+                    <button type="button" className="lnk" onClick={() => setEditingId(null)}>Cancel</button>
+                  </div>
+                ) : <span className="msg-body">{messageText(m.text)}</span>}
+                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
+                {dispatchType === "partner-chat" && m.from === me && editingId !== m.id && (
+                  <div className="message-actions"><button type="button" onClick={() => { setEditingId(m.id); setEditText(m.text); }}>Edit</button><button type="button" onClick={() => deleteMessage(m.id)}>Delete</button></div>
+                )}
               </div>
             </Fragment>
           );
         })}
         <div ref={end} />
       </div>
+      {actionError && <p className="chat-action-error" role="alert">{actionError}</p>}
       <form className="chat-compose" onSubmit={go}>
         <input className="in" value={t} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
         <button type="submit" className="btn send-btn" disabled={!t.trim() || sending} aria-label="Send message"><Icon n="send" s={18} /><span>{sending ? "Sending…" : "Send"}</span></button>
@@ -82,7 +169,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
-        <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{s.rx.length}</span></div>
+        <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{sourceConversations.length}</span></div>
         <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (

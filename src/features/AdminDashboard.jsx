@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTH } from "../data/config.js";
-import { AuthIcon, DonutChart, Icon, MiniBarChart, ThemeToggle } from "../components/ui.jsx";
+import { AuthIcon, DonutChart, Icon, MiniBarChart, ThemeToggle, Toggle } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
@@ -166,7 +166,7 @@ function TierEditor({ tier, busy, onSave }) {
       <fieldset className="admin-capabilities">
         <legend>Capabilities</legend>
         {TIER_CAPABILITIES.map((item) => <label key={item.value}>
-          <input type="checkbox" checked={capabilities.includes(item.value)} disabled={tier.preset === "owner" || !item.editable} onChange={() => toggleCapability(item.value)} />
+          <Toggle compact checked={capabilities.includes(item.value)} disabled={tier.preset === "owner" || !item.editable} onChange={() => toggleCapability(item.value)} label={item.label} />
           <span>{item.label}</span>
         </label>)}
       </fieldset>
@@ -188,7 +188,7 @@ function PartnerSiteEditor({ site, busy, onSave }) {
   }}>
     <div><b>{site.role === "lab" ? "Laboratory" : "Pharmacy"}</b><small>{site.slug}</small></div>
     <label className="admin-partner-name"><span className="sr-only">Partner display name</span><input className="in" value={name} maxLength={100} minLength={2} required onChange={(event) => setName(event.target.value)} /></label>
-    <label className="admin-partner-toggle"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} /><span>{active ? "Active" : "Inactive"}</span></label>
+    <label className="admin-partner-toggle"><Toggle checked={active} onChange={setActive} label={active ? "Deactivate organization" : "Activate organization"} /><span>{active ? "Active" : "Inactive"}</span></label>
     <button className="btn line sm" type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Saving…" : "Save"}</button>
   </form>;
 }
@@ -1349,10 +1349,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "settings" && <section className="admin-panel admin-settings-card">
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">YOUR ADMIN WORKSPACE</span><h2>Settings</h2><p>These preferences affect only this administrator dashboard on this device.</p></div></div>
               <label className="admin-setting-row"><span><b>Appearance</b><small>This theme follows you across RoseHeal portals on this device.</small></span><select className="in admin-tier-select" value={theme} onChange={(event) => updatePreference("carelink.admin.theme", event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
-              <label className="admin-setting-row"><span><b>Compact dashboard</b><small>Use tighter spacing for overview panels and metrics.</small></span><input type="checkbox" checked={compact} onChange={(event) => updatePreference("carelink.admin.compact", String(event.target.checked))} /></label>
+              <label className="admin-setting-row"><span><b>Compact dashboard</b><small>Use tighter spacing for overview panels and metrics.</small></span><Toggle checked={compact} onChange={(value) => updatePreference("carelink.admin.compact", String(value))} label="Compact dashboard" /></label>
               <div className="admin-setting-row"><span><b>Access protection</b><small>Administrator privileges are rechecked every 30 seconds and on return to this tab.</small></span><span className="tier-chip tier-reviewer">Enabled</span></div>
-              <label className="admin-setting-row"><span><b>Email notifications</b><small>Receive generic workflow notifications by email.</small></span><input type="checkbox" checked={notificationPreferences.email_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationPreference("email", event.target.checked)} /></label>
-              <label className="admin-setting-row"><span><b>Browser push notifications</b><small>Requires browser permission and RoseHeal push setup.</small></span><input type="checkbox" checked={notificationPreferences.push_enabled} disabled={notificationBusy} onChange={(event) => updateNotificationPreference("push", event.target.checked)} /></label>
+              <label className="admin-setting-row"><span><b>Email notifications</b><small>Receive generic workflow notifications by email.</small></span><Toggle checked={notificationPreferences.email_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationPreference("email", value)} label="Email notifications" /></label>
+              <label className="admin-setting-row"><span><b>Browser push notifications</b><small>Requires browser permission and RoseHeal push setup.</small></span><Toggle checked={notificationPreferences.push_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationPreference("push", value)} label="Browser push notifications" /></label>
               {notificationError && <p className="admin-alert" role="alert">{notificationError}</p>}
             </section>}
           </div>

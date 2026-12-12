@@ -14,9 +14,12 @@ const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [
     return (Number.isNaN(first) ? Number.POSITIVE_INFINITY : first) - (Number.isNaN(second) ? Number.POSITIVE_INFINITY : second);
   })
   .map((message) => ({
+    id: message.id,
+    senderId: message.sender_id,
     from: message.sender_id === userId ? role : partnerRole,
     text: message.body,
     createdAt: message.created_at,
+    editedAt: message.edited_at,
     at: shortTime(message.created_at),
   }));
 
@@ -88,12 +91,12 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const query = client.from("partner_conversations");
       if (role === "doctor") {
         return query
-          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at)")
+          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at)")
           .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
       }
       return query
-        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at)")
+        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at)")
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
@@ -401,12 +404,27 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "partner-chat": {
-      const { error } = await client.rpc("send_partner_message", {
+      const { data, error } = await client.rpc("send_partner_message", {
         p_conversation_id: action.id,
         p_body: action.msg.text,
       });
       fail(error);
-      return;
+      return data;
+    }
+    case "partner-chat:edit": {
+      const { error } = await client.rpc("update_partner_message", {
+        p_message_id: action.id,
+        p_body: action.text,
+      });
+      fail(error);
+      return true;
+    }
+    case "partner-chat:delete": {
+      const { error } = await client.rpc("delete_partner_message", {
+        p_message_id: action.id,
+      });
+      fail(error);
+      return true;
     }
     case "stock~": {
       const { error } = await client.rpc("adjust_pharmacy_stock", {

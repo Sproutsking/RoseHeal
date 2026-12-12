@@ -2269,3 +2269,99 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cl .app .new-patient-fields{background-color:var(--bg2)}
 .cl .profile-security .security-preferences{background-color:var(--card)}
 .admin-app .admin-partner-hub-stats span{background-color:var(--admin-card)}
+
+.cl .app :is(
+  .wallet-hero,
+  .wallet-summary-grid article,
+  .wallet-card,
+  .dashboard-welcome,
+  .dashboard-metrics article,
+  .dashboard-daily article,
+  .dashboard-card,
+  .profile-hero,
+  .profile-card,
+  .patient-registry-card,
+  .patient-timeline-item,
+  .patient-timeline-rx,
+  .selected-patient,
+  .patient-card-id,
+  .new-patient-fields,
+  .request-codes>span,
+  .attachment-picker,
+  .attachment-item,
+  .wallet-transaction,
+  .earning-record,
+  .engagement-grid>div,
+  .profile-account-grid>div,
+  .rx-context,
+  .partner-chart-card,
+  .auth button,
+  .notification-inbox-item
+) :is(
+  .wallet-hero,
+  .wallet-summary-grid article,
+  .wallet-card,
+  .dashboard-welcome,
+  .dashboard-metrics article,
+  .dashboard-daily article,
+  .dashboard-card,
+  .profile-hero,
+  .profile-card,
+  .patient-registry-card,
+  .patient-timeline-item,
+  .patient-timeline-rx,
+  .selected-patient,
+  .patient-card-id,
+  .new-patient-fields,
+  .request-codes>span,
+  .attachment-picker,
+  .attachment-item,
+  .wallet-transaction,
+  .earning-record,
+  .engagement-grid>div,
+  .profile-account-grid>div,
+  .rx-context,
+  .partner-chart-card,
+  .auth button,
+  .notification-inbox-item
+){
+  background:var(--card);
+}
+
+.admin-app :is(
+  .admin-panel,
+  .admin-chart-card,
+  .admin-partner-hub,
+  .admin-profile-hero,
+  .admin-profile-editor,
+  .admin-profile-account,
+  .admin-tier-editor
+) :is(
+  .admin-application,
+  .admin-team-row,
+  .admin-partner-staff-row,
+  .admin-doctor-account,
+  .admin-profile-details>div,
+  .admin-partner-hub-stats span,
+  .admin-partner-tabs,
+  .admin-tier-row
+){
+  background:var(--admin-card);
+}
+
+.admin-app .admin-profile-details{grid-template-columns:minmax(0,1fr)}
+.admin-app .admin-profile-details>div,
+.admin-app .admin-profile-details>div:last-child{
+  grid-column:1;
+  min-width:0;
+  background:var(--admin-card);
+}
+.admin-app .admin-profile-details b,
+.admin-app .admin-profile-details code{
+  min-width:0;
+  overflow:visible;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+  white-space:normal;
+  word-break:break-word;
+}

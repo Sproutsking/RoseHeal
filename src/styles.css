@@ -987,7 +987,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   -webkit-mask-image:radial-gradient(70% 55% at 100% 0%,#000,transparent 78%);
   mask-image:radial-gradient(70% 55% at 100% 0%,#000,transparent 78%);
 }
-.app .main>*{
+.app .main>:not(.top){
   position:relative;
   z-index:1;
 }

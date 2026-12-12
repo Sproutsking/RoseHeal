@@ -14,6 +14,15 @@ const PRESETS = [
   { value: "reviewer", label: "Reviewer: doctor review" },
   { value: "viewer", label: "Read-only: dashboard access" },
 ];
+const ADMIN_NAV_ICONS = {
+  overview: "chart",
+  applications: "doc",
+  team: "users",
+  "partner-access": "swap",
+  "doctor-operations": "wallet",
+  profile: "user",
+  settings: "shield",
+};
 const PRESET_RANK = { owner: 4, manager: 3, reviewer: 2, viewer: 1 };
 const TIER_CAPABILITIES = [
   { value: "view_dashboard", label: "View dashboard", editable: false },
@@ -1122,8 +1131,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
             {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), ...(context.can_manage_tiers ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
-              <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
-                <span className="admin-nav-dot" />{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}
+              <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)}>
+                <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
+                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}</span>
                 {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
               </button>
             ))}

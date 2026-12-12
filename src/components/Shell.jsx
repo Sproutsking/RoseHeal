@@ -127,7 +127,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   };
   return (
     <div className={`app app-${role}`} data-role={role}>
-      {/* Tablet rail + phone bottom bar. Max five items, profile never in the nav. */}
+      {/* Tablet rail + phone bottom bar. Profile never appears in the nav. */}
       <aside className="side">
         <div className="brandwrap"><span className="mark" /><span className="brandname">RoseHeal</span></div>
         <nav className="nav" aria-label="Main">
@@ -151,7 +151,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
               <button ref={profileButtonRef} className="me" onClick={toggleProfileMenu} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
               {menu && menuPosition && createPortal(<>
                 <div className="ov workspace-menu-overlay" onClick={() => setMenu(false)} />
-                <div className="menu workspace-menu-portal" role="menu" style={menuPosition}>
+                <div className={`menu workspace-menu-portal cl app-${role}`} data-theme={theme} role="menu" style={menuPosition}>
                   <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
                   <WorkspaceLinks client={client} currentPortal={role} />
                   {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}

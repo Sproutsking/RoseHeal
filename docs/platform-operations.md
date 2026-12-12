@@ -29,13 +29,14 @@ This note separates code changes from the production steps that still require pr
 After applying the migration, deploy:
 
 ```sh
+supabase functions deploy admin-invite
 supabase functions deploy partner-invite
 supabase functions deploy notification-delivery
 ```
 
-Keep JWT verification enabled for `partner-invite`. `notification-delivery` intentionally uses a separate worker bearer secret because a scheduled worker is not a user session; never expose that secret to the browser. The existing `admin-invite` function remains deployed separately and its authorization is additionally enforced by database RPCs.
+Keep JWT verification enabled for `admin-invite` and `partner-invite`. `notification-delivery` intentionally uses a separate worker bearer secret because a scheduled worker is not a user session; never expose that secret to the browser. The administrator invitation function's authorization is additionally enforced by database RPCs.
 
-The partner invitation function also requires the existing server-side `APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets. Never use the service-role key in a `VITE_` variable.
+Both invitation functions require the server-side `APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets. `APP_URL` must match the deployed app origin exactly. Never use the service-role key in a `VITE_` variable.
 
 ## Configure notification secrets and providers
 

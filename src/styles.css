@@ -898,6 +898,15 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   z-index:0;
 }
 @media(min-width:640px) and (max-width:1023px){
+  .app{grid-template-columns:104px minmax(0,1fr)}
+  .side{padding:18px 8px;gap:24px}
+  .nav{gap:8px}
+  .nv{flex-direction:column;justify-content:center;gap:5px;min-height:72px;padding:7px 4px;border-radius:14px;text-align:center;font-size:11px;line-height:1.2}
+  .nv .t{display:block;min-width:0}
+  .nv .full{display:block;white-space:normal}
+  .nv .short{display:none}
+  .nv .ib{width:34px;height:34px}
+  .nv .bd{right:5px;top:4px;transform:none}
   .wrap{padding-right:24px;padding-left:24px}
   .public-landing .bar{padding-block:14px}
   .public-hero{min-height:calc(100svh - 82px);gap:clamp(20px,3vw,30px);padding:24px 0}

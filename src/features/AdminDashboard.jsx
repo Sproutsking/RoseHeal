@@ -33,6 +33,21 @@ function getAdminOperationError(error, fallback) {
   return error?.message || fallback;
 }
 
+async function getEdgeFunctionError(error, functionName, fallback) {
+  if (error?.context instanceof Response) {
+    try {
+      const body = await error.context.clone().json();
+      if (typeof body?.error === "string") return body.error;
+    } catch {
+      // Fall back to the SDK error when the response is not JSON.
+    }
+  }
+  if (error?.name === "FunctionsFetchError") {
+    return `Could not reach the ${functionName} Edge Function. Confirm it is deployed to this Supabase project and that its APP_URL secret matches this app's origin.`;
+  }
+  return error?.message || fallback;
+}
+
 function AdminSignIn({ client, error, theme, setTheme }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -734,7 +749,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setNotice(`Administrator invitation sent to ${inviteEmail.trim()}.`);
       await loadData();
     } catch (caught) {
-      setLoadError(caught.message || "Administrator invitation failed.");
+      setLoadError(await getEdgeFunctionError(caught, "admin-invite", "Administrator invitation failed."));
     } finally {
       setBusyId("");
     }

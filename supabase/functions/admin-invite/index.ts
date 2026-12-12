@@ -21,17 +21,17 @@ const json = (body: unknown, status: number, origin: string | null) => new Respo
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") return json({}, 204, origin);
   if (!supabaseUrl || !anonKey || !serviceRoleKey || !appUrl) {
-    return json({ error: "The administrator invitation service is not configured." }, 500, null);
+    return json({ error: "The administrator invitation service is not configured." }, 500, origin);
   }
   let allowedOrigin: string;
   try {
     allowedOrigin = new URL(appUrl).origin;
   } catch {
-    return json({ error: "The administrator invitation service has an invalid app URL." }, 500, null);
+    return json({ error: "The administrator invitation service has an invalid app URL." }, 500, origin);
   }
-  if (origin && allowedOrigin !== origin) return json({ error: "This app origin is not allowed." }, 403, null);
-  if (request.method === "OPTIONS") return json({}, 204, origin);
+  if (origin && allowedOrigin !== origin) return json({ error: "This app origin is not allowed." }, 403, origin);
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
   const authorization = request.headers.get("Authorization");

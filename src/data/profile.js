@@ -53,9 +53,7 @@ export async function uploadProfileAvatar(client, scope, userId, file) {
 
 export async function getProfileAvatarUrl(client, path) {
   if (!path) return "";
-  const { data, error } = await client.storage.from("profile-avatars").createSignedUrl(path, 3600, {
-    transform: { width: 512, height: 512, resize: "cover", quality: 92 },
-  });
+  const { data, error } = await client.storage.from("profile-avatars").createSignedUrl(path, 3600);
   if (error) throw error;
   return data.signedUrl;
 }

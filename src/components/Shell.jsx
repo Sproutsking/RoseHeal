@@ -7,6 +7,7 @@ import { markAllNotificationsRead, saveNotificationPreference } from "../data/no
 import SecuritySettings from "../features/SecuritySettings.jsx";
 import WorkspaceLinks from "./WorkspaceLinks.jsx";
 import NotificationInbox from "./NotificationInbox.jsx";
+import DoctorReferralLink from "./DoctorReferralLink.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
@@ -155,7 +156,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
                   <div className="menu workspace-menu-portal" role="menu" style={menuPosition}>
                     <div className="mh"><Avatar name={user.name} cls="sm" src={avatarUrl} /><div><b>{user.name}</b><small>{user.roleLabel || R.label} · {user.id}</small></div></div>
                     <WorkspaceLinks client={client} currentPortal={role} />
-                    {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
+                    {role === "doctor" && <><DoctorReferralLink client={client} /><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
                     <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
                     <button role="menuitem" className="out signout-button" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
                   </div>

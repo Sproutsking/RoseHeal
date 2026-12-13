@@ -2678,3 +2678,113 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   object-position:center 32%;
   filter:none;
 }
+
+.cl{
+  --page:#11192a;
+  --bg:#11192a;
+  --card:#11192a;
+  --bg2:#17243a;
+  --bg3:#24344e;
+  --ink:#f5f7fc;
+  --ink2:#c0cada;
+  --line:rgba(188,203,227,.18);
+  --line2:rgba(188,203,227,.3);
+  --v:#c0b3ff;
+  --tint:rgba(192,179,255,.16);
+  --grad:linear-gradient(120deg,#8067fa,#428fe8);
+  --sh:0 12px 32px -22px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.035);
+  --scrim:rgba(0,0,0,.78);
+}
+.cl[data-theme=dark]{
+  --page:#080e18;
+  --bg:#080e18;
+  --card:#080e18;
+  --bg2:#121d2d;
+  --bg3:#202f45;
+  --ink:#f5f7fc;
+  --ink2:#c0cada;
+  --line:rgba(188,203,227,.18);
+  --line2:rgba(188,203,227,.3);
+}
+.cl[data-theme=light]{
+  color-scheme:dark;
+}
+.admin-app{
+  --admin-ink:#f5f7fc;
+  --admin-muted:#c0cada;
+  --admin-line:rgba(188,203,227,.2);
+  --admin-canvas:#11192a;
+  --admin-card:#11192a;
+  --admin-violet:#c0b3ff;
+}
+.admin-app[data-theme=dark]{
+  --admin-ink:#f5f7fc;
+  --admin-muted:#c0cada;
+  --admin-line:rgba(188,203,227,.2);
+  --admin-canvas:#080e18;
+  --admin-card:#080e18;
+  --admin-violet:#c0b3ff;
+  color-scheme:dark;
+}
+.admin-app .admin-sidebar{
+  background-color:var(--admin-card);
+  background-image:var(--admin-surface-dots);
+}
+.admin-app .admin-welcome{
+  background:
+    radial-gradient(ellipse at 92% 10%,color-mix(in srgb,var(--admin-violet) 16%,transparent),transparent 40%),
+    linear-gradient(115deg,var(--admin-card) 25%,color-mix(in srgb,var(--admin-violet) 8%,var(--admin-card)) 100%);
+}
+.admin-app .admin-partner-hub{
+  background:
+    radial-gradient(ellipse at 88% 0%,color-mix(in srgb,var(--admin-violet) 17%,transparent),transparent 38%),
+    linear-gradient(125deg,var(--admin-card),color-mix(in srgb,var(--admin-violet) 8%,var(--admin-card)));
+}
+.admin-app .admin-topbar,
+.admin-app .admin-metric,
+.admin-app .admin-panel,
+.admin-app .admin-profile-dropdown{
+  background-color:var(--admin-card);
+}
+.admin-app .admin-metric{
+  background-image:linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 10%,var(--admin-card)),var(--admin-card) 62%);
+}
+.doctor-referral-link{
+  display:grid;
+  gap:7px;
+  padding:8px;
+  border-bottom:1px solid var(--line);
+}
+.doctor-referral-link>button{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  min-height:42px;
+  padding:10px 12px;
+  border:1px solid var(--line2);
+  border-radius:10px;
+  background:var(--bg2);
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+}
+.doctor-referral-link>button:hover:not(:disabled){
+  border-color:var(--v);
+  background:var(--tint);
+}
+.doctor-referral-link>button:disabled{
+  opacity:.6;
+  cursor:wait;
+}
+.doctor-referral-link>.in{
+  min-height:36px;
+  padding:7px 9px;
+  font-size:10px;
+}
+.doctor-referral-link>small{
+  color:var(--ink2);
+  font-size:10px;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}

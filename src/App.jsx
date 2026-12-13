@@ -21,7 +21,6 @@ const getErrorMessage = (error) => error?.message || "Something went wrong. Plea
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
-const DOCTOR_VERIFICATION_REQUIRED = import.meta.env.VITE_DOCTOR_VERIFICATION_REQUIRED !== "false";
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],
   "/partners": ["lab", "pharmacy"],
@@ -135,6 +134,7 @@ export default function App() {
     }
   });
   const [id, setId] = useState("");
+  const [doctorReferralCode] = useState(() => new URLSearchParams(window.location.search).get("ref"));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(client));
@@ -223,28 +223,23 @@ export default function App() {
         const adminAccess = context
           ? { ...context, mfa_required: assurance?.currentLevel !== "aal2" }
           : null;
-        if (!adminAccess) {
-          const { data: currentProfile, error: profileError } = await client
-            .from("profiles")
-            .select("role")
-            .eq("id", authUser.id)
-            .maybeSingle();
-          if (profileError) throw profileError;
-          setWrongPortal(currentProfile?.role || null);
-        }
         setSessionUser(authUser);
         setProfile(null);
         setAdminContext(adminAccess);
-        if (adminAccess) setWrongPortal(null);
+        if (adminAccess) {
+          setWrongPortal(null);
+        } else {
+          const { data: availablePortals, error: portalsError } = await client.rpc("my_available_portals");
+          if (portalsError) throw portalsError;
+          setWrongPortal(availablePortals?.[0]?.portal_key || null);
+        }
         setError(adminAccess ? "" : "This account is not authorized to use the administrator dashboard.");
         return;
       }
 
-      let { data: currentProfile, error: profileError } = await client
-        .from("profiles")
-        .select("*")
-        .eq("id", authUser.id)
-        .maybeSingle();
+      const { data: currentProfile, error: profileError } = await client.rpc("my_portal_profile", {
+        p_role: role,
+      });
       if (profileError) throw profileError;
 
       if (!currentProfile) {
@@ -257,57 +252,12 @@ export default function App() {
           setError("");
           return;
         }
-        if (!DOCTOR_VERIFICATION_REQUIRED) {
-          const { error: registerError } = await client.rpc("register_doctor_without_verification");
-          if (registerError) throw registerError;
-          const { data: createdProfile, error: createdProfileError } = await client
-            .from("profiles")
-            .select("*")
-            .eq("id", authUser.id)
-            .single();
-          if (createdProfileError) throw createdProfileError;
-          setSessionUser(authUser);
-          setProfile(createdProfile);
-          setRole("doctor");
-          setStep("account");
-          setWorkspaceLoading(true);
-          setError("");
-          return;
-        }
         setSessionUser(authUser);
         setProfile(null);
         setRole("doctor");
         setStep("id");
         setError("");
         return;
-      }
-
-      if (!DOCTOR_VERIFICATION_REQUIRED
-        && currentProfile.role === "doctor"
-        && currentProfile.verification_status === "pending") {
-        const { error: activateError } = await client.rpc("register_doctor_without_verification");
-        if (activateError) throw activateError;
-        const { data: activeProfile, error: activeProfileError } = await client
-          .from("profiles")
-          .select("*")
-          .eq("id", authUser.id)
-          .single();
-        if (activeProfileError) throw activeProfileError;
-        currentProfile = activeProfile;
-      }
-
-      if (currentProfile.role !== role) {
-        setSessionUser(authUser);
-        setProfile(currentProfile);
-        setWrongPortal(currentProfile.role);
-        return;
-      }
-
-      if (currentProfile.organization_id) {
-        const { data: organization, error: organizationError } = await client.from("organizations")
-          .select("name").eq("id", currentProfile.organization_id).single();
-        if (organizationError) throw organizationError;
-        currentProfile.organization_name = organization.name;
       }
 
       sessionStorage.removeItem("carelink.requested_role");
@@ -389,7 +339,7 @@ export default function App() {
     } finally {
       if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
     }
-  }, [client, profile, sessionUser]);
+  }, [client, profile, role, sessionUser]);
 
   const scheduleWorkspaceRefresh = useCallback((delay = 180) => {
     window.clearTimeout(workspaceRefreshTimer.current);
@@ -433,9 +383,9 @@ export default function App() {
   }, [client, profile, refreshWorkspace, scheduleWorkspaceRefresh, sessionUser]);
 
   useEffect(() => {
-    if (!client || !profile || !sessionUser || !["lab", "pharmacy"].includes(profile.role)) return undefined;
+    if (!client || !profile || !sessionUser) return undefined;
     const channel = client.channel(`account-access:${sessionUser.id}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${sessionUser.id}` }, () => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "portal_memberships", filter: `user_id=eq.${sessionUser.id}` }, () => {
         loadAccount(sessionUser);
       })
       .subscribe((status) => {
@@ -520,14 +470,14 @@ export default function App() {
     try {
       const { error: registerError } = await client.rpc("register_doctor", {
         p_license_number: id.trim().toUpperCase(),
+        p_referral_code: doctorReferralCode,
       });
       if (registerError) throw registerError;
-      const { data: createdProfile, error: profileError } = await client
-        .from("profiles")
-        .select("*")
-        .eq("id", sessionUser.id)
-        .single();
+      const { data: createdProfile, error: profileError } = await client.rpc("my_portal_profile", {
+        p_role: "doctor",
+      });
       if (profileError) throw profileError;
+      if (!createdProfile) throw new Error("Your doctor application was submitted, but your profile could not be loaded.");
       setProfile(createdProfile);
       setRole("doctor");
       setStep("pending");
@@ -547,7 +497,7 @@ export default function App() {
     sessionStorage.setItem("carelink.requested_role", role);
     const providerId = provider === "Microsoft" ? "azure" : provider.toLowerCase();
     try {
-      const returnPath = authReturnPathForRole(role);
+      const returnPath = authReturnPathForRole(role, doctorReferralCode);
       rememberAuthReturnPath(returnPath);
       const { error: authError } = await client.auth.signInWithOAuth({
         provider: providerId,
@@ -586,12 +536,13 @@ export default function App() {
     setError("");
     sessionStorage.setItem("carelink.requested_role", "doctor");
     try {
-      rememberAuthReturnPath("/doctors");
+      const returnPath = authReturnPathForRole("doctor", doctorReferralCode);
+      rememberAuthReturnPath(returnPath);
       const { error: sendError } = await client.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/doctors`,
+          emailRedirectTo: `${window.location.origin}${returnPath}`,
         },
       });
       if (sendError) throw sendError;
@@ -628,15 +579,13 @@ export default function App() {
     setPendingChecking(true);
     setPendingError("");
     try {
-      const { data: freshProfile, error: profileError } = await client
-        .from("profiles")
-        .select("*")
-        .eq("id", sessionUser.id)
-        .single();
+      const { data: freshProfile, error: profileError } = await client.rpc("my_portal_profile", {
+        p_role: role,
+      });
       if (profileError) throw profileError;
+      if (!freshProfile) throw new Error("Portal access could not be refreshed.");
       setProfile(freshProfile);
       if (freshProfile.verification_status === "active") {
-        setRole(freshProfile.role);
         if (profileRequiresAuthenticator(freshProfile)) {
           const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
           if (assuranceError) throw assuranceError;
@@ -650,7 +599,7 @@ export default function App() {
     } finally {
       setPendingChecking(false);
     }
-  }, [client, profile, sessionUser]);
+  }, [client, profile, role, sessionUser]);
 
   useEffect(() => {
     if (!profile || profile.verification_status !== "pending") return undefined;
@@ -694,9 +643,10 @@ export default function App() {
   };
 
   const updateProfile = async ({ name, avatarPath = profile.avatar_path }) => {
-    const { error: updateError } = await client.from("profiles")
-      .update({ display_name: name.trim(), avatar_path: avatarPath })
-      .eq("id", sessionUser.id);
+    const { error: updateError } = await client.rpc("update_my_portal_profile", {
+      p_display_name: name.trim(),
+      p_avatar_path: avatarPath || null,
+    });
     if (updateError) {
       setWorkspaceError(getErrorMessage(updateError));
       return false;

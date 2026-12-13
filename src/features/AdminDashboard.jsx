@@ -1181,7 +1181,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </button>
               </div>
               <div className="admin-profile-menu">
-              <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar-frame admin-avatar-frame-sm"><Avatar name={adminProfile.display_name || context.tier_name} cls="sm" src={adminAvatarUrl} /></span><span className="admin-identity-role">{context.tier_name}</span></button>
+              <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar name={adminProfile.display_name || context.tier_name} cls="sm" src={adminAvatarUrl} /><span className="admin-identity-role">{context.tier_name}</span></button>
               {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
               </div>
             </div>
@@ -1444,7 +1444,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "profile" && <section className="admin-profile-page">
               <div className="admin-profile-hero">
                 <div className="admin-profile-identity">
-                  <span className="admin-avatar-frame admin-avatar-frame-lg"><Avatar name={adminProfile.display_name || context.tier_name} cls="lg" src={adminAvatarUrl} /></span>
+                  <Avatar name={adminProfile.display_name || context.tier_name} cls="lg" src={adminAvatarUrl} />
                   <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminProfile.display_name || context.tier_name}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
                 </div>
                 <label className="btn line attachment-control">{profilePhotoBusy ? "Uploading…" : "Update photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label>

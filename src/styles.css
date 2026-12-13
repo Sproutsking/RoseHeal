@@ -2754,10 +2754,44 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .admin-app .admin-metric{
   background-image:linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 10%,var(--admin-card)),var(--admin-card) 62%);
 }
+.admin-app[data-theme=light] .admin-sidebar{
+  border-right:1px solid var(--admin-line);
+  background:#fff;
+  background-image:none;
+  color:var(--admin-ink);
+  box-shadow:4px 0 18px -18px rgba(23,34,57,.35);
+}
+.admin-app[data-theme=light] .admin-sidebar-label,
+.admin-app[data-theme=light] .admin-sidebar-bottom{
+  color:var(--admin-muted);
+}
+.admin-app[data-theme=light] .admin-nav button{
+  color:#53647b;
+}
+.admin-app[data-theme=light] .admin-nav button:hover{
+  background:#f3f1ff;
+  color:#3e32a6;
+}
+.admin-app[data-theme=light] .admin-nav button.active{
+  border-color:#e4defb;
+  background:linear-gradient(100deg,#eeeaff,#f6f5ff);
+  color:#3e32a6;
+  box-shadow:inset 3px 0 #6547e8,0 6px 16px -16px rgba(62,50,166,.4);
+}
+.admin-app[data-theme=light] .admin-nav-dot{
+  background:#aab4c5;
+}
+.admin-app[data-theme=light] .admin-nav button.active .admin-nav-dot{
+  background:#6547e8;
+  box-shadow:0 0 10px rgba(101,71,232,.4);
+}
+.admin-app[data-theme=light] .admin-sidebar-bottom .btn:not(.signout-button){
+  color:var(--admin-ink);
+}
 @media(max-width:760px){
-  .admin-app .admin-sidebar{
+  .admin-app[data-theme=light] .admin-sidebar{
     border-right:0;
-    border-bottom:1px solid rgba(255,255,255,.16);
+    border-bottom:1px solid var(--admin-line);
   }
 }
 .doctor-referral-link{

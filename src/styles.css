@@ -2680,20 +2680,21 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 }
 
 .cl{
-  --page:#11192a;
-  --bg:#11192a;
-  --card:#11192a;
-  --bg2:#17243a;
-  --bg3:#24344e;
-  --ink:#f5f7fc;
-  --ink2:#c0cada;
-  --line:rgba(188,203,227,.18);
-  --line2:rgba(188,203,227,.3);
-  --v:#c0b3ff;
-  --tint:rgba(192,179,255,.16);
+  --page:#eaf0fb;
+  --bg:#fff;
+  --card:#f1f4ff;
+  --bg2:#e7eefb;
+  --bg3:#dce6f6;
+  --ink:#141c2e;
+  --ink2:#4c5870;
+  --line:rgba(25,36,59,.13);
+  --line2:rgba(25,36,59,.22);
+  --v:#5d46d8;
+  --tint:rgba(93,70,216,.1);
   --grad:linear-gradient(120deg,#8067fa,#428fe8);
-  --sh:0 12px 32px -22px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.035);
-  --scrim:rgba(0,0,0,.78);
+  --sh:0 1px 2px rgba(24,26,70,.025),0 10px 24px -18px rgba(38,39,111,.22);
+  --scrim:rgba(13,13,33,.36);
+  color-scheme:light;
 }
 .cl[data-theme=dark]{
   --page:#080e18;
@@ -2705,17 +2706,20 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   --ink2:#c0cada;
   --line:rgba(188,203,227,.18);
   --line2:rgba(188,203,227,.3);
-}
-.cl[data-theme=light]{
+  --v:#c0b3ff;
+  --tint:rgba(192,179,255,.16);
+  --grad:linear-gradient(120deg,#8067fa,#428fe8);
+  --sh:0 12px 32px -22px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.035);
+  --scrim:rgba(0,0,0,.78);
   color-scheme:dark;
 }
 .admin-app{
-  --admin-ink:#f5f7fc;
-  --admin-muted:#c0cada;
-  --admin-line:rgba(188,203,227,.2);
-  --admin-canvas:#11192a;
-  --admin-card:#11192a;
-  --admin-violet:#c0b3ff;
+  --admin-ink:#172239;
+  --admin-muted:#53647b;
+  --admin-line:#d8e0ec;
+  --admin-canvas:#e9effb;
+  --admin-card:#f0f2ff;
+  --admin-violet:#5d46d8;
 }
 .admin-app[data-theme=dark]{
   --admin-ink:#f5f7fc;
@@ -2727,6 +2731,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   color-scheme:dark;
 }
 .admin-app .admin-sidebar{
+  border-right:1px solid rgba(255,255,255,.16);
   background-color:var(--admin-card);
   background-image:var(--admin-surface-dots);
 }
@@ -2748,6 +2753,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 }
 .admin-app .admin-metric{
   background-image:linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 10%,var(--admin-card)),var(--admin-card) 62%);
+}
+@media(max-width:760px){
+  .admin-app .admin-sidebar{
+    border-right:0;
+    border-bottom:1px solid rgba(255,255,255,.16);
+  }
 }
 .doctor-referral-link{
   display:grid;

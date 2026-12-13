@@ -2391,7 +2391,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .admin-profile-hero,
   .admin-profile-editor,
   .admin-profile-account,
-  .admin-tier-editor
+  .admin-tier-editor,
+  .admin-existing-partner-form
 ) :is(
   .admin-application,
   .admin-team-row,
@@ -2497,4 +2498,132 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 
 @media(max-width:639px){
   .cl .app .top .meT{display:none}
+}
+
+.admin-avatar-frame{
+  position:relative;
+  display:block;
+  flex:none;
+  overflow:hidden;
+  contain:paint;
+  aspect-ratio:1;
+  border-radius:50%;
+  line-height:0;
+}
+.admin-avatar-frame-sm{width:34px;height:34px}
+.admin-avatar-frame-lg{width:84px;height:84px}
+.admin-avatar-frame>.av{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:100%;
+  max-height:100%;
+  flex:none;
+  border-radius:inherit;
+  box-shadow:none;
+}
+.admin-avatar-frame>.av>img{
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:100%;
+  max-height:100%;
+  border-radius:inherit;
+  object-fit:cover;
+}
+
+.cl .app :is(
+  .hero2,
+  .col,
+  .task-section,
+  .stats,
+  .tk,
+  .lr,
+  .cs,
+  .cd,
+  .cat,
+  .wallet-hero,
+  .wallet-card,
+  .wallet-layout,
+  .dashboard-welcome,
+  .dashboard-card,
+  .profile-hero,
+  .profile-card,
+  .patient-card-id,
+  .patient-timeline-item,
+  .partner-chart-card,
+  .admin-panel,
+  .admin-welcome,
+  .admin-chart-card,
+  .admin-partner-hub,
+  .admin-profile-hero,
+  .admin-profile-editor,
+  .admin-profile-account,
+  .admin-tier-editor
+) :is(
+  article,
+  [class*="-card"],
+  [class*="-metric"],
+  [class*="-tile"],
+  [class*="-summary"],
+  [class*="-hub"],
+  [class*="-account"],
+  [class*="-team-row"],
+  [class*="-staff-row"],
+  [class*="-tier-row"],
+  [class*="-activity-row"],
+  [class*="-partner-row"],
+  [class*="-compact-row"],
+  .admin-existing-partner-form,
+  [class*="-profile-details"]>div,
+  [class*="-hub-stats"]>span,
+  .earning-row,
+  .patient-timeline-result,
+  .wallet-reserve,
+  .wallet-balance
+){
+  background:var(--card);
+}
+
+.admin-app :is(
+  .admin-panel,
+  .admin-welcome,
+  .admin-chart-card,
+  .admin-partner-hub,
+  .admin-profile-hero,
+  .admin-profile-editor,
+  .admin-profile-account,
+  .admin-tier-editor,
+  .admin-metric,
+  .admin-existing-partner-form
+) :is(
+  article,
+  [class*="-card"],
+  [class*="-metric"],
+  [class*="-tile"],
+  [class*="-summary"],
+  [class*="-hub"],
+  [class*="-account"],
+  [class*="-team-row"],
+  [class*="-staff-row"],
+  [class*="-tier-row"],
+  [class*="-activity-row"],
+  [class*="-partner-row"],
+  [class*="-compact-row"],
+  .admin-existing-partner-form,
+  [class*="-profile-details"]>div,
+  [class*="-hub-stats"]>span,
+  .earning-row,
+  .patient-timeline-result,
+  .wallet-reserve,
+  .wallet-balance
+){
+  background:var(--admin-card);
 }

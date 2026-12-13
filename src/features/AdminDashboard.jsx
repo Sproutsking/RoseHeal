@@ -333,6 +333,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [compact, setCompact] = useState(false);
   const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
   const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
+  const adminDisplayName = adminProfile.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || "Administrator";
   const [profileSaving, setProfileSaving] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -1130,7 +1131,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           ? <div className="entry admin-entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header><div className="solo"><section className="gate">
             <span className="pill lg">Restricted access</span><h2 className="serif">Not an administrator</h2>
             <p className="note">This account has no administrator tier. Portal links and team invitations never grant administrator access on their own.</p>
-            <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>
+            <button className="btn signout-button" style={{ marginTop: 20 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
             {error && <p role="alert" className="st warn">{error}</p>}
           </section></div></div></div>
           : <AdminSignIn client={client} error={error} theme={theme} setTheme={setTheme} />}
@@ -1155,8 +1156,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             ))}
           </nav>
           <div className="admin-sidebar-bottom">
-            <span>{user.email}</span>
-            <button className="btn line" onClick={onSignOut}>Sign out</button>
+            <button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
           </div>
         </aside>
 
@@ -1181,8 +1181,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </button>
               </div>
               <div className="admin-profile-menu">
-              <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar name={adminProfile.display_name || context.tier_name} cls="sm" src={adminAvatarUrl} /><span className="admin-identity-role">{context.tier_name}</span></button>
-              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
+              <button className="admin-identity" aria-label={`Profile menu, ${adminDisplayName}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar name={adminDisplayName} cls="sm" src={adminAvatarUrl} /><span className="admin-identity-role">{context.tier_name}</span></button>
+              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><Avatar name={adminDisplayName} cls="sm" src={adminAvatarUrl} /><div className="admin-profile-summary-copy"><b>{adminDisplayName}</b><span className="admin-profile-role-chip">{context.tier_name}</span></div></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}><Icon n="chart" s={17} /><span>Admin dashboard</span></button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}><Icon n="user" s={17} /><span>My profile</span></button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}><Icon n="shield" s={17} /><span>Settings</span></button><button role="menuitem" className="signout-button" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}><Icon n="logout" s={17} /><span>Sign out</span></button></div></>}
               </div>
             </div>
           </header>
@@ -1444,8 +1444,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "profile" && <section className="admin-profile-page">
               <div className="admin-profile-hero">
                 <div className="admin-profile-identity">
-                  <Avatar name={adminProfile.display_name || context.tier_name} cls="lg" src={adminAvatarUrl} />
-                  <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminProfile.display_name || context.tier_name}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
+                  <Avatar name={adminDisplayName} cls="lg" src={adminAvatarUrl} />
+                  <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminDisplayName}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
                 </div>
                 <label className="btn line attachment-control">{profilePhotoBusy ? "Uploading…" : "Update photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label>
               </div>

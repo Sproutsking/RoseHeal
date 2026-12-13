@@ -157,7 +157,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
                     <WorkspaceLinks client={client} currentPortal={role} />
                     {role === "doctor" && <><button role="menuitem" onClick={() => go("wallet")}><Icon n="wallet" s={18} />Wallet</button><button role="menuitem" onClick={() => go("dashboard")}><Icon n="chart" s={18} />Dashboard</button></>}
                     <button role="menuitem" onClick={() => go("profile")}><Icon n="user" s={18} />Profile</button>
-                    <button role="menuitem" className="out" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
+                    <button role="menuitem" className="out signout-button" onClick={exit}><Icon n="logout" s={18} />Sign out</button>
                   </div>
                 </div>
               </>, document.body)}

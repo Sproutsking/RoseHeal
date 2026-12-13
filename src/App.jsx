@@ -15,7 +15,7 @@ import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } fr
 import { shouldReloadAccount } from "./lib/authSession.js";
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getSupabaseClient } from "./lib/supabase.js";
-import { ThemeToggle } from "./components/ui.jsx";
+import { Icon, ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
@@ -38,7 +38,7 @@ function Notice({ title, children, onSignOut, onCheck, checking, error, theme, s
         <p className="sub">{children}</p>
         {error && <p className="st warn" role="alert">{error}</p>}
         {onCheck && <button className="btn wide" style={{ marginTop: 16 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check access status"}</button>}
-        {onSignOut && <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>}
+        {onSignOut && <button className="btn signout-button" style={{ marginTop: 20 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>}
       </section></div>
     </div></div></div>
   );
@@ -73,7 +73,7 @@ function PortalAccessNotice({ accountRole, route, email, theme, setTheme, onSwit
           <h2 className="serif">You’re signed in to a different portal</h2>
           <p className="sub">{email} is signed in as {accountLabel}, which is not authorized for this {portalLabel} portal.</p>
           {error && <p className="st warn" role="alert">{error}</p>}
-          <button className="btn wide" style={{ marginTop: 22 }} onClick={onSwitchAccount}>Sign out and switch account</button>
+          <button className="btn wide signout-button" style={{ marginTop: 22 }} onClick={onSwitchAccount}><Icon n="logout" s={18} />Sign out and switch account</button>
         </section></div>
       </div></div>
     </div>
@@ -92,7 +92,7 @@ function VerificationPending({ email, error, checking, onCheck, onSignOut, theme
           <p className="note" style={{ marginTop: 16 }}>{email}</p>
           {error && <p role="alert" className="st warn">{error}</p>}
           <button className="btn wide" style={{ marginTop: 20 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check verification status"}</button>
-          <button className="btn line wide" style={{ marginTop: 10 }} onClick={onSignOut}>Sign out</button>
+          <button className="btn wide signout-button" style={{ marginTop: 10 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
         </section></div>
       </div></div>
     </div>

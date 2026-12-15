@@ -19,6 +19,18 @@ const response = (body: unknown, status: number, origin: string | null) => new R
   },
 );
 
+async function findAuthUserByEmail(admin: ReturnType<typeof createClient>, email: string) {
+  let page = 1;
+  for (;;) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const existing = data.users.find((item) => item.email?.toLowerCase() === email);
+    if (existing) return existing;
+    if (data.nextPage == null) return null;
+    page = data.nextPage;
+  }
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
   if (!supabaseUrl || !anonKey || !serviceRoleKey || !appUrl) {
@@ -71,12 +83,32 @@ Deno.serve(async (request) => {
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: new URL(`/partners?role=${role}`, appUrl).toString(),
   });
-  if (inviteError || !invited.user) {
-    return response({ error: inviteError?.message || "The partner invitation could not be created." }, 400, origin);
+  let invitedUser = invited?.user || null;
+  let existingAccount = false;
+  if (inviteError) {
+    const duplicateEmail = inviteError.code === "email_exists"
+      || /already been registered|already exists/i.test(inviteError.message);
+    if (!duplicateEmail) {
+      return response({ error: inviteError.message || "The partner invitation could not be created." }, 400, origin);
+    }
+    try {
+      invitedUser = await findAuthUserByEmail(admin, email);
+    } catch (caught) {
+      return response({
+        error: caught instanceof Error ? caught.message : "The existing account could not be looked up.",
+      }, 500, origin);
+    }
+    if (!invitedUser) {
+      return response({ error: "This email already has an account, but it could not be located." }, 409, origin);
+    }
+    existingAccount = true;
+  }
+  if (!invitedUser) {
+    return response({ error: "The partner invitation could not be created." }, 400, origin);
   }
 
   const { error: provisionError } = await caller.rpc("admin_provision_partner", {
-    p_user_id: invited.user.id,
+    p_user_id: invitedUser.id,
     p_role: role,
     p_display_name: displayName,
   });
@@ -85,5 +117,5 @@ Deno.serve(async (request) => {
       error: `Partner access could not be confirmed: ${provisionError.message}. The Auth account was not deleted; verify its status before retrying.`,
     }, 500, origin);
   }
-  return response({ invited: true }, 200, origin);
+  return response({ invited: !existingAccount, existingAccount }, 200, origin);
 });

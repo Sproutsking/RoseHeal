@@ -6,17 +6,26 @@ const ALLOWED_RETURN_PATHS = new Set([
   "/partners?role=pharmacy",
   "/admin",
 ]);
+const DOCTOR_REFERRAL_PATH = /^\/doctors\?ref=[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const AUTH_QUERY_KEYS = ["code", "error", "error_description", "error_code", "token_hash", "type"];
 
-export function authReturnPathForRole(role) {
-  if (role === "doctor") return "/doctors";
+function isAllowedReturnPath(path) {
+  return ALLOWED_RETURN_PATHS.has(path) || DOCTOR_REFERRAL_PATH.test(path);
+}
+
+export function authReturnPathForRole(role, referralCode = null) {
+  if (role === "doctor") {
+    return DOCTOR_REFERRAL_PATH.test(`/doctors?ref=${referralCode}`)
+      ? `/doctors?ref=${referralCode}`
+      : "/doctors";
+  }
   if (role === "lab" || role === "pharmacy") return `/partners?role=${role}`;
   if (role === "admin") return "/admin";
   throw new Error("Cannot determine the RoseHeal sign-in return path.");
 }
 
 export function rememberAuthReturnPath(path, storage = window.localStorage, now = Date.now()) {
-  if (!ALLOWED_RETURN_PATHS.has(path)) throw new Error("The requested RoseHeal sign-in return path is invalid.");
+  if (!isAllowedReturnPath(path)) throw new Error("The requested RoseHeal sign-in return path is invalid.");
   storage.setItem(RETURN_PATH_KEY, JSON.stringify({ path, expiresAt: now + RETURN_PATH_TTL_MS }));
 }
 
@@ -47,7 +56,7 @@ export function restoreAuthReturnUrl(location, storage = window.localStorage, no
   }
   if (!destination
     || typeof destination !== "object"
-    || !ALLOWED_RETURN_PATHS.has(destination.path)
+    || !isAllowedReturnPath(destination.path)
     || !Number.isFinite(destination.expiresAt)
     || destination.expiresAt < now) {
     storage.removeItem(RETURN_PATH_KEY);

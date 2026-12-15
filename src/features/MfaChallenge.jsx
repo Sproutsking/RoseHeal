@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ThemeToggle } from "../components/ui.jsx";
+import { Icon, ThemeToggle } from "../components/ui.jsx";
 
 export default function MfaChallenge({ client, onVerified, onSignOut, externalError, theme, setTheme }) {
   const [code, setCode] = useState("");
@@ -40,7 +40,7 @@ export default function MfaChallenge({ client, onVerified, onSignOut, externalEr
       {externalError && <p className="attachment-error" role="alert">{externalError}</p>}
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <button className="btn wide" type="submit" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button>
-      <button className="lnk" type="button" onClick={onSignOut}>Sign out</button>
+      <button className="btn wide signout-button" type="button" onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
     </form></div></div></div>
   );
 }

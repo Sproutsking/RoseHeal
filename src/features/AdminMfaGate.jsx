@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ThemeToggle } from "../components/ui.jsx";
+import { Icon, ThemeToggle } from "../components/ui.jsx";
 
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 
@@ -135,7 +135,7 @@ export default function AdminMfaGate({ client, onVerified, onSignOut, externalEr
               </form>
             )}
             {(externalError || error) && <p role="alert" className="st warn">{error || externalError}</p>}
-            <button type="button" className="lnk" disabled={busy} onClick={onSignOut}>Sign out</button>
+            <button type="button" className="btn wide signout-button" disabled={busy} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
           </section></div>
         </div>
       </div>

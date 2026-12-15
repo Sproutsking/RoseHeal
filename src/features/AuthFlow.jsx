@@ -52,7 +52,7 @@ export default function AuthFlow({
         )}
         {step === "id" && role && (
           <div className="solo"><div className="gate">
-            <div className="gtop"><button className="ghost" onClick={onSignOut}>Sign out</button><div className="dots" aria-label="Step 2 of 2"><i className="on" /><i className="on" /></div></div>
+            <div className="gtop"><button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={17} />Sign out</button><div className="dots" aria-label="Step 2 of 2"><i className="on" /><i className="on" /></div></div>
             <span className="pill lg"><Icon n={role.icon} s={16} />{role.label} mode</span>
             <h2 className="serif">Complete your registration</h2>
             <p className="note">Signed in as {userEmail}. Your email is verified.</p>

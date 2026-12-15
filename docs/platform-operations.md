@@ -6,6 +6,9 @@ This note separates code changes from the production steps that still require pr
 
 - `/` is a public RoseHeal overview with only a doctor registration CTA. The doctor link opens `/doctors`; partner and admin entries are not advertised there.
 - `/partners` remains invitation-only. The CEO dashboard can invite individual Fastgate or Albany staff, view their last sign-in, edit their display name, suspend/reactivate accounts, rename organizations, and activate/deactivate partner workspaces. Inactive partner accounts cannot access workflows.
+- Doctor, laboratory, pharmacy, and Admin access are stored as independent memberships on one Auth identity. The portal selected by the browser is only a context selector; database functions and RLS still require a matching active membership. Only an MFA-verified owner can grant partner or Admin access.
+- Removing a clinical workspace membership revokes only that role and preserves the shared Auth identity, medical history, and any other portal memberships.
+- Active, approved doctors can copy a unique referral link from the profile menu. It records referral attribution only. Applicants must verify email, provide an MDCN registration number, and receive Admin approval before doctor access becomes active.
 - Partner activity is recorded for diagnostic-request status changes, results release, pharmacy prescription status changes and messages, catalogue changes, and stock changes. The CEO-only Activity log shows actor, organization, action, and timestamp; it deliberately excludes patient details, clinical notes, message content, and result values. The log starts collecting entries after this migration is applied.
 - A device-wide light/dark preference and theme switch are available on the public landing page, portal entry/security screens, doctor and partner workspaces, and Admin.
 - The database migration makes admin team invitations, removals, tier assignments, tier creation/edits, partner provisioning, and partner activation CEO-only, guarded by Admin MFA. Non-owner tiers cannot grant themselves team or tier management. Doctor-review and audit-view permissions can be delegated separately.
@@ -18,13 +21,15 @@ This note separates code changes from the production steps that still require pr
 
 ## Apply database changes
 
-1. Review `supabase/migrations/20261130000000_roseheal_platform_controls.sql`, `supabase/migrations/20261204000000_doctor_patient_registry.sql`, `supabase/migrations/20261213000000_admin_team_presence.sql`, and any other later forward-only fixes.
+1. Review `supabase/migrations/20261130000000_roseheal_platform_controls.sql`, `supabase/migrations/20261204000000_doctor_patient_registry.sql`, `supabase/migrations/20261213000000_admin_team_presence.sql`, `supabase/migrations/20261214000000_multi_portal_memberships_and_doctor_referrals.sql`, and any other later forward-only fixes.
 2. Apply all unapplied migrations to the intended Supabase project, in timestamp order, only after backing up the database and confirming the target project. These migrations are not applied to production by this code change.
    The platform-controls migration defines `admin_list_partner_sites()` and creates the private `profile-avatars` bucket, its 5 MB image restrictions, and its access policies. If Admin shows a `PGRST202` error for `admin_list_partner_sites` or profile uploads report that the bucket is missing, verify that this migration ran successfully in the same project used by the app. After applying it, refresh PostgREST's schema cache with `NOTIFY pgrst, 'reload schema';` if the RPC is still not visible, then refresh the dashboard.
 3. Confirm the migration completes, the notification table is in the `supabase_realtime` publication, and the CEO has an enrolled, verified TOTP factor.
-4. Existing partner organizations are inactive unless already activated. Use the CEO dashboard’s Partner access → Organizations section to activate them only after the partner is approved. Then invite individual staff from Staff accounts; do not share credentials.
-5. Test CEO and non-CEO accounts separately: team-management RPCs must fail for every non-owner tier, and doctor review must follow the configured capability. Verify that only the CEO can list, activate, or suspend partner staff and read the partner activity log.
-6. After applying the team-presence migration, verify that an Admin visiting the dashboard becomes online, goes offline within two minutes after leaving, and that accepted accounts with no recorded dashboard heartbeat show their last sign-in instead.
+4. Existing partner organizations are inactive unless already activated. Use the CEO dashboard’s Partner access → Organizations section to activate them only after the partner is approved. Then invite individual staff from Staff accounts; do not share credentials. When inviting an existing Auth user, confirm only the requested role and organization were added.
+5. Test CEO and non-CEO accounts separately: team-management RPCs must fail for every non-owner tier, and doctor review must follow the configured capability. Verify that only the CEO can list, activate, suspend, or invite partner staff and read the partner activity log.
+6. Test one Auth user with doctor, lab, pharmacy, and Admin memberships. Confirm each portal link opens only its corresponding authorized workspace, removing or suspending one membership does not grant another role, and changing the URL or client portal context cannot bypass RLS.
+7. Test a doctor's referral link from a separate account: referral attribution should be stored, but email verification, MDCN submission, and Admin approval must still be required. Confirm pending/suspended doctors cannot generate or use a referral link.
+8. After applying the team-presence migration, verify that an Admin visiting the dashboard becomes online, goes offline within two minutes after leaving, and that accepted accounts with no recorded dashboard heartbeat show their last sign-in instead.
 
 ## Deploy Edge Functions
 
@@ -32,6 +37,7 @@ After applying the migration, deploy:
 
 ```sh
 supabase functions deploy admin-invite
+supabase functions deploy admin-delete-account
 supabase functions deploy partner-invite
 supabase functions deploy notification-delivery
 ```

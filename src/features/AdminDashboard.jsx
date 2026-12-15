@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTH } from "../data/config.js";
-import { AuthIcon, DonutChart, Icon, MiniBarChart, ThemeToggle, ToggleRow } from "../components/ui.jsx";
+import { AuthIcon, Avatar, DonutChart, Icon, MiniBarChart, ThemeToggle, ToggleRow } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
@@ -241,7 +241,7 @@ function PartnerSiteEditor({ site, busy, onSave }) {
   </form>;
 }
 
-function PartnerStaffEditor({ member, busy, onSave, onDelete }) {
+function PartnerStaffEditor({ member, busy, onSave, onRemove }) {
   const [name, setName] = useState(member.display_name || "");
   const [status, setStatus] = useState(member.verification_status);
   useEffect(() => {
@@ -258,18 +258,18 @@ function PartnerStaffEditor({ member, busy, onSave, onDelete }) {
     </div>
     <label className="field"><span className="lbl">Display name</span><input className="in" value={name} maxLength={100} minLength={1} required onChange={(event) => setName(event.target.value)} /></label>
     <label className="field"><span className="lbl">Account access</span><select className="in" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="pending" disabled>Pending activation</option><option value="suspended">Suspended</option></select></label>
-    <div className="admin-partner-staff-actions"><button className="btn line sm" type="submit" disabled={busy || !name.trim() || status === "pending"}>{busy ? "Saving…" : "Save staff account"}</button><button className="admin-remove" type="button" disabled={busy} onClick={() => onDelete(member)}>Delete account</button></div>
+    <div className="admin-partner-staff-actions"><button className="btn line sm" type="submit" disabled={busy || !name.trim() || status === "pending"}>{busy ? "Saving…" : "Save staff account"}</button><button className="admin-remove" type="button" disabled={busy} onClick={() => onRemove(member)}>Remove access</button></div>
   </form>;
 }
 
-function DoctorAccountEditor({ member, busy, onSave, onDelete }) {
+function DoctorAccountEditor({ member, busy, onSave, onRemove }) {
   const [status, setStatus] = useState(member.verification_status);
   useEffect(() => setStatus(member.verification_status), [member.user_id, member.verification_status]);
   return <article className="admin-doctor-account">
     <div><b>{member.display_name || "Doctor"}</b><small>{member.email} · {member.provider}</small><small>Last sign in: {member.last_sign_in_at ? new Date(member.last_sign_in_at).toLocaleString() : "Not signed in yet"}</small></div>
     <label className="field"><span className="lbl">Account access</span><select className="in" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
     <button className="btn line sm" disabled={busy} onClick={() => onSave(member, status)}>{busy ? "Saving…" : "Save access"}</button>
-    <button className="admin-remove" disabled={busy} onClick={() => onDelete(member)}>Delete account</button>
+    <button className="admin-remove" disabled={busy} onClick={() => onRemove(member)}>Remove access</button>
   </article>;
 }
 
@@ -333,6 +333,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [compact, setCompact] = useState(false);
   const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
   const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
+  const adminDisplayName = adminProfile.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || "Administrator";
   const [profileSaving, setProfileSaving] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -950,11 +951,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     setLoadError("");
     setNotice("");
     try {
-      const { error: inviteError } = await client.functions.invoke("partner-invite", {
+      const { data: inviteResult, error: inviteError } = await client.functions.invoke("partner-invite", {
         body: { email: partnerEmail.trim(), displayName: partnerName.trim(), role: partnerRole },
       });
       if (inviteError) throw inviteError;
-      setNotice(`Partner invitation sent to ${partnerEmail.trim()}.`);
+      setNotice(inviteResult?.existingAccount
+        ? `Existing RoseHeal sign-in provisioned for ${partnerEmail.trim()}.`
+        : `Partner invitation sent to ${partnerEmail.trim()}.`);
       setPartnerEmail("");
       setPartnerName("");
       await loadData();
@@ -974,6 +977,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         p_user_id: member.user_id,
         p_display_name: values.display_name,
         p_verification_status: values.verification_status,
+        p_role: member.role,
       });
       if (updateError) throw updateError;
       setNotice(`Partner account updated for ${values.display_name}.`);
@@ -1025,20 +1029,23 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     }
   };
 
-  const deleteClinicalAccount = async (member) => {
-    if (!window.confirm(`Delete ${member.display_name || member.email}? This permanently removes the sign-in and workspace profile.`)) return;
+  const removeClinicalAccess = async (member) => {
+    const workspaceName = member.role === "doctor" ? "doctor" : member.role === "lab" ? "laboratory" : "pharmacy";
+    if (!window.confirm(`Remove ${member.display_name || member.email}'s ${workspaceName} access? Their sign-in will remain, and other portal access will not be affected.`)) return;
     setBusyId(member.user_id);
     setLoadError("");
     try {
       const { data, error } = await client.functions.invoke("admin-delete-account", {
-        body: { user_id: member.user_id },
+        body: { user_id: member.user_id, role: member.role },
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      setNotice(`${member.display_name || member.email} was permanently deleted.`);
+      setNotice(data?.otherAccessRetained
+        ? `${workspaceName} access was removed for ${member.display_name || member.email}. Their other portal membership and sign-in remain.`
+        : `${workspaceName} access was removed for ${member.display_name || member.email}. Their sign-in remains, but they no longer have a clinical portal membership.`);
       await loadData();
     } catch (caught) {
-      setLoadError(caught.message || "Could not delete the account.");
+      setLoadError(caught.message || "Could not remove workspace access.");
     } finally {
       setBusyId("");
     }
@@ -1130,7 +1137,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           ? <div className="entry admin-entry"><div className="wrap"><header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header><div className="solo"><section className="gate">
             <span className="pill lg">Restricted access</span><h2 className="serif">Not an administrator</h2>
             <p className="note">This account has no administrator tier. Portal links and team invitations never grant administrator access on their own.</p>
-            <button className="btn line" style={{ marginTop: 20 }} onClick={onSignOut}>Sign out</button>
+            <button className="btn signout-button" style={{ marginTop: 20 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
             {error && <p role="alert" className="st warn">{error}</p>}
           </section></div></div></div>
           : <AdminSignIn client={client} error={error} theme={theme} setTheme={setTheme} />}
@@ -1155,8 +1162,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             ))}
           </nav>
           <div className="admin-sidebar-bottom">
-            <span>{user.email}</span>
-            <button className="btn line" onClick={onSignOut}>Sign out</button>
+            <button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
           </div>
         </aside>
 
@@ -1181,8 +1187,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 </button>
               </div>
               <div className="admin-profile-menu">
-              <button className="admin-identity" aria-label={`Profile menu, ${context.tier_name}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="admin-avatar">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</span><span className="admin-identity-role">{context.tier_name}</span></button>
-              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><b>{user.email}</b><small>{context.tier_name}</small></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}>Admin dashboard</button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}>My profile</button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}>Settings</button><button role="menuitem" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}>Sign out</button></div></>}
+              <button className="admin-identity" aria-label={`Profile menu, ${adminDisplayName}`} aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar name={adminDisplayName} cls="sm" src={adminAvatarUrl} /><span className="admin-identity-role">{context.tier_name}</span></button>
+              {profileMenuOpen && <><button className="admin-menu-overlay" aria-label="Close profile menu" onClick={() => setProfileMenuOpen(false)} /><div className="admin-profile-dropdown" role="menu"><div className="admin-profile-summary"><div className="admin-profile-person-card"><Avatar name={adminDisplayName} cls="sm" src={adminAvatarUrl} /><b>{adminDisplayName}</b></div><div className="admin-profile-role-chip"><Icon n="shield" s={16} /><span>{context.tier_name}</span></div></div><WorkspaceLinks client={client} currentPortal="admin" /><button role="menuitem" onClick={() => { setTab("overview"); setProfileMenuOpen(false); }}><Icon n="chart" s={17} /><span>Admin dashboard</span></button><button role="menuitem" onClick={() => { setTab("profile"); setProfileMenuOpen(false); }}><Icon n="user" s={17} /><span>My profile</span></button><button role="menuitem" onClick={() => { setTab("settings"); setProfileMenuOpen(false); }}><Icon n="shield" s={17} /><span>Settings</span></button><button role="menuitem" className="signout-button" onClick={() => { setProfileMenuOpen(false); onSignOut(); }}><Icon n="logout" s={17} /><span>Sign out</span></button></div></>}
               </div>
             </div>
           </header>
@@ -1273,10 +1279,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   <button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : "Verification completed"}</button>
                 </article>)}
               {context.can_manage_team && <>
-                <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend or permanently delete doctor sign-ins and workspace profiles.</p></div></div>
+                <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend doctors or remove doctor access while preserving their shared sign-in and other portal memberships.</p></div></div>
                 <div className="admin-doctor-account-list">
                   {clinicalAccounts.filter((account) => account.role === "doctor").map((account) =>
-                    <DoctorAccountEditor key={account.user_id} member={account} busy={busyId === account.user_id} onSave={updateDoctorAccount} onDelete={deleteClinicalAccount} />
+                    <DoctorAccountEditor key={account.user_id} member={account} busy={busyId === account.user_id} onSave={updateDoctorAccount} onRemove={removeClinicalAccess} />
                   )}
                   {!clinicalAccounts.some((account) => account.role === "doctor") && <p className="admin-muted">No doctor accounts are available to manage.</p>}
                 </div>
@@ -1358,7 +1364,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 <section className="admin-panel">
                   <div className="admin-panel-heading"><div><span className="admin-eyebrow">INDIVIDUAL ACCOUNTS</span><h2>Partner staff roster</h2></div></div>
                   <div className="admin-partner-staff-list">
-                    {partnerUsers.map((member) => <PartnerStaffEditor key={member.user_id} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} onDelete={deleteClinicalAccount} />)}
+                    {partnerUsers.map((member) => <PartnerStaffEditor key={`${member.user_id}:${member.role}`} member={member} busy={busyId === member.user_id} onSave={updatePartnerUser} onRemove={removeClinicalAccess} />)}
                     {!partnerUsers.length && <div className="admin-empty"><strong>No partner accounts yet</strong><span>Invite approved laboratory or pharmacy staff above.</span></div>}
                   </div>
                 </section>
@@ -1444,8 +1450,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "profile" && <section className="admin-profile-page">
               <div className="admin-profile-hero">
                 <div className="admin-profile-identity">
-                  <div className="admin-avatar large">{adminAvatarUrl ? <img src={adminAvatarUrl} alt="" /> : (adminProfile.display_name || context.tier_name).slice(0, 1).toUpperCase()}</div>
-                  <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminProfile.display_name || context.tier_name}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
+                  <Avatar name={adminDisplayName} cls="lg" src={adminAvatarUrl} />
+                  <div><span className="admin-eyebrow">ADMINISTRATOR ACCOUNT</span><h2>{adminDisplayName}</h2><span className="tier-chip tier-owner">{context.tier_name}</span></div>
                 </div>
                 <label className="btn line attachment-control">{profilePhotoBusy ? "Uploading…" : "Update photo"}<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhotoBusy} onChange={uploadAdminAvatar} /></label>
               </div>

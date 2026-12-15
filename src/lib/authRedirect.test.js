@@ -17,6 +17,8 @@ function createStorage() {
 
 test("maps each account role to its portal callback route", () => {
   assert.equal(authReturnPathForRole("doctor"), "/doctors");
+  assert.equal(authReturnPathForRole("doctor", "123e4567-e89b-12d3-a456-426614174000"), "/doctors?ref=123e4567-e89b-12d3-a456-426614174000");
+  assert.equal(authReturnPathForRole("doctor", "https://example.com"), "/doctors");
   assert.equal(authReturnPathForRole("lab"), "/partners?role=lab");
   assert.equal(authReturnPathForRole("pharmacy"), "/partners?role=pharmacy");
   assert.equal(authReturnPathForRole("admin"), "/admin");
@@ -44,6 +46,19 @@ test("restores an OAuth callback while preserving the authorization code", () =>
     search: "?code=example-code",
     hash: "",
   }, storage, 2000), "/partners?role=lab&code=example-code");
+});
+
+test("preserves an invited doctor's referral code through the OAuth callback", () => {
+  const storage = createStorage();
+  const returnPath = authReturnPathForRole("doctor", "123e4567-e89b-12d3-a456-426614174000");
+  rememberAuthReturnPath(returnPath, storage, 1000);
+
+  assert.equal(restoreAuthReturnUrl({
+    origin: "https://albanydemo.vercel.app",
+    pathname: "/",
+    search: "?code=example-code",
+    hash: "",
+  }, storage, 2000), "/doctors?ref=123e4567-e89b-12d3-a456-426614174000&code=example-code");
 });
 
 test("does not restore unrelated visits or expired return routes", () => {

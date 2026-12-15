@@ -2,7 +2,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.119.2";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const appUrl = Deno.env.get("APP_URL");
 
 const response = (body: unknown, status: number, origin: string | null) => new Response(
@@ -21,8 +20,8 @@ const response = (body: unknown, status: number, origin: string | null) => new R
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !appUrl) {
-    return response({ error: "The account deletion service is not configured." }, 500, null);
+  if (!supabaseUrl || !anonKey || !appUrl) {
+    return response({ error: "The workspace access service is not configured." }, 500, null);
   }
   let allowedOrigin: string;
   try {
@@ -47,33 +46,34 @@ Deno.serve(async (request) => {
     return response({ error: "Your session is invalid or expired." }, 401, origin);
   }
 
-  let payload: { user_id?: unknown };
+  let payload: { user_id?: unknown; role?: unknown };
   try {
     payload = await request.json();
   } catch {
-    return response({ error: "Provide a valid account deletion request." }, 400, origin);
+    return response({ error: "Provide a valid workspace access request." }, 400, origin);
   }
   const targetUserId = typeof payload.user_id === "string" ? payload.user_id.trim() : "";
+  const targetRole = payload.role;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetUserId)) {
     return response({ error: "A valid account ID is required." }, 400, origin);
   }
+  if (!["doctor", "lab", "pharmacy"].includes(String(targetRole))) {
+    return response({ error: "Choose a supported clinical workspace." }, 400, origin);
+  }
   if (targetUserId === userData.user.id) {
-    return response({ error: "You cannot delete your own administrator account." }, 400, origin);
+    return response({ error: "You cannot remove your own clinical access." }, 400, origin);
   }
 
-  const { data: role, error: validationError } = await caller.rpc("admin_validate_clinical_account_delete", {
+  const { data: hasOtherPortalAccess, error: removalError } = await caller.rpc("admin_remove_clinical_access", {
     p_user_id: targetUserId,
+    p_role: targetRole,
   });
-  if (validationError || !role) {
-    return response({ error: validationError?.message || "This account cannot be deleted." }, 403, origin);
+  if (removalError || typeof hasOtherPortalAccess !== "boolean") {
+    return response({ error: removalError?.message || "This workspace access could not be removed." }, 403, origin);
   }
-
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { error: deleteError } = await admin.auth.admin.deleteUser(targetUserId);
-  if (deleteError) {
-    return response({ error: deleteError.message || "The account could not be deleted." }, 500, origin);
-  }
-  return response({ deleted: true, role }, 200, origin);
+  return response({
+    accessRemoved: true,
+    otherAccessRetained: hasOtherPortalAccess,
+    role: targetRole,
+  }, 200, origin);
 });

@@ -603,6 +603,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .referral-days i{display:block;width:7px;border-radius:7px 7px 2px 2px;background:var(--v)}
 .referral-days i.pharmacy{background:#f0a15a}
 .referral-days span,.referral-days small{font-size:9px;color:var(--ink2);text-align:center}
+.referral-days-legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--ink2);font-size:11px}
+.referral-days-legend span{display:inline-flex;align-items:center;gap:6px}
+.referral-days-legend i{width:8px;height:8px;border-radius:50%;background:var(--v)}
+.referral-days-legend i.pharmacy{background:#f0a15a}
 .spend-field{display:grid;gap:5px;min-width:150px}
 .spend-field>span{color:var(--ink2);font-size:11px;font-weight:700;text-transform:uppercase}
 .ph{display:grid;grid-template-columns:minmax(220px,1fr) auto;align-items:center}
@@ -1078,15 +1082,6 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .app .cs,
 .app .cd{
   border-color:color-mix(in srgb,var(--workspace-accent) 16%,var(--line));
-}
-.app .wallet-summary-grid small,
-.app .dashboard-metrics small,
-.app .dashboard-daily small,
-.app .wallet-reserve small,
-.admin-app .admin-metric small,
-.admin-app .admin-panel-heading p,
-.admin-app .admin-welcome p{
-  display:none;
 }
 .app .side{
   background:
@@ -1598,9 +1593,6 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 /* Final admin layout pass: compact, aligned, and theme-safe */
 .admin-app .admin-panel-heading{margin-bottom:10px}
 .admin-app .admin-panel-heading h2{font-size:18px}
-.admin-app .admin-panel-heading p,
-.admin-app .admin-panel>p,
-.admin-app .admin-welcome p{display:none}
 .admin-app .admin-panel{padding:16px}
 .admin-app .admin-form{gap:8px}
 .admin-app .admin-form .lbl{margin-bottom:4px}
@@ -1750,6 +1742,27 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .request-codes>span{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
 .request-codes small{color:var(--ink2);font-size:11px}
 .request-codes .code{width:max-content;font-size:15px}
+.care-timeline{display:grid;gap:12px;margin:16px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.care-timeline-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.care-timeline-heading h3{margin:3px 0 0;font-size:19px}
+.care-timeline-list{list-style:none;display:grid;gap:0;margin:0;padding:0}
+.care-timeline-event{position:relative;padding:0 0 14px 22px}
+.care-timeline-event:not(:last-child)::before{position:absolute;top:17px;bottom:-1px;left:6px;width:1px;background:var(--line);content:""}
+.care-timeline-event details{min-width:0}
+.care-timeline-event summary{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:38px;cursor:pointer;list-style:none}
+.care-timeline-event summary::-webkit-details-marker{display:none}
+.care-timeline-marker{position:absolute;top:12px;left:-20px;width:10px;height:10px;border:2px solid var(--v);border-radius:50%;background:var(--card)}
+.care-timeline-event-copy{display:grid;gap:3px;min-width:0}
+.care-timeline-event-copy b{font-size:13px}
+.care-timeline-event-copy small{color:var(--ink2);font-size:11px}
+.care-timeline-chevron{color:var(--ink2);transition:transform .16s}
+.care-timeline-event details[open] .care-timeline-chevron{transform:rotate(180deg)}
+.care-timeline-event-body{display:grid;gap:8px;padding:8px 0 4px}
+.care-timeline-event-body>p{margin:0;color:var(--ink2);font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
+.care-update-form{display:grid;gap:12px;margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+.care-update-form>.field textarea{min-height:84px;resize:vertical}
+.timeline-message-link{display:block;width:max-content;max-width:100%;margin:8px 0 2px;padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:var(--tint);color:var(--v);font:inherit;font-size:11px;font-weight:650;text-align:left;cursor:pointer}
+.timeline-message-link:hover{border-color:var(--v)}
 @media(max-width:639px){
   .patient-registry{grid-template-columns:1fr}
   .patient-registry-open{font-size:0}
@@ -1758,6 +1771,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .patient-profile-form.compact{grid-template-columns:1fr 100px}
   .patient-profile-form.compact .btn{grid-column:1/-1}
   .legacy-patient-row{grid-template-columns:1fr}
+  .care-timeline-heading{align-items:flex-start}
 }
 
 /* Keep dots on broad sections and the original fine line grid on cards. */
@@ -2680,15 +2694,15 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 }
 
 .cl{
-  --page:#eaf0fb;
+  --page:#f4f7fb;
   --bg:#fff;
-  --card:#f1f4ff;
-  --bg2:#e7eefb;
-  --bg3:#dce6f6;
-  --ink:#141c2e;
-  --ink2:#4c5870;
-  --line:rgba(25,36,59,.13);
-  --line2:rgba(25,36,59,.22);
+  --card:#fff;
+  --bg2:#f8f9fc;
+  --bg3:#edf1f7;
+  --ink:#172238;
+  --ink2:#53647b;
+  --line:rgba(29,43,69,.1);
+  --line2:rgba(29,43,69,.18);
   --v:#5d46d8;
   --tint:rgba(93,70,216,.1);
   --grad:linear-gradient(120deg,#8067fa,#428fe8);
@@ -2714,11 +2728,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   color-scheme:dark;
 }
 .admin-app{
-  --admin-ink:#172239;
+  --admin-ink:#172238;
   --admin-muted:#53647b;
-  --admin-line:#d8e0ec;
-  --admin-canvas:#e9effb;
-  --admin-card:#f0f2ff;
+  --admin-line:rgba(29,43,69,.12);
+  --admin-canvas:#f4f7fb;
+  --admin-card:#fff;
   --admin-violet:#5d46d8;
 }
 .admin-app[data-theme=dark]{
@@ -2760,6 +2774,24 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   background-image:none;
   color:var(--admin-ink);
   box-shadow:4px 0 18px -18px rgba(23,34,57,.35);
+}
+.admin-app[data-theme=light] .admin-topbar{
+  background:#fff;
+}
+.admin-app .admin-panel-heading p,
+.admin-app .admin-welcome p{
+  display:block;
+  max-width:68ch;
+  margin:7px 0 0;
+  color:var(--admin-muted);
+  font-size:13px;
+  line-height:1.55;
+}
+.admin-app .admin-metric small{
+  display:block;
+  color:var(--admin-muted);
+  font-size:12px;
+  line-height:1.4;
 }
 .admin-app[data-theme=light] .admin-sidebar-label,
 .admin-app[data-theme=light] .admin-sidebar-bottom{

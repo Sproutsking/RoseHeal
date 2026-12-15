@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
-import { AttachmentList } from "../components/Attachments.jsx";
+import { AttachmentList, CareTimeline } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
+  const [focusEntryId, setFocusEntryId] = useState(null);
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? null);
   const runAction = async (key, action) => {
@@ -20,6 +21,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
     }
   };
   const by = (st) => s.orders.filter((o) => o.status === st);
+  const openTimeline = (entryId) => {
+    const entry = s.careTimeline.find((timelineEntry) => timelineEntry.id === entryId);
+    if (!entry || !s.orders.some((order) => order.caseId === entry.caseId)) return;
+    setFocusEntryId(entryId);
+    setSec("queue");
+  };
   const open = by("verified").length + by("processing").length;
   useEffect(() => setBadges({ queue: open }), [open]);
   const verify = async (e) => {
@@ -48,6 +55,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
     <div className="cd-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.join(", ")}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} />
+    <CareTimeline entries={o.timeline} caseId={o.caseId} dispatch={dispatch} focusEntryId={focusEntryId} />
     {children}
   </article>);
   const entO = s.orders.find((o) => o.id === ent);
@@ -121,7 +129,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
           if (await runAction("catalogue:add", { type: "cat+", test })) setNt("");
         }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} onOpenTimeline={openTimeline} />}
       {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}<Field label="Patient spend (₦)"><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[entO.id] || ""} onChange={(event) => setSpend({ ...spend, [entO.id]: event.target.value })} /></Field><p className="note">The configured doctor earning percentage is applied after the result is released.</p>{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
     </>
   );

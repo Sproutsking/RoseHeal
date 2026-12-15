@@ -20,6 +20,7 @@ const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [
     text: message.body,
     createdAt: message.created_at,
     editedAt: message.edited_at,
+    careTimelineEntryId: message.care_timeline_entry_id || null,
     at: shortTime(message.created_at),
   }));
 
@@ -78,6 +79,41 @@ async function uploadAttachments(client, attachments = [], { caseId, prescriptio
   }
 }
 
+async function uploadTimelineAttachments(client, attachments = [], { caseId, entryId, userId }) {
+  for (const attachment of attachments) {
+    if (!attachment.file) throw new Error("Timeline evidence must be uploaded as a private file.");
+    const contentType = attachment.file.type;
+    if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(contentType)
+      || attachment.file.size > 10 * 1024 * 1024) {
+      throw new Error("Choose a JPEG, PNG, WebP, or PDF file no larger than 10 MB.");
+    }
+
+    const path = `${userId}/${caseId}/${entryId}/${crypto.randomUUID()}`;
+    const { error: uploadError } = await client.storage.from("care-files").upload(path, attachment.file, {
+      contentType,
+      upsert: false,
+    });
+    fail(uploadError);
+
+    const { error: metadataError } = await client.from("care_timeline_attachments").insert({
+      timeline_entry_id: entryId,
+      case_id: caseId,
+      uploaded_by: userId,
+      name: attachment.name,
+      object_path: path,
+      content_type: contentType,
+      byte_size: attachment.file.size,
+    });
+    if (metadataError) {
+      const { error: cleanupError } = await client.storage.from("care-files").remove([path]);
+      if (cleanupError) {
+        throw new AggregateError([metadataError, cleanupError], "Attachment metadata failed and the uploaded file could not be removed.");
+      }
+      throw metadataError;
+    }
+  }
+}
+
 function partialSaveError(error, recordName) {
   const partialError = new Error(`${recordName} was saved, but an attachment failed to upload. Do not resubmit; the saved record may be missing files.`);
   partialError.cause = error;
@@ -91,16 +127,16 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const query = client.from("partner_conversations");
       if (role === "doctor") {
         return query
-          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at)")
+          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at,care_timeline_entry_id)")
           .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
       }
       return query
-        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at)")
+        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at,care_timeline_entry_id)")
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
+  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult, historyResult, timelineResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -129,12 +165,22 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
     conversationQuery,
+    role === "doctor"
+      ? client.from("doctor_patient_history")
+        .select("id, doctor_patient_id, category, entry, source_type, source_details, recorded_on, created_at, supersedes_id")
+        .order("recorded_on", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    client.from("care_timeline_entries")
+      .select("id, case_id, prescription_id, actor_user_id, actor_role, stage, note, created_at, care_timeline_attachments(id,case_id,uploaded_by,name,object_path,content_type,byte_size,created_at)")
+      .order("created_at", { ascending: true }),
   ]);
   fail(caseResult.error);
   fail(stockResult.error);
   fail(catalogueResult.error);
   fail(patientResult.error);
   fail(conversationResult.error);
+  fail(historyResult.error);
+  fail(timelineResult.error);
   if (pharmacyResult) {
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
@@ -148,6 +194,28 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     patientCode: patient.patient_identities?.patient_code || "",
     createdAt: patient.created_at,
     updatedAt: patient.updated_at,
+  }));
+  const patientHistory = (historyResult.data || []).map((entry) => ({
+    id: entry.id,
+    patientId: entry.doctor_patient_id,
+    category: entry.category,
+    entry: entry.entry,
+    sourceType: entry.source_type,
+    sourceDetails: entry.source_details,
+    recordedOn: entry.recorded_on,
+    createdAt: entry.created_at,
+    supersedesId: entry.supersedes_id,
+  }));
+  const careTimeline = (timelineResult.data || []).map((entry) => ({
+    id: entry.id,
+    caseId: entry.case_id,
+    prescriptionId: entry.prescription_id,
+    actorUserId: entry.actor_user_id,
+    actorRole: entry.actor_role,
+    stage: entry.stage,
+    note: entry.note,
+    createdAt: entry.created_at,
+    attachmentRecords: entry.care_timeline_attachments || [],
   }));
   const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
@@ -178,6 +246,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     };
   });
   const attachmentGroups = [];
+  const encounters = [];
   if (pharmacyResult) {
     const patientByPrescription = new Map(pharmacyResult[0].data.map((item) => [item.prescription_id, item]));
     for (const prescription of pharmacyResult[1].data || []) {
@@ -186,6 +255,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const rxItem = {
         id: prescription.id,
         orderId: null,
+        caseId: prescription.case_id,
         patient: details.patient_name,
         items: prescription.prescription_items?.map((drug) => ({ drug: drug.drug, how: drug.instructions })) || [],
         interim: prescription.interim,
@@ -200,8 +270,35 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   }
   for (const item of cases) {
     const request = item.lab_requests?.[0];
+    const patient = patientById.get(item.doctor_patient_id);
+    const encounter = {
+      id: item.id,
+      patientId: item.doctor_patient_id || null,
+      patient: patient?.displayName || item.patient_name,
+      age: patient?.age || (item.patient_age == null ? "" : String(item.patient_age)),
+      title: item.encounter_title || "Clinical encounter",
+      type: item.encounter_type || "other",
+      date: item.encounter_date || item.created_at,
+      createdAt: item.created_at,
+      notes: item.clinical_notes || "",
+      urgent: Boolean(item.urgent),
+      labRequestId: request?.id || null,
+      labStatus: request?.status || null,
+      lab: request ? {
+        id: request.id,
+        requestCode: request.request_code,
+        patientCode: request.lab_request_secrets?.[0]?.patient_code || "",
+        status: request.status,
+        tests: request.tests || [],
+        results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
+      } : null,
+      prescriptions: [],
+      timeline: careTimeline.filter((entry) => entry.caseId === item.id && !entry.prescriptionId),
+      attachmentRecords: item.attachments || [],
+    };
+    encounters.push(encounter);
+    attachmentGroups.push(encounter);
     if (request) {
-      const patient = patientById.get(item.doctor_patient_id);
       const order = {
         id: request.id,
         caseId: item.id,
@@ -219,6 +316,10 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
         attachmentRecords: item.attachments || [],
         at: shortTime(request.created_at),
+        title: encounter.title,
+        encounterType: encounter.type,
+        encounterDate: encounter.date,
+        timeline: encounter.timeline,
       };
       orders.push(order);
       attachmentGroups.push(order);
@@ -227,25 +328,46 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const rxItem = {
         id: prescription.id,
         orderId: request?.id,
-        patient: patientById.get(item.doctor_patient_id)?.displayName || item.patient_name,
+        caseId: item.id,
+        patient: encounter.patient,
         items: prescription.prescription_items?.map((drug) => ({ drug: drug.drug, how: drug.instructions })) || [],
         interim: prescription.interim,
         status: prescription.status,
         note: prescription.note,
         chat: mapMessages(prescription.messages, userId, role),
         attachmentRecords: prescription.attachments || [],
+        timeline: careTimeline.filter((entry) => entry.prescriptionId === prescription.id),
       };
       rx.push(rxItem);
+      encounter.prescriptions.push(rxItem);
       attachmentGroups.push(rxItem);
     }
   }
 
-  const allAttachments = attachmentGroups.flatMap((group) => group.attachmentRecords);
+  const allAttachments = [
+    ...attachmentGroups.flatMap((group) => group.attachmentRecords),
+    ...careTimeline.flatMap((entry) => entry.attachmentRecords),
+  ];
   const mappedAttachments = await mapAttachments(client, allAttachments);
   const attachmentById = new Map(mappedAttachments.map((attachment) => [attachment.id, attachment]));
   for (const group of attachmentGroups) {
     group.attachments = group.attachmentRecords.map((record) => attachmentById.get(record.id));
     delete group.attachmentRecords;
+  }
+  for (const entry of careTimeline) {
+    entry.attachments = entry.attachmentRecords.map((record) => {
+      const attachment = attachmentById.get(record.id);
+      return attachment ? {
+        ...attachment,
+        uploadedBy: record.uploaded_by,
+        createdAt: record.created_at,
+      } : attachment;
+    });
+    delete entry.attachmentRecords;
+  }
+  for (const encounter of encounters) {
+    encounter.attachments = (encounter.attachmentRecords || []).map((record) => attachmentById.get(record.id));
+    delete encounter.attachmentRecords;
   }
 
   const catalogue = (catalogueResult.data || []).map((item) => ({
@@ -259,24 +381,85 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     drug: item.drug,
     qty: item.quantity,
   }));
-  return { orders, rx, stock, catalogue, patients, conversations };
+  return { orders, rx, stock, catalogue, patients, patientHistory, encounters, careTimeline, conversations };
 }
 
 export async function persistAction(client, action, { role, userId, organizationId }) {
   switch (action.type) {
-    case "order+": {
-      const { data: lab, error: labError } = await client.from("organizations")
-        .select("id").eq("slug", "fastgate-gwarinpa").eq("role", "lab").eq("active", true).single();
-      fail(labError);
-      const { data: request, error } = await client.rpc("create_lab_request_for_patient", {
-        p_patient_id: action.order.patientId,
-        p_clinical_notes: action.order.notes,
-        p_is_urgent: action.order.urgent,
-        p_lab_id: lab.id,
-        p_request_code: action.order.orderCode,
-        p_verification_code: action.order.patientCode,
-        p_requested_tests: action.order.tests,
+    case "encounter+": {
+      if (role !== "doctor") throw new Error("Only a doctor can create patient encounters");
+      const { data, error } = await client.rpc("create_doctor_encounter", {
+        p_patient_id: action.encounter.patientId,
+        p_title: action.encounter.title,
+        p_type: action.encounter.type,
+        p_clinical_notes: action.encounter.notes || "",
       });
+      fail(error);
+      return data;
+    }
+    case "patient-history+": {
+      if (role !== "doctor") throw new Error("Only a doctor can update patient history");
+      const { data, error } = await client.rpc("add_doctor_patient_history", {
+        p_patient_id: action.entry.patientId,
+        p_category: action.entry.category,
+        p_entry: action.entry.entry,
+        p_source_type: action.entry.sourceType,
+        p_source_details: action.entry.sourceDetails || "",
+        p_recorded_on: action.entry.recordedOn,
+        p_supersedes_id: action.entry.supersedesId || null,
+      });
+      fail(error);
+      return data;
+    }
+    case "timeline+": {
+      const { data: entryId, error } = await client.rpc("create_care_timeline_entry", {
+        p_case_id: action.entry.caseId,
+        p_prescription_id: action.entry.prescriptionId || null,
+        p_note: action.entry.note,
+        p_checkpoint_entry_id: action.entry.checkpointId || null,
+      });
+      fail(error);
+      if (!entryId) throw new Error("The care update was not saved.");
+      try {
+        await uploadTimelineAttachments(client, action.entry.attachments || [], {
+          caseId: action.entry.caseId,
+          entryId,
+          userId,
+        });
+      } catch (attachmentError) {
+        throw partialSaveError(attachmentError, "Care update");
+      }
+      return entryId;
+    }
+    case "order+": {
+      let request;
+      let error;
+      if (action.order.caseId) {
+        const { data: lab, error: labError } = await client.from("organizations")
+          .select("id").eq("slug", "fastgate-gwarinpa").eq("role", "lab").eq("active", true).single();
+        fail(labError);
+        ({ data: request, error } = await client.rpc("create_lab_request_for_encounter", {
+          p_case_id: action.order.caseId,
+          p_lab_id: lab.id,
+          p_request_code: action.order.orderCode,
+          p_verification_code: action.order.patientCode,
+          p_requested_tests: action.order.tests,
+          p_is_urgent: action.order.urgent,
+        }));
+      } else {
+        const { data: lab, error: labError } = await client.from("organizations")
+          .select("id").eq("slug", "fastgate-gwarinpa").eq("role", "lab").eq("active", true).single();
+        fail(labError);
+        ({ data: request, error } = await client.rpc("create_lab_request_for_patient", {
+          p_patient_id: action.order.patientId,
+          p_clinical_notes: action.order.notes,
+          p_is_urgent: action.order.urgent,
+          p_lab_id: lab.id,
+          p_request_code: action.order.orderCode,
+          p_verification_code: action.order.patientCode,
+          p_requested_tests: action.order.tests,
+        }));
+      }
       fail(error);
       try {
         await uploadAttachments(client, action.order.attachments, {
@@ -341,14 +524,18 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "rx+": {
-      const { data: request, error: requestError } = await client.from("lab_requests")
-        .select("case_id").eq("id", action.rx.orderId).single();
-      fail(requestError);
       const { data: pharmacy, error: pharmacyError } = await client.from("organizations")
         .select("id").eq("slug", "albany-gwarinpa").eq("role", "pharmacy").eq("active", true).single();
       fail(pharmacyError);
+      let caseId = action.rx.caseId;
+      if (!caseId) {
+        const { data: request, error: requestError } = await client.from("lab_requests")
+          .select("case_id").eq("id", action.rx.orderId).single();
+        fail(requestError);
+        caseId = request.case_id;
+      }
       const { data: prescriptionId, error: prescriptionError } = await client.rpc("create_prescription", {
-        p_case_id: request.case_id,
+        p_case_id: caseId,
         p_pharmacy_id: pharmacy.id,
         p_interim: action.rx.interim,
         p_items: action.rx.items.map((item) => ({ drug: item.drug, instructions: item.how })),
@@ -356,7 +543,7 @@ export async function persistAction(client, action, { role, userId, organization
       fail(prescriptionError);
       try {
         await uploadAttachments(client, action.rx.attachments, {
-          caseId: request.case_id,
+          caseId,
           prescriptionId,
           userId,
         });

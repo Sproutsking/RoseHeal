@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], patientHistory = [], careTimeline = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
 }))) {
-  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, partner_conversations: partnerConversations };
+  const rows = {
+    cases,
+    lab_catalogue: catalogue,
+    doctor_patients: patients,
+    doctor_patient_history: patientHistory,
+    care_timeline_entries: careTimeline,
+    partner_conversations: partnerConversations,
+  };
   const signedUrlBatches = [];
   return {
     signedUrlBatches,
@@ -319,4 +326,155 @@ test("persists pharmacy status changes and doctor-pharmacy messages", async () =
     sender_id: "pharmacy-user",
     body: "Ready for pickup",
   }]);
+});
+
+test("loads standalone doctor encounters, sourced history, and timeline entries", async () => {
+  const patient = {
+    id: "doctor-patient-1",
+    display_name: "Registry Patient",
+    patient_age: 38,
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+  };
+  const historyEntry = {
+    id: "history-1",
+    doctor_patient_id: patient.id,
+    category: "allergies",
+    entry: "Penicillin",
+    source_type: "patient_reported",
+    source_details: "Patient interview",
+    recorded_on: "2026-12-01",
+    created_at: "2026-12-01T10:00:00Z",
+    supersedes_id: null,
+  };
+  const timelineEntry = {
+    id: "timeline-1",
+    case_id: "encounter-1",
+    prescription_id: null,
+    actor_user_id: "doctor-1",
+    actor_role: "doctor",
+    stage: "encounter_opened",
+    note: "Initial consultation",
+    created_at: "2026-12-02T10:00:00Z",
+    care_timeline_attachments: [],
+  };
+  const encounter = {
+    id: "encounter-1",
+    doctor_patient_id: patient.id,
+    patient_name: patient.display_name,
+    patient_age: patient.patient_age,
+    encounter_title: "Initial consultation",
+    encounter_type: "consultation",
+    encounter_date: "2026-12-02T10:00:00Z",
+    attachments: [],
+    lab_requests: [],
+    prescriptions: [],
+  };
+  const client = createClient({
+    cases: [encounter],
+    patients: [patient],
+    patientHistory: [historyEntry],
+    careTimeline: [timelineEntry],
+  });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.orders.length, 0);
+  assert.equal(workspace.encounters[0].patientId, patient.id);
+  assert.equal(workspace.encounters[0].title, "Initial consultation");
+  assert.equal(workspace.encounters[0].timeline[0].id, timelineEntry.id);
+  assert.equal(workspace.patientHistory[0].sourceDetails, "Patient interview");
+});
+
+test("links encounter prescriptions and checkpoint updates without requiring a lab request", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "organizations");
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async single() { return { data: { id: "pharmacy-1" }, error: null }; },
+      };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      if (name === "create_care_timeline_entry") return { data: "timeline-entry-1", error: null };
+      return { data: "prescription-1", error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "rx+",
+    rx: {
+      caseId: "encounter-1",
+      items: [{ drug: "Medicine", how: "Once daily" }],
+      interim: false,
+      attachments: [],
+    },
+  }, { role: "doctor", userId: "doctor-1" });
+  await persistAction(client, {
+    type: "timeline+",
+    entry: {
+      caseId: "encounter-1",
+      prescriptionId: "prescription-1",
+      checkpointId: "checkpoint-1",
+      note: "Follow-up evidence",
+      attachments: [],
+    },
+  }, { role: "doctor", userId: "doctor-1" });
+
+  assert.deepEqual(calls, [
+    {
+      name: "create_prescription",
+      args: {
+        p_case_id: "encounter-1",
+        p_pharmacy_id: "pharmacy-1",
+        p_interim: false,
+        p_items: [{ drug: "Medicine", instructions: "Once daily" }],
+      },
+    },
+    {
+      name: "create_care_timeline_entry",
+      args: {
+        p_case_id: "encounter-1",
+        p_prescription_id: "prescription-1",
+        p_note: "Follow-up evidence",
+        p_checkpoint_entry_id: "checkpoint-1",
+      },
+    },
+  ]);
+});
+
+test("creates a lab request on an existing encounter and forwards urgency", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "organizations");
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async single() { return { data: { id: "lab-1" }, error: null }; },
+      };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: { case_id: "encounter-1", request_id: "request-1" }, error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "order+",
+    order: {
+      caseId: "encounter-1",
+      orderCode: "LB-12345678",
+      patientCode: "PT-ABCD2345",
+      tests: ["CBC"],
+      urgent: true,
+      attachments: [],
+    },
+  }, { role: "doctor", userId: "doctor-1" });
+
+  assert.equal(calls[0].name, "create_lab_request_for_encounter");
+  assert.equal(calls[0].args.p_case_id, "encounter-1");
+  assert.equal(calls[0].args.p_is_urgent, true);
 });

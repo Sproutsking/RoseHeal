@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow } from "../components/ui.jsx";
-import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
+import { AttachmentList, AttachmentPicker, CareTimeline } from "../components/Attachments.jsx";
 
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
-function NewRequest({ s, user, dispatch, onClose }) {
+function NewRequest({ s, user, dispatch, onClose, initialPatient = null, initialCaseId = null }) {
   const [f, setF] = useState({ name: "", age: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
-  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [selectedPatient, setSelectedPatient] = useState(initialPatient);
+  const [selectedCaseId, setSelectedCaseId] = useState(initialCaseId || "");
   const [patientQuery, setPatientQuery] = useState("");
   const [made, setMade] = useState(null);
   const [sending, setSending] = useState(false);
@@ -20,11 +21,13 @@ function NewRequest({ s, user, dispatch, onClose }) {
   const ageValid = !f.age || (Number(f.age) >= 0 && Number(f.age) <= 130);
   const choosePatient = (patient) => {
     setSelectedPatient(patient);
+    setSelectedCaseId("");
     setF((current) => ({ ...current, name: patient.displayName, age: patient.age, patientCode: patient.patientCode }));
     setPatientQuery("");
   };
   const clearPatient = () => {
     setSelectedPatient(null);
+    setSelectedCaseId("");
     setF((current) => ({ ...current, name: "", age: "", patientCode: "" }));
   };
   const send = async (e) => {
@@ -50,6 +53,7 @@ function NewRequest({ s, user, dispatch, onClose }) {
       const o = {
         id: rand(ALNUM, 6),
         patientId: patient.id,
+        caseId: selectedCaseId || null,
         patientCardCode: patient.patientCode,
         orderCode: "LB-" + rand("0123456789", 8),
         patientCode: "PT-" + rand(ALNUM, 8),
@@ -76,7 +80,15 @@ function NewRequest({ s, user, dispatch, onClose }) {
         <Field label="Find a patient by name or RoseHeal card ID"><input className="in" name="patient-search" autoComplete="off" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder="Search your private patient registry" /></Field>
         {matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{patient.age ? `${patient.age} years · ` : ""}{patient.patientCode}</small></span><span>Select</span></button>)}</div>}
         {selectedPatient
-          ? <div className="selected-patient"><span><b>{selectedPatient.displayName}</b><small>{selectedPatient.age ? `${selectedPatient.age} years · ` : ""}{selectedPatient.patientCode}</small></span><button type="button" className="lnk" onClick={clearPatient}>Change patient</button></div>
+          ? <>
+            <div className="selected-patient"><span><b>{selectedPatient.displayName}</b><small>{selectedPatient.age ? `${selectedPatient.age} years · ` : ""}{selectedPatient.patientCode}</small></span>{!initialPatient && <button type="button" className="lnk" onClick={clearPatient}>Change patient</button>}</div>
+            <Field label="Care encounter">
+              <select className="in" value={selectedCaseId} disabled={Boolean(initialCaseId)} onChange={(event) => setSelectedCaseId(event.target.value)}>
+                <option value="">Start a new laboratory encounter</option>
+                {s.encounters.filter((encounter) => encounter.patientId === selectedPatient.id && !encounter.labRequestId).map((encounter) => <option key={encounter.id} value={encounter.id}>{new Date(encounter.date).toLocaleDateString()} · {encounter.title}</option>)}
+              </select>
+            </Field>
+          </>
           : <div className="new-patient-fields">
             <p className="note">Select the patient’s existing profile, or create a private profile for this doctor. Enter their card ID to connect a returning patient while keeping every doctor’s records separate.</p>
             <div className="new-patient-fields-row">
@@ -124,12 +136,73 @@ function NewPatient({ dispatch, onClose, onCreated }) {
   </Sheet>;
 }
 
-function PatientRecord({ patient, orders, prescriptions, dispatch, onClose }) {
+function NewEncounter({ patient, dispatch, onClose, onCreated }) {
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState("consultation");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const save = async (event) => {
+    event.preventDefault();
+    if (saving || !title.trim()) return;
+    setSaving(true);
+    try {
+      const encounterId = await dispatch({
+        type: "encounter+",
+        encounter: { patientId: patient.id, title: title.trim(), type, notes: notes.trim() },
+      });
+      if (encounterId) onCreated(encounterId);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <Sheet title={`New encounter · ${patient.displayName}`} onClose={onClose}>
+    <p className="note">The patient does not need a RoseHeal account; you manage this private profile and encounter. Lab requests, results, prescriptions, notes, and progress evidence can be linked as care proceeds.</p>
+    <form className="patient-profile-form" onSubmit={save}>
+      <Field label="Encounter title"><input className="in" value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={160} placeholder="e.g. Initial consultation" /></Field>
+      <Field label="Encounter type"><select className="in" value={type} onChange={(event) => setType(event.target.value)}><option value="consultation">Consultation</option><option value="follow_up">Follow-up</option><option value="treatment">Treatment</option><option value="procedure">Procedure</option><option value="other">Other</option></select></Field>
+      <Field label="Clinical notes"><textarea className="in" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={10000} placeholder="Document the encounter." /></Field>
+      <button className="btn" disabled={saving || !title.trim()}>{saving ? "Opening encounter…" : "Open encounter"}</button>
+    </form>
+  </Sheet>;
+}
+
+const HISTORY_CATEGORIES = [
+  ["conditions", "Conditions"],
+  ["allergies", "Allergies"],
+  ["current_medications", "Current medicines"],
+  ["medical_surgical_history", "Medical and surgical history"],
+];
+const HISTORY_SOURCES = [
+  ["doctor_assessed", "Clinician assessed"],
+  ["patient_reported", "Patient reported"],
+  ["external_record", "External record"],
+];
+
+function PatientRecord({ patient, encounters, prescriptions, patientHistory, dispatch, onClose, onNewEncounter, onNewLabRequest, onNewPrescription, focusEntryId = null }) {
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
   const [saving, setSaving] = useState(false);
-  const timeline = orders.filter((order) => order.patientId === patient.id)
-    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyDraft, setHistoryDraft] = useState({
+    category: "conditions",
+    entry: "",
+    sourceType: "patient_reported",
+    sourceDetails: "",
+    recordedOn: new Date().toISOString().slice(0, 10),
+    supersedesId: "",
+  });
+  const history = patientHistory.filter((entry) => entry.patientId === patient.id);
+  const supersededIds = new Set(history.map((entry) => entry.supersedesId).filter(Boolean));
+  const currentHistory = history.filter((entry) => !supersededIds.has(entry.id));
+  const orderedEncounters = [...encounters]
+    .filter((encounter) => encounter.patientId === patient.id)
+    .sort((left, right) => Date.parse(right.date) - Date.parse(left.date));
+  const encountersByYear = new Map();
+  for (const encounter of orderedEncounters) {
+    const year = String(new Date(encounter.date).getFullYear());
+    encountersByYear.set(year, [...(encountersByYear.get(year) || []), encounter]);
+  }
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
@@ -140,42 +213,108 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose }) {
       setSaving(false);
     }
   };
+  const saveHistory = async (event) => {
+    event.preventDefault();
+    if (historyBusy || !historyDraft.entry.trim()) return;
+    setHistoryBusy(true);
+    try {
+      if (await dispatch({
+        type: "patient-history+",
+        entry: { ...historyDraft, patientId: patient.id, supersedesId: historyDraft.supersedesId || null },
+      })) {
+        setHistoryDraft({
+          category: "conditions",
+          entry: "",
+          sourceType: "patient_reported",
+          sourceDetails: "",
+          recordedOn: new Date().toISOString().slice(0, 10),
+          supersedesId: "",
+        });
+        setHistoryOpen(false);
+      }
+    } finally {
+      setHistoryBusy(false);
+    }
+  };
+  const beginCorrection = (entry) => {
+    setHistoryDraft({
+      category: entry.category,
+      entry: entry.entry,
+      sourceType: entry.sourceType,
+      sourceDetails: entry.sourceDetails,
+      recordedOn: new Date().toISOString().slice(0, 10),
+      supersedesId: entry.id,
+    });
+    setHistoryOpen(true);
+  };
   return <Sheet title={patient.displayName} onClose={onClose}>
-    <div className="patient-card-id"><span>RoseHeal patient card</span><b className="code">{patient.patientCode}</b><small>Share this ID with the patient for a future visit with another RoseHeal doctor. Their clinical records remain private to each doctor.</small></div>
+    <div className="patient-card-id"><span>RoseHeal patient ID</span><b className="code">{patient.patientCode}</b><small>For identification at a future visit. The patient does not sign in to RoseHeal, and another doctor cannot see your clinical records.</small></div>
     <form className="patient-profile-form compact" onSubmit={save}>
       <Field label="Patient name"><input className="in" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
       <Field label="Age (optional)"><input className="in" type="number" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} /></Field>
       <button className="btn line" disabled={saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))}>{saving ? "Saving…" : "Save profile"}</button>
     </form>
-    <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">Case timeline</h3></div>
-    {timeline.length === 0 && <div className="empty">No cases are linked to this profile yet.</div>}
-    {timeline.map((order) => {
-      const relatedPrescriptions = prescriptions.filter((prescription) => prescription.orderId === order.id);
-      return <article className="patient-timeline-item" key={order.caseId}>
-        <div className="patient-timeline-date"><b>{new Date(order.createdAt).toLocaleDateString()}</b><span className={`st${order.status === "ready" ? " ok" : ""}`}>{STATUS[order.status]}</span></div>
-        <b>{order.tests.join(", ")}</b>
-        {order.notes && <p>{order.notes}</p>}
-        {order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
-        <AttachmentList attachments={order.attachments} />
-        {relatedPrescriptions.map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
-          <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
-          {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
-          {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
-          <AttachmentList attachments={prescription.attachments} />
-        </div>)}
-      </article>;
-    })}
+    <section className="patient-history-summary">
+      <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">Clinical history</h3></div>
+      {HISTORY_CATEGORIES.map(([category, label]) => {
+        const entries = currentHistory.filter((entry) => entry.category === category).sort((a, b) => b.recordedOn.localeCompare(a.recordedOn));
+        return <article className="patient-history-category" key={category}>
+          <div className="patient-history-category-heading"><b>{label}</b>{!entries.length && <span className="muted">No entries recorded</span>}</div>
+          {entries.map((entry) => <div className="patient-history-entry" key={entry.id}>
+            <p>{entry.entry}</p>
+            <small>{entry.recordedOn} · {HISTORY_SOURCES.find(([source]) => source === entry.sourceType)?.[1] || "Source not specified"}{entry.sourceDetails ? ` · ${entry.sourceDetails}` : ""}</small>
+            <button type="button" className="lnk" onClick={() => beginCorrection(entry)}>Add correction</button>
+          </div>)}
+        </article>;
+      })}
+      <button type="button" className="btn line sm" onClick={() => setHistoryOpen((open) => !open)}>{historyOpen ? "Cancel history entry" : "Add medical history"}</button>
+      {historyOpen && <form className="patient-history-form" onSubmit={saveHistory}>
+        <Field label="History section"><select className="in" value={historyDraft.category} onChange={(event) => setHistoryDraft({ ...historyDraft, category: event.target.value })}>{HISTORY_CATEGORIES.map(([category, label]) => <option key={category} value={category}>{label}</option>)}</select></Field>
+        <Field label={historyDraft.supersedesId ? "Corrected history" : "History entry"}><textarea className="in" value={historyDraft.entry} maxLength={4000} required onChange={(event) => setHistoryDraft({ ...historyDraft, entry: event.target.value })} /></Field>
+        <Field label="Information source"><select className="in" value={historyDraft.sourceType} onChange={(event) => setHistoryDraft({ ...historyDraft, sourceType: event.target.value })}>{HISTORY_SOURCES.map(([source, label]) => <option key={source} value={source}>{label}</option>)}</select></Field>
+        <Field label="Source details (optional)"><input className="in" value={historyDraft.sourceDetails} maxLength={500} onChange={(event) => setHistoryDraft({ ...historyDraft, sourceDetails: event.target.value })} placeholder="e.g. patient interview or referral summary" /></Field>
+        <Field label="Date recorded"><input className="in" type="date" value={historyDraft.recordedOn} max={new Date().toISOString().slice(0, 10)} required onChange={(event) => setHistoryDraft({ ...historyDraft, recordedOn: event.target.value })} /></Field>
+        <button className="btn" disabled={historyBusy || !historyDraft.entry.trim()}>{historyBusy ? "Saving history…" : historyDraft.supersedesId ? "Save correction" : "Save history entry"}</button>
+      </form>}
+    </section>
+    <div className="patient-timeline-heading"><span className="eyebrow">PATIENT PROFILE · ENCOUNTERS BY YEAR</span><h3 className="serif">Care history</h3></div>
+    <div className="acts"><button className="btn" type="button" onClick={onNewEncounter}>Start new encounter</button><button className="btn line" type="button" onClick={onNewLabRequest}>New lab request</button></div>
+    {!orderedEncounters.length && <div className="empty">No encounters are linked to this profile yet.</div>}
+    {[...encountersByYear.entries()].map(([year, yearEncounters]) => <section className="patient-encounter-year" key={year}>
+      <h4>{year}</h4>
+      {yearEncounters.map((encounter) => {
+        const relatedPrescriptions = prescriptions.filter((prescription) => prescription.caseId === encounter.id);
+        const status = encounter.labStatus ? STATUS[encounter.labStatus] : "Clinical encounter";
+        return <article className="patient-timeline-item" key={encounter.id}>
+          <div className="patient-timeline-date"><b>{new Date(encounter.date).toLocaleDateString()}</b><span className={`st${encounter.labStatus === "ready" ? " ok" : ""}`}>{status}</span></div>
+          <b>{encounter.title}</b><span className="muted">{encounter.type.replaceAll("_", " ")}</span>
+          {encounter.notes && <p>{encounter.notes}</p>}
+          {encounter.lab && <div className="patient-timeline-result"><span>Laboratory tests</span><b>{encounter.lab.tests.join(", ")}</b></div>}
+          {encounter.lab?.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
+          <AttachmentList attachments={encounter.attachments} />
+          <CareTimeline entries={encounter.timeline} caseId={encounter.id} dispatch={dispatch} focusEntryId={focusEntryId} />
+          {relatedPrescriptions.map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
+            <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
+            {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+            {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
+            <AttachmentList attachments={prescription.attachments} />
+            <CareTimeline entries={prescription.timeline} caseId={encounter.id} prescriptionId={prescription.id} dispatch={dispatch} title="Prescription timeline" focusEntryId={focusEntryId} />
+          </div>)}
+          <div className="acts"><button className="btn sm line" type="button" onClick={() => onNewPrescription(encounter.id)}>Prescribe</button></div>
+        </article>;
+      })}
+    </section>)}
   </Sheet>;
 }
-function NewRx({ s, orderId, dispatch, onClose, onSent }) {
-  const [oid, setOid] = useState(orderId || s.orders[0]?.id); const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
-  const o = s.orders.find((x) => x.id === oid); const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+function NewRx({ s, caseId, dispatch, onClose, onSent }) {
+  const [selectedCaseId, setSelectedCaseId] = useState(caseId || s.encounters[0]?.id || ""); const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
+  const o = s.encounters.find((encounter) => encounter.id === selectedCaseId); const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
     e.preventDefault();
     if (sending || !o || !items.every((item) => item.drug.trim() && item.how.trim())) return;
     setSending(true);
     try {
-      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), orderId: o.id, patient: o.patient, items, attachments, interim: o.status !== "ready", status: "sent", note: "", chat: [] } })) onSent();
+      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), caseId: o.id, orderId: o.labRequestId, patient: o.patient, items, attachments, interim: Boolean(o.labStatus && o.labStatus !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
     } finally {
       setSending(false);
     }
@@ -183,8 +322,8 @@ function NewRx({ s, orderId, dispatch, onClose, onSent }) {
   return (
     <Sheet title="New prescription" onClose={onClose}>
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (go)(e); }}>
-        <Field label="Patient"><select className="in" value={oid} onChange={(e) => setOid(e.target.value)} disabled={!!orderId}>{s.orders.map((x) => (<option key={x.id} value={x.id}>{x.patient} · {STATUS[x.status]}</option>))}</select></Field>
-        {o && o.status !== "ready" && <p className="note">Tests still running. Sent as interim treatment.</p>}
+        <Field label="Patient encounter"><select className="in" value={selectedCaseId} onChange={(e) => setSelectedCaseId(e.target.value)} disabled={!!caseId}>{s.encounters.map((x) => (<option key={x.id} value={x.id}>{x.patient} · {x.title} · {new Date(x.date).toLocaleDateString()}</option>))}</select></Field>
+        {o?.labStatus && o.labStatus !== "ready" && <p className="note">Tests still running. Sent as interim treatment.</p>}
         {items.map((it, i) => (<div key={i} style={{ display: "grid", gap: 8, marginTop: 14 }}><input className="in" placeholder="Drug and strength" aria-label="Drug" value={it.drug} onChange={(e) => set(i, "drug", e.target.value)} /><input className="in" placeholder="How to take it" aria-label="Instructions" value={it.how} onChange={(e) => set(i, "how", e.target.value)} /></div>))}
         <AttachmentPicker attachments={attachments} onChange={setAttachments} />
         <div className="acts"><button type="button" className="btn sm line" onClick={() => setItems([...items, { drug: "", how: "" }])}>Add drug</button><button onClick={go} className="btn" disabled={!o || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
@@ -192,7 +331,7 @@ function NewRx({ s, orderId, dispatch, onClose, onSent }) {
     </Sheet>
   );
 }
-function CaseSheet({ o, s, onClose, prescribe, chat }) {
+function CaseSheet({ o, s, dispatch, onClose, prescribe, chat, focusEntryId = null }) {
   const rx = s.rx.filter((r) => r.orderId === o.id);
   return (
     <Sheet title={o.patient} onClose={onClose}>
@@ -203,7 +342,8 @@ function CaseSheet({ o, s, onClose, prescribe, chat }) {
       {o.results ? <div className="res">{o.results.map((r) => (<><span key={r.t}>{r.t}</span><b key={r.t + "v"}>{r.v}</b></>))}</div> : <p className="muted">{o.tests.join(", ")}. {STATUS[o.status]}.</p>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
       <AttachmentList attachments={o.attachments} />
-      {rx.length > 0 && <><h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Prescribed</h2>{rx.map((r) => (<div key={r.id} className="lr"><div>{r.items.map((i, k) => (<div key={k}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}<AttachmentList attachments={r.attachments} /></div><span className="st">{RX_STATUS[r.status]}</span></div>))}</>}
+      <CareTimeline entries={o.timeline} caseId={o.caseId} dispatch={dispatch} focusEntryId={focusEntryId} />
+      {rx.length > 0 && <><h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Prescribed</h2>{rx.map((r) => (<div key={r.id} className="lr"><div>{r.items.map((i, k) => (<div key={k}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}<AttachmentList attachments={r.attachments} /><CareTimeline entries={r.timeline} caseId={o.caseId} prescriptionId={r.id} dispatch={dispatch} title="Prescription timeline" focusEntryId={focusEntryId} /></div><span className="st">{RX_STATUS[r.status]}</span></div>))}</>}
       <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id)}>Open chat</button>}</div>
     </Sheet>
   );
@@ -224,6 +364,21 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
     }
   };
   const chat = (id) => { setSheet(null); setSel(id); setSec("msgs"); };
+  const openTimeline = (entryId) => {
+    const entry = s.careTimeline.find((timelineEntry) => timelineEntry.id === entryId);
+    if (!entry) return;
+    const encounter = s.encounters.find((item) => item.id === entry.caseId);
+    if (encounter?.patientId) {
+      setSec("patients");
+      setSheet({ k: "patient", id: encounter.patientId, focusEntryId: entryId });
+      return;
+    }
+    const order = s.orders.find((item) => item.caseId === entry.caseId);
+    if (order) {
+      setSec("requests");
+      setSheet({ k: "case", id: order.id, focusEntryId: entryId });
+    }
+  };
   const patients = s.patients || [];
   const legacyCases = s.orders.filter((order) => !order.patientId);
   const matchingRegistry = patients.filter((patient) => `${patient.displayName} ${patient.patientCode}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -270,10 +425,10 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
         <div className="section-heading"><div><span className="eyebrow">YOUR PRIVATE REGISTRY</span><h2 className="serif">Patients</h2></div><span className="section-total">{patients.length} profiles</span></div>
         {matchingRegistry.length === 0 && <div className="empty">{patients.length ? `No patient profiles match “${q}”.` : "Your private patient registry is empty. Add a profile to begin."}</div>}
         <div className="patient-registry">{matchingRegistry.map((patient) => {
-          const caseCount = s.orders.filter((order) => order.patientId === patient.id).length;
+          const encounterCount = s.encounters.filter((encounter) => encounter.patientId === patient.id).length;
           return <button type="button" className="patient-registry-card" key={patient.id} onClick={() => setSheet({ k: "patient", id: patient.id })}>
             <Avatar name={patient.displayName} />
-            <span className="patient-registry-info"><b>{patient.displayName}</b><small>{patient.age ? `${patient.age} years · ` : ""}{patient.patientCode}</small><small>{caseCount} {caseCount === 1 ? "case" : "cases"} in your timeline</small></span>
+            <span className="patient-registry-info"><b>{patient.displayName}</b><small>{patient.age ? `${patient.age} years · ` : ""}{patient.patientCode}</small><small>{encounterCount} {encounterCount === 1 ? "encounter" : "encounters"} in your timeline</small></span>
             <span className="patient-registry-open">Open profile <span aria-hidden="true">→</span></span>
           </button>;
         })}</div>
@@ -300,12 +455,14 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
         {s.rx.length === 0 && <div className="empty">Prescriptions you send appear here.</div>}
         {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}: {i.how}</div>))}{r.note && <p className="note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved pharmacy alternative:"} {r.note}</p>}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div>{r.status === "substitute" && <button className="btn sm" style={{ marginTop: 8 }} disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}<button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
-      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} onOpenTimeline={openTimeline} />}
+      {sheet?.k === "new" && !sheet.patientId && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} />}
       {sheet?.k === "patient-new" && <NewPatient dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} />}
-      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} />}
-      {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} />}
-      {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
+      {sheet?.k === "encounter" && patients.find((patient) => patient.id === sheet.patientId) && <NewEncounter patient={patients.find((patient) => patient.id === sheet.patientId)} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={() => setSheet({ k: "patient", id: sheet.patientId })} />}
+      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord key={sheet.id} patient={patients.find((patient) => patient.id === sheet.id)} encounters={s.encounters} prescriptions={s.rx} patientHistory={s.patientHistory} dispatch={dispatch} onClose={() => setSheet(null)} focusEntryId={sheet.focusEntryId} onNewEncounter={() => setSheet({ k: "encounter", patientId: sheet.id })} onNewLabRequest={() => setSheet({ k: "new", patientId: sheet.id })} onNewPrescription={(caseId) => setSheet({ k: "rx", caseId })} />}
+      {sheet?.k === "new" && sheet.patientId && <NewRequest s={s} user={user} initialPatient={patients.find((patient) => patient.id === sheet.patientId)} dispatch={dispatch} onClose={() => setSheet(null)} />}
+      {sheet?.k === "rx" && <NewRx s={s} caseId={sheet.caseId} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} />}
+      {caseO && <CaseSheet o={caseO} s={s} dispatch={dispatch} onClose={() => setSheet(null)} chat={chat} focusEntryId={sheet.focusEntryId} prescribe={() => setSheet({ k: "rx", caseId: caseO.caseId })} />}
     </>
   );
 }

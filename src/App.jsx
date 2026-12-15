@@ -19,7 +19,7 @@ import { Icon, ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
-const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [] };
+const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [], patientHistory: [], encounters: [], careTimeline: [], conversations: [] };
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],
@@ -359,10 +359,10 @@ export default function App() {
     if (!client || !profile || !sessionUser || profile.verification_status !== "active") return undefined;
     let active = true;
     const tables = profile.role === "doctor"
-      ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
+      ? ["cases", "doctor_patient_history", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "care_timeline_entries", "care_timeline_attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
       : profile.role === "lab"
-        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
-        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
+        ? ["cases", "lab_requests", "lab_results", "attachments", "care_timeline_entries", "care_timeline_attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
+        : ["prescriptions", "prescription_items", "messages", "attachments", "care_timeline_entries", "care_timeline_attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
     const channel = client.channel(`workspace:${sessionUser.id}`);
     for (const table of tables) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {

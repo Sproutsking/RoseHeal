@@ -59,10 +59,45 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
 export function Sheet({ title, onClose, children }) {
-  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
+  const dialogRef = useRef(null);
+  const closeRef = useRef(onClose);
+  const titleId = useId();
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = dialog?.querySelectorAll("button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])");
+      if (!focusable?.length) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, []);
+  return (<><div className="scrim" onClick={onClose} /><aside ref={dialogRef} className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}><div className="sh"><h2 className="serif" id={titleId}>{title}</h2><button type="button" className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
 }
-export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner" }) {
+export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner", onOpenTimeline }) {
   const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editText, setEditText] = useState(""); const [actionError, setActionError] = useState(""); const end = useRef(null);
   const serverMessages = rx.chat.map((message) => messageOverrides[message.id] ? { ...message, ...messageOverrides[message.id] } : message).filter((message) => !deletedIds.has(message.id));
   const combinedMessages = [...new Map([...serverMessages, ...optimisticMessages].map((message) => [message.id, message])).values()];
@@ -158,8 +193,9 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
                     <button type="button" className="lnk" onClick={() => setEditingId(null)}>Cancel</button>
                   </div>
                 ) : <span className="msg-body">{messageText(m.text)}</span>}
+                {m.careTimelineEntryId && <button type="button" className="timeline-message-link" onClick={() => onOpenTimeline?.(m.careTimelineEntryId)}>View this update in the care timeline →</button>}
                 <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
-                {dispatchType === "partner-chat" && m.from === me && editingId !== m.id && (
+                {dispatchType === "partner-chat" && !m.careTimelineEntryId && m.from === me && editingId !== m.id && (
                   <div className="message-actions"><button type="button" onClick={() => { setEditingId(m.id); setEditText(m.text); }}>Edit</button><button type="button" onClick={() => deleteMessage(m.id)}>Delete</button></div>
                 )}
               </div>
@@ -176,7 +212,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     </div>
   );
 }
-export function Messages({ s, dispatch, me, sel, setSel }) {
+export function Messages({ s, dispatch, me, sel, setSel, onOpenTimeline }) {
   const sourceConversations = s.conversations?.length ? s.conversations : s.rx;
   const cur = sourceConversations.find((r) => r.id === sel);
   const [query, setQuery] = useState("");
@@ -199,7 +235,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
         {cur ? (<>
           <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
           {cur.items?.length > 0 && <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((item) => item.drug).join(", ")}</b><span className="muted">{cur.items.map((item) => item.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>}
-          <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} />
+          <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} onOpenTimeline={onOpenTimeline} />
         </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}
       </section>
     </section>
@@ -213,7 +249,7 @@ export const Tasks = ({ list }) => list.length === 0 ? null : (
 );
 export const Metrics = ({ items }) => (
   <section className="stats" aria-label="Workspace summary">
-    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span></div></div>))}
+    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</div></div>))}
   </section>
 );
 export const DonutChart = ({ items, label = "Total", size = 132 }) => {

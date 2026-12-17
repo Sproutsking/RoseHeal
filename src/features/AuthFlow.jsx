@@ -20,6 +20,7 @@ export default function AuthFlow({
   onSendDoctorCode,
   onVerifyDoctorCode,
   onSubmitId,
+  onSkipId,
   userEmail,
   onSignOut,
 }) {
@@ -62,6 +63,13 @@ export default function AuthFlow({
               <button type="submit" className="btn wide" disabled={!id.trim() || checking}>{checking ? "Submitting…" : "Submit for manual verification"}</button>
             </form>
             <p className="note">Your registration will be reviewed manually. Entering an ID does not verify it.</p>
+            <div className="skip-registration">
+              <span className="skip-registration-divider">or</span>
+              <button type="button" className="btn line wide" disabled={checking} onClick={onSkipId}>
+                {checking ? "Please wait…" : "Skip for now"}
+              </button>
+              <p className="note">You can continue to a limited workspace and submit your registration details later. Patient records and clinical tools stay locked until approval.</p>
+            </div>
           </div></div>
         )}
         {step === "auth" && role && (

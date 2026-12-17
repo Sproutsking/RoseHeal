@@ -13,8 +13,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body,
     data: { href },
-    icon: "/favicon.ico",
-    badge: "/favicon.ico",
+    icon: "/roseheal-logo-transparent.png",
+    badge: "/roseheal-logo-transparent.png",
   }));
 });
 

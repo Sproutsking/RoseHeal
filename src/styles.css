@@ -3268,3 +3268,240 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .lab-result-content .workflow-section{
   margin:0;
 }
+
+.skip-registration{
+  display:grid;
+  gap:9px;
+  width:100%;
+  margin-top:12px;
+}
+.skip-registration-divider{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  color:var(--ink2);
+  font-size:12px;
+}
+.skip-registration-divider:before,
+.skip-registration-divider:after{
+  height:1px;
+  flex:1;
+  background:var(--line);
+  content:"";
+}
+.skip-registration>.note{
+  max-width:42ch;
+  margin:0 auto;
+  line-height:1.5;
+}
+.doctor-pending-header{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.doctor-pending-header .signout-button{
+  min-height:42px;
+  padding:9px 14px;
+}
+.doctor-pending-layout{
+  display:grid;
+  justify-items:center;
+  padding:clamp(20px,5vh,54px) 0 clamp(32px,8vh,80px);
+}
+.doctor-pending-card{
+  display:grid;
+  gap:18px;
+  width:min(100%,780px);
+  padding:clamp(22px,5vw,42px);
+  border:1px solid var(--line2);
+  border-radius:28px;
+  background:linear-gradient(150deg,var(--card),color-mix(in srgb,var(--v) 4%,var(--card)));
+  box-shadow:var(--sh);
+}
+.doctor-pending-card>.pill{
+  justify-self:start;
+  margin:0;
+}
+.doctor-pending-card h1{
+  margin:0;
+  font-size:clamp(34px,6vw,52px);
+  line-height:1.08;
+}
+.doctor-pending-card>.sub{
+  max-width:58ch;
+  margin-top:-8px;
+  font-size:16px;
+}
+.doctor-pending-status{
+  display:flex;
+  align-items:center;
+  gap:13px;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:17px;
+  background:var(--bg2);
+}
+.doctor-pending-status-icon{
+  display:grid;
+  flex:0 0 42px;
+  width:42px;
+  height:42px;
+  place-items:center;
+  border:1px solid color-mix(in srgb,var(--warn) 28%,transparent);
+  border-radius:13px;
+  background:var(--warnbg);
+  color:var(--warn);
+}
+.doctor-pending-status>div{
+  display:grid;
+  min-width:0;
+  gap:2px;
+  margin-right:auto;
+}
+.doctor-pending-status>div span{
+  overflow:hidden;
+  color:var(--ink2);
+  font-size:12px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.doctor-pending-locked,
+.doctor-pending-license{
+  padding:20px;
+  border:1px solid var(--line);
+  border-radius:19px;
+  background:var(--bg);
+}
+.doctor-pending-locked{
+  border-color:color-mix(in srgb,var(--warn) 28%,var(--line));
+  background:color-mix(in srgb,var(--warnbg) 42%,var(--card));
+}
+.doctor-pending-locked h2,
+.doctor-pending-license h2{
+  margin:7px 0 6px;
+  font-size:20px;
+  line-height:1.25;
+}
+.doctor-pending-locked p,
+.doctor-pending-license>p{
+  max-width:62ch;
+  margin:0;
+  color:var(--ink2);
+  font-size:14px;
+  line-height:1.55;
+}
+.doctor-pending-license .eyebrow{
+  color:var(--v);
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.11em;
+}
+.doctor-pending-form{
+  display:grid;
+  gap:12px;
+  max-width:510px;
+  margin-top:16px;
+}
+.doctor-pending-form .lbl{
+  margin-top:0;
+}
+.doctor-pending-form>.btn{
+  justify-self:start;
+}
+.doctor-pending-license .doctor-pending-submitted{
+  color:var(--ink);
+  font-weight:600;
+}
+.doctor-pending-footnote{
+  margin:-5px 0 0;
+  color:var(--ink2);
+  font-size:12px;
+  text-align:center;
+}
+.verification-toast{
+  position:fixed;
+  right:22px;
+  bottom:22px;
+  z-index:300;
+  display:grid;
+  grid-template-columns:42px minmax(0,1fr) 28px;
+  gap:12px;
+  align-items:start;
+  width:min(440px,calc(100vw - 32px));
+  padding:16px;
+  border:1px solid color-mix(in srgb,var(--ok) 32%,var(--line2));
+  border-radius:18px;
+  background:var(--card);
+  box-shadow:0 20px 55px -28px rgba(0,0,0,.52),var(--sh);
+  animation:verification-toast-in .22s ease-out both;
+}
+.verification-toast-icon{
+  display:grid;
+  width:40px;
+  height:40px;
+  place-items:center;
+  border-radius:13px;
+  background:var(--okbg);
+  color:var(--ok);
+}
+.verification-toast>div b{
+  display:block;
+  margin:1px 0 3px;
+  font-size:14px;
+}
+.verification-toast>div p{
+  margin:0;
+  color:var(--ink2);
+  font-size:12px;
+  line-height:1.45;
+}
+.verification-toast>button{
+  display:grid;
+  width:28px;
+  height:28px;
+  place-items:center;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--ink2);
+  font-size:20px;
+  line-height:1;
+  cursor:pointer;
+}
+.verification-toast>button:hover{
+  background:var(--bg2);
+  color:var(--ink);
+}
+@keyframes verification-toast-in{
+  from{opacity:0;transform:translateY(8px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:600px){
+  .doctor-pending-layout{
+    padding:12px 0 calc(28px + env(safe-area-inset-bottom));
+  }
+  .doctor-pending-card{
+    gap:14px;
+    padding:20px 16px;
+    border-radius:22px;
+  }
+  .doctor-pending-status{
+    flex-wrap:wrap;
+  }
+  .doctor-pending-status>.btn{
+    width:100%;
+  }
+  .doctor-pending-locked,
+  .doctor-pending-license{
+    padding:16px;
+  }
+  .doctor-pending-header .signout-button{
+    min-height:40px;
+    padding:8px 11px;
+    font-size:13px;
+  }
+  .verification-toast{
+    right:12px;
+    bottom:calc(12px + env(safe-area-inset-bottom));
+  }
+}

@@ -8,7 +8,7 @@
   "theme_color": "#5744e4",
   "icons": [
     {
-      "src": "/roseheal-logo.png",
+      "src": "/roseheal-logo-transparent.png",
       "sizes": "768x768",
       "type": "image/png",
       "purpose": "any"

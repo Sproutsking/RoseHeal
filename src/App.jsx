@@ -98,6 +98,73 @@ function VerificationPending({ email, error, checking, onCheck, onSignOut, theme
   );
 }
 
+function DoctorPendingWorkspace({
+  name,
+  email,
+  licenseNumber,
+  licenseValue,
+  onLicenseChange,
+  onSubmitLicense,
+  error,
+  checking,
+  onCheck,
+  onSignOut,
+  theme,
+  setTheme,
+}) {
+  return (
+    <div className="cl" data-theme={theme}>
+      <div className="entry"><div className="wrap">
+        <header className="bar">
+          <div className="brand"><span className="mark" />RoseHeal</div>
+          <div className="doctor-pending-header">
+            <ThemeToggle theme={theme} setTheme={setTheme} />
+            <button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
+          </div>
+        </header>
+        <main className="doctor-pending-layout">
+          <section className="doctor-pending-card">
+            <span className="pill lg"><span className="live-dot" />Limited workspace</span>
+            <h1 className="serif">Welcome, {name}</h1>
+            <p className="sub">Your doctor account is ready. Verification is optional to begin, and you can complete it whenever you’re ready.</p>
+            <div className="doctor-pending-status">
+              <span className="doctor-pending-status-icon"><Icon n="shield" s={20} /></span>
+              <div><b>Verification pending</b><span>{email}</span></div>
+              <button className="btn line sm" disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Refresh"}</button>
+            </div>
+            <div className="doctor-pending-locked">
+              <span className="eyebrow">UNTIL APPROVAL</span>
+              <h2>Patient records and clinical tools stay locked</h2>
+              <p>This keeps patient information protected while your professional registration is reviewed. Your full doctor workspace unlocks after approval.</p>
+            </div>
+            <div className="doctor-pending-license">
+              <span className="eyebrow">{licenseNumber ? "REGISTRATION SUBMITTED" : "COMPLETE VERIFICATION WHEN READY"}</span>
+              <h2>{licenseNumber ? "Your application is under review" : "Submit your MDCN number"}</h2>
+              {licenseNumber ? (
+                <p className="doctor-pending-submitted">MDCN {licenseNumber}</p>
+              ) : (
+                <>
+                  <p className="muted">Submitting it lets the Admin team verify your application. Skipping remains an option; you can stay here until you’re ready.</p>
+                  <form className="doctor-pending-form" onSubmit={onSubmitLicense}>
+                    <label className="field">
+                      <span className="lbl">MDCN registration number</span>
+                      <input className="in" autoComplete="off" value={licenseValue} onChange={(event) => onLicenseChange(event.target.value)} placeholder="Enter your registration number" />
+                    </label>
+                    {error && <p className="attachment-error" role="alert">{error}</p>}
+                    <button className="btn" type="submit" disabled={checking || !licenseValue.trim()}>{checking ? "Submitting…" : "Submit for manual verification"}</button>
+                  </form>
+                </>
+              )}
+            </div>
+            {error && licenseNumber && <p className="attachment-error" role="alert">{error}</p>}
+            <p className="doctor-pending-footnote">We’ll notify you as soon as your application is approved.</p>
+          </section>
+        </main>
+      </div></div>
+    </div>
+  );
+}
+
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const [currentPath, setCurrentPath] = useState(path);
@@ -490,6 +557,40 @@ export default function App() {
     }
   };
 
+  const skipDoctorRegistration = async () => {
+    if (!sessionUser?.id || !sessionUser.email) {
+      setError("Sign in with a verified email before continuing.");
+      return;
+    }
+    if (!sessionUser.email_confirmed_at && !sessionUser.confirmed_at) {
+      setError("Verify your email with a one-time code before continuing.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { error: registerError } = await client.rpc("register_doctor_skip_license", {
+        p_referral_code: doctorReferralCode,
+      });
+      if (registerError) throw registerError;
+      const { data: createdProfile, error: profileError } = await client.rpc("my_portal_profile", {
+        p_role: "doctor",
+      });
+      if (profileError) throw profileError;
+      if (!createdProfile) throw new Error("Your limited workspace was created, but your profile could not be loaded.");
+      setProfile(createdProfile);
+      setRole("doctor");
+      setStep("pending");
+      setPendingError("");
+      setId("");
+      sessionStorage.removeItem("carelink.requested_role");
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const signIn = async (provider) => {
     if (!client) return;
     setBusy(true);
@@ -699,6 +800,22 @@ export default function App() {
   if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
   if (sessionUser && profile && profile.verification_status === "pending") {
     if (profile.role === "doctor") {
+      if (!profile.license_number) {
+        return <DoctorPendingWorkspace
+          name={profile.display_name || "Doctor"}
+          email={profile.contact_email || sessionUser.email}
+          licenseNumber={profile.license_number}
+          licenseValue={id}
+          onLicenseChange={(value) => { setId(value); setPendingError(""); setError(""); }}
+          onSubmitLicense={submitDoctorRegistration}
+          error={pendingError || error}
+          checking={busy || pendingChecking}
+          onCheck={refreshPendingProfile}
+          onSignOut={signOut}
+          theme={theme}
+          setTheme={setTheme}
+        />;
+      }
       return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} theme={theme} setTheme={setTheme} />;
     }
     return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. Once active, you can open your workspace and optionally enable extra security in Profile settings.</Notice></div>;
@@ -752,6 +869,7 @@ export default function App() {
         onSelectRole={selectRole}
         onChangeId={(value) => { setId(value); setError(""); }}
         onSubmitId={submitDoctorRegistration}
+        onSkipId={skipDoctorRegistration}
         onBackToRoles={() => { setRole(null); setStep("role"); setId(""); setError(""); }}
         onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}
         onSignIn={signIn}

@@ -1260,23 +1260,23 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 {(summary?.partner_sites || []).map((partner) => <div className="admin-partner-row" key={partner.name}><div><b>{partner.name}</b><small>{partner.role === "lab" ? "Diagnostic laboratory" : "Pharmacy"}</small></div><span className={`tier-chip ${partner.active ? "tier-reviewer" : "tier-viewer"}`}>{partner.active ? "Active" : "Inactive"}</span></div>)}
               </section>
               {context.can_review_doctors && <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">REVIEW QUEUE</span><h2>Applications needing attention</h2></div><button className="lnk" onClick={() => setTab("applications")}>View queue</button></div>
-                {applications.slice(0, 3).map((application) => <div className="admin-compact-row" key={application.id}><div><b>{application.display_name || "Doctor applicant"}</b><small>{application.contact_email} · MDCN {application.license_number}</small></div><button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>Approve</button></div>)}
+                {applications.slice(0, 3).map((application) => <div className="admin-compact-row" key={application.id}><div><b>{application.display_name || "Doctor applicant"}</b><small>{application.contact_email} · MDCN {application.license_number || "not submitted"}</small></div><button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "The applicant must submit an MDCN number before approval." : undefined} onClick={() => approve(application.id)}>Approve</button></div>)}
                 {!applications.length && <p className="admin-muted">No doctor applications are waiting for review.</p>}
               </section>}
             </>}
 
             {tab === "applications" && context.can_review_doctors && <section className="admin-panel">
-              <div className="admin-panel-heading"><div><span className="admin-eyebrow">MANUAL VERIFICATION</span><h2>Pending doctor applications</h2><p>Independently verify registration before granting workspace access.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
+              <div className="admin-panel-heading"><div><span className="admin-eyebrow">MANUAL VERIFICATION</span><h2>Pending doctor applications</h2><p>Applicants may skip registration initially. A professional registration number is required before approval and clinical workspace access.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
               {loading ? <p className="admin-muted">Loading applications…</p> : applications.length === 0
                 ? <div className="admin-empty"><strong>All caught up</strong><span>There are no doctor applications waiting for review.</span></div>
                 : applications.map((application) => <article className="admin-application" key={application.id}>
                   <div className="admin-application-info">
                     <strong>{application.display_name || "Doctor applicant"}</strong>
                     <span>{application.contact_email || "No email provided"}</span>
-                    <span>MDCN registration: <b>{application.license_number}</b></span>
+                    <span>MDCN registration: <b>{application.license_number || "Not submitted — approval unavailable"}</b></span>
                     <small>Submitted {new Date(application.created_at).toLocaleDateString()}</small>
                   </div>
-                  <button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : "Verification completed"}</button>
+                  <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "The applicant must submit an MDCN number before approval." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Verification completed" : "Awaiting MDCN number"}</button>
                 </article>)}
               {context.can_manage_team && <>
                 <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend doctors or remove doctor access while preserving their shared sign-in and other portal memberships.</p></div></div>

@@ -19,6 +19,8 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
   const [notificationOpen, setNotificationOpen] = useState(false);
   const notificationOpenRef = useRef(false);
   const [notificationError, setNotificationError] = useState("");
+  const [verificationToast, setVerificationToast] = useState(null);
+  const shownVerificationIdsRef = useRef(new Set());
   const unreadCount = notifications.filter((item) => !item.read_at).length;
   const title = sec === "profile"
     ? "Profile"
@@ -70,7 +72,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
     setNotificationsLoading(true);
     try {
       const { data, error } = await client.from("user_notifications")
-        .select("id, title, body, href, created_at, read_at")
+        .select("id, event_type, title, body, href, created_at, read_at")
         .order("created_at", { ascending: false }).limit(20);
       if (error) throw error;
       let nextNotifications = data || [];
@@ -81,12 +83,25 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
       }
       setNotificationError("");
       setNotifications(nextNotifications);
+      const approvalNotice = nextNotifications.find((item) =>
+        item.event_type === "doctor_verified"
+        && !item.read_at
+        && !shownVerificationIdsRef.current.has(item.id));
+      if (approvalNotice) {
+        shownVerificationIdsRef.current.add(approvalNotice.id);
+        setVerificationToast(approvalNotice);
+      }
     } catch (caught) {
       setNotificationError(caught.message || "Could not load notifications.");
     } finally {
       setNotificationsLoading(false);
     }
   }, [authUserId, client]);
+  useEffect(() => {
+    if (!verificationToast) return undefined;
+    const timer = window.setTimeout(() => setVerificationToast(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [verificationToast]);
   useEffect(() => {
     loadNotifications();
     const channel = client.channel(`notifications:${authUserId}`)
@@ -175,6 +190,11 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
         onRefresh={loadNotifications}
         onMarkRead={markRead}
       />}
+      {verificationToast && <div className="verification-toast" role="status" aria-live="polite">
+        <span className="verification-toast-icon"><Icon n="check" s={18} /></span>
+        <div><b>{verificationToast.title}</b><p>{verificationToast.body}</p></div>
+        <button type="button" aria-label="Dismiss approval notification" onClick={() => setVerificationToast(null)}>×</button>
+      </div>}
     </div>
   );
 }

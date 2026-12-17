@@ -22,7 +22,7 @@ Doctor access always requires verified email, an MDCN registration number, and A
 
 The light/dark theme switch is available across the public landing page, portal entry and security screens, partner and doctor workspaces, and Admin. The selected theme is remembered on the device and follows the user between portals. The Admin sidebar’s navy is the primary app and card surface; existing decorative card treatments remain. CEO-tier Admin users can invite individual Fastgate and Albany staff, suspend or reactivate staff accounts, remove a single workspace membership without deleting the shared identity, manage organization availability, and review a partner activity timeline with account attribution and timestamps; that timeline intentionally omits patient and clinical content.
 
-The doctor portal includes a private patient registry with shareable RoseHeal card IDs and doctor-scoped case timelines. Reusing an ID does not expose another doctor's clinical records; existing unlinked cases require identity confirmation before linking. Apply `20261204000000_doctor_patient_registry.sql` before using this feature.
+The doctor portal includes a private patient registry with shareable RoseHeal card IDs, doctor-scoped case timelines, patient locations, and private patient photos. Patient records are organized into Profile, Settings, and My Health sections. Reusing an ID does not expose another doctor's clinical records; existing unlinked cases require identity confirmation before linking. Apply `20261204000000_doctor_patient_registry.sql` and subsequent patient registry migrations before using this feature.
 
 ## Supabase setup
 

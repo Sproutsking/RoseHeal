@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useRef, useId } from "react";
+import { createPortal } from "react-dom";
 import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
 
 const messageText = (value) => typeof value === "string" ? value : "Message content unavailable";
@@ -58,9 +59,39 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
 };
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
-export function Sheet({ title, onClose, children }) {
-  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  return (<><div className="scrim" onClick={onClose} /><aside className="sheet" role="dialog" aria-label={title}><div className="sh"><h2 className="serif">{title}</h2><button className="ic" onClick={onClose} aria-label="Close"><Icon n="x" /></button></div>{children}</aside></>);
+export function Sheet({ title, onClose, children, className = "" }) {
+  const titleId = useId();
+  const [portalTarget, setPortalTarget] = useState(null);
+  useEffect(() => {
+    setPortalTarget(document.querySelector(".cl[data-theme]") || document.body);
+  }, []);
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const keydown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", keydown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", keydown);
+    };
+  }, [onClose]);
+  if (!portalTarget) return null;
+  return createPortal(
+    <>
+      <div className="scrim" onClick={onClose} />
+      <aside className={`sheet${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="sh">
+          <button type="button" className="ic sheet-back" onClick={onClose} aria-label="Back"><Icon n="back" /></button>
+          <h2 className="serif" id={titleId}>{title}</h2>
+          <button type="button" className="ic sheet-close" onClick={onClose} aria-label="Close"><Icon n="x" /></button>
+        </div>
+        <div className="sheet-content">{children}</div>
+      </aside>
+    </>,
+    portalTarget,
+  );
 }
 export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner" }) {
   const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editText, setEditText] = useState(""); const [actionError, setActionError] = useState(""); const end = useRef(null);

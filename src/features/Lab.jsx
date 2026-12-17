@@ -3,7 +3,7 @@ import { STATUS } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
-export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
+export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
@@ -122,7 +122,37 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges }) {
         }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} />}
-      {entO && (<Sheet title={entO.patient} onClose={() => { setEnt(null); setResultErr(""); }}><p className="note">Enter the result and unit for each requested test. Results are shared with the ordering doctor.</p>{entO.tests.map((t) => (<Field key={t} label={t}><input className="in" placeholder="Result and unit" value={vals[entO.id + t] || ""} onChange={(e) => setVals({ ...vals, [entO.id + t]: e.target.value })} /></Field>))}<Field label="Patient spend (₦)"><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[entO.id] || ""} onChange={(event) => setSpend({ ...spend, [entO.id]: event.target.value })} /></Field><p className="note">The configured doctor earning percentage is applied after the result is released.</p>{resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}<div className="acts"><button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send to doctor"}</button></div></Sheet>)}
+      {entO && (
+        <Sheet title="Enter lab results" onClose={() => { setEnt(null); setResultErr(""); }} className="lab-results-sheet">
+          <div className="lab-result-content">
+            <div className="lab-result-patient">
+              <span className="eyebrow">PATIENT</span>
+              <b>{entO.patient}</b>
+              <span className="code">{entO.orderCode}</span>
+            </div>
+            <section className="workflow-section">
+              <div className="workflow-section-heading"><span className="eyebrow">RESULTS</span><b>Enter each requested test</b><small>Results will be shared securely with the ordering doctor.</small></div>
+              {entO.tests.map((test) => (
+                <Field key={test} label={test}>
+                  <input className="in" placeholder="Result and unit" value={vals[entO.id + test] || ""} onChange={(event) => setVals({ ...vals, [entO.id + test]: event.target.value })} />
+                </Field>
+              ))}
+            </section>
+            <section className="workflow-section">
+              <div className="workflow-section-heading"><b>Patient spend</b><small>Used to calculate the configured doctor earning.</small></div>
+              <Field label="Amount (₦)">
+                <input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[entO.id] || ""} onChange={(event) => setSpend({ ...spend, [entO.id]: event.target.value })} />
+              </Field>
+            </section>
+            {resultErr && <p className="attachment-error" role="alert">{resultErr}</p>}
+            {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+            <div className="acts workflow-actions">
+              <button type="button" className="btn line" onClick={() => { setEnt(null); setResultErr(""); }}>Cancel</button>
+              <button className="btn" disabled={busyActions.has(`release:${entO.id}`)} onClick={() => release(entO)}>{busyActions.has(`release:${entO.id}`) ? "Sending results…" : "Send results"}</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }

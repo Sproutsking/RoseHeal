@@ -47,6 +47,27 @@ async function mapAttachments(client, records = []) {
   }));
 }
 
+async function mapPatientAvatars(client, patients) {
+  const paths = [...new Set(patients.map((patient) => patient.avatarPath).filter(Boolean))];
+  const signedUrls = new Map();
+  for (let offset = 0; offset < paths.length; offset += 100) {
+    const batch = paths.slice(offset, offset + 100);
+    const { data, error } = await client.storage.from("patient-avatars").createSignedUrls(batch, 3600);
+    fail(error);
+    for (const item of data || []) {
+      if (item.error) throw new Error(item.error);
+      if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
+    }
+  }
+  if (signedUrls.size !== paths.length) {
+    throw new Error("Could not create secure links for all patient profile photos.");
+  }
+  return patients.map((patient) => ({
+    ...patient,
+    avatarUrl: patient.avatarPath ? signedUrls.get(patient.avatarPath) : "",
+  }));
+}
+
 async function uploadAttachments(client, attachments = [], { caseId, prescriptionId, userId }) {
   for (const attachment of attachments) {
     if (attachment.file) {
@@ -76,6 +97,45 @@ async function uploadAttachments(client, attachments = [], { caseId, prescriptio
       fail(error);
     }
   }
+}
+
+async function uploadPatientAvatar(client, userId, patientId, file) {
+  const extensions = new Map([
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+    ["image/webp", "webp"],
+  ]);
+  const extension = extensions.get(file?.type);
+  if (!extension) throw new Error("Choose a JPEG, PNG, or WebP patient photo.");
+  if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Patient photos must be smaller than 5 MB.");
+  }
+  if (!globalThis.crypto?.randomUUID) throw new Error("Secure photo storage is unavailable.");
+  const path = `${userId}/${patientId}/${globalThis.crypto.randomUUID()}.${extension}`;
+  const { error } = await client.storage.from("patient-avatars").upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  fail(error);
+  return path;
+}
+
+async function removePatientAvatar(client, path) {
+  if (!path) return;
+  const { error } = await client.storage.from("patient-avatars").remove([path]);
+  fail(error);
+}
+
+async function updatePatientProfile(client, patient, avatarPath) {
+  const { error } = await client.rpc("update_doctor_patient_profile", {
+    p_patient_id: patient.id,
+    p_display_name: patient.displayName,
+    p_patient_age: patient.age ? Number(patient.age) : null,
+    p_location: patient.location || null,
+    p_avatar_style: patient.avatarStyle || "initials",
+    p_avatar_path: avatarPath,
+  });
+  fail(error);
 }
 
 function partialSaveError(error, recordName) {
@@ -125,7 +185,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         : Promise.resolve({ data: [], error: null }),
     role === "doctor"
       ? client.from("doctor_patients")
-        .select("id, doctor_id, patient_identity_id, display_name, patient_age, created_at, updated_at, patient_identities(patient_code)")
+        .select("id, doctor_id, patient_identity_id, display_name, patient_age, location, avatar_style, avatar_path, created_at, updated_at, patient_identities(patient_code)")
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
     conversationQuery,
@@ -141,14 +201,18 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   }
 
   const cases = caseResult.data || [];
-  const patients = (patientResult.data || []).map((patient) => ({
+  const patientProfiles = (patientResult.data || []).map((patient) => ({
     id: patient.id,
     displayName: patient.display_name,
     age: patient.patient_age == null ? "" : String(patient.patient_age),
     patientCode: patient.patient_identities?.patient_code || "",
+    location: patient.location || "",
+    avatarStyle: patient.avatar_style || "initials",
+    avatarPath: patient.avatar_path || null,
     createdAt: patient.created_at,
     updatedAt: patient.updated_at,
   }));
+  const patients = await mapPatientAvatars(client, patientProfiles);
   const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
   const rx = [];
@@ -290,22 +354,41 @@ export async function persistAction(client, action, { role, userId, organization
     }
     case "patient+": {
       if (role !== "doctor") throw new Error("Only a doctor can create patient profiles");
-      const { data, error } = await client.rpc("register_doctor_patient", {
+      const { data, error } = await client.rpc("register_doctor_patient_profile", {
         p_display_name: action.patient.displayName,
         p_patient_age: action.patient.age ? Number(action.patient.age) : null,
         p_patient_code: action.patient.patientCode || null,
+        p_location: action.patient.location || null,
+        p_avatar_style: action.patient.avatarStyle || "initials",
       });
       fail(error);
       return data;
     }
     case "patient~": {
       if (role !== "doctor") throw new Error("Only a doctor can update patient profiles");
-      const { error } = await client.rpc("update_doctor_patient", {
-        p_patient_id: action.patient.id,
-        p_display_name: action.patient.displayName,
-        p_patient_age: action.patient.age ? Number(action.patient.age) : null,
-      });
-      fail(error);
+      const previousAvatarPath = action.patient.avatarPath || null;
+      const avatarPath = action.patient.avatarFile
+        ? await uploadPatientAvatar(client, userId, action.patient.id, action.patient.avatarFile)
+        : action.patient.clearAvatar ? null : previousAvatarPath;
+      try {
+        await updatePatientProfile(client, action.patient, avatarPath);
+      } catch (caught) {
+        if (avatarPath && avatarPath !== previousAvatarPath) {
+          try {
+            await removePatientAvatar(client, avatarPath);
+          } catch (cleanupError) {
+            throw new Error(`${caught.message || "Patient profile could not be updated."} The new photo also could not be cleaned up: ${cleanupError.message}`);
+          }
+        }
+        throw caught;
+      }
+      if (previousAvatarPath && avatarPath !== previousAvatarPath) {
+        try {
+          await removePatientAvatar(client, previousAvatarPath);
+        } catch (cleanupError) {
+          throw new Error(`Patient profile was saved, but its previous photo could not be removed: ${cleanupError.message}`);
+        }
+      }
       return;
     }
     case "patient:link": {

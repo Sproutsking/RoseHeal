@@ -102,6 +102,9 @@ test("keeps a patient card identity linked to the doctor's private case timeline
     id: "doctor-patient-1",
     display_name: "Registry Patient",
     patient_age: 38,
+    location: "Abuja",
+    avatar_style: "female",
+    avatar_path: "doctor-1/doctor-patient-1/avatar.webp",
     patient_identities: { patient_code: "RH-1234567890ABCDEF" },
     created_at: "2026-11-01T10:00:00Z",
     updated_at: "2026-12-01T10:00:00Z",
@@ -113,8 +116,81 @@ test("keeps a patient card identity linked to the doctor's private case timeline
   const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
 
   assert.equal(workspace.patients[0].patientCode, "RH-1234567890ABCDEF");
+  assert.equal(workspace.patients[0].location, "Abuja");
+  assert.equal(workspace.patients[0].avatarStyle, "female");
+  assert.equal(workspace.patients[0].avatarUrl, "https://files.example/doctor-1%2Fdoctor-patient-1%2Favatar.webp");
   assert.equal(workspace.orders[0].patientId, patient.id);
   assert.equal(workspace.orders[0].patient, patient.display_name);
+});
+
+test("registers patient profiles with compact profile details", async () => {
+  const calls = [];
+  const client = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: { id: "patient-1", patient_code: "RH-1234567890ABCDEF" }, error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "patient+",
+    patient: { displayName: "A Patient", age: "36", location: "Abuja", patientCode: "" },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(calls, [{
+    name: "register_doctor_patient_profile",
+    args: {
+      p_display_name: "A Patient",
+      p_patient_age: 36,
+      p_patient_code: null,
+      p_location: "Abuja",
+      p_avatar_style: "initials",
+    },
+  }]);
+});
+
+test("uploads patient photos privately before saving their profile path", async () => {
+  const rpcCalls = [];
+  const uploads = [];
+  const client = {
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, "patient-avatars");
+        return {
+          async upload(path, file, options) {
+            uploads.push({ path, file, options });
+            return { error: null };
+          },
+        };
+      },
+    },
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
+      return { error: null };
+    },
+  };
+  const photo = { type: "image/png", size: 1024 };
+
+  await persistAction(client, {
+    type: "patient~",
+    patient: {
+      id: "patient-1",
+      displayName: "A Patient",
+      age: "",
+      location: "Abuja",
+      avatarStyle: "female",
+      avatarPath: null,
+      avatarFile: photo,
+      clearAvatar: false,
+    },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0].path, /^doctor-1\/patient-1\/.+\.png$/);
+  assert.equal(uploads[0].file, photo);
+  assert.deepEqual(uploads[0].options, { contentType: "image/png", upsert: false });
+  assert.equal(rpcCalls[0].name, "update_doctor_patient_profile");
+  assert.equal(rpcCalls[0].args.p_avatar_path, uploads[0].path);
 });
 
 test("loads prescription messages in chronological order with their timestamps", async () => {

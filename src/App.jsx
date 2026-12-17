@@ -359,7 +359,7 @@ export default function App() {
     if (!client || !profile || !sessionUser || profile.verification_status !== "active") return undefined;
     let active = true;
     const tables = profile.role === "doctor"
-      ? ["cases", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
+      ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
       : profile.role === "lab"
         ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
         : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
@@ -730,7 +730,7 @@ export default function App() {
                 ? <DoctorDashboard client={client} />
                 : sec === "profile"
                   ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
-                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} />}
+                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} actionError={workspaceError} />}
           </>}
         </Shell>
       </div>

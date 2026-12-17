@@ -3,12 +3,36 @@ import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/con
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
+function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = false }) {
+  const photo = previewUrl || (!hideSavedPhoto ? patient.avatarUrl : "");
+  const initials = patient.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  return (
+    <span className={`patient-avatar ${size}`.trim()}>
+      {photo ? <img src={photo} alt={`${patient.displayName} profile`} /> : patient.avatarStyle === "male" || patient.avatarStyle === "female"
+        ? <svg className={`patient-avatar-art ${patient.avatarStyle}`} viewBox="0 0 96 96" role="img" aria-label={`${patient.avatarStyle} avatar`}>
+          <circle cx="48" cy="48" r="48" fill="currentColor" opacity=".12" />
+          <path d="M17 96c2-20 13-31 31-31s29 11 31 31" fill="#6c8fb0" />
+          <path d="M39 59h18v18H39z" fill="#c98264" />
+          {patient.avatarStyle === "female" && <path d="M25 42c0-22 9-33 23-33s23 11 23 33v18c-6-4-10-11-11-18-8 7-20 10-35 9z" fill="#3b2b35" />}
+          <ellipse cx="48" cy="42" rx="17" ry="21" fill="#d99a78" />
+          {patient.avatarStyle === "male"
+            ? <path d="M31 39c0-15 7-23 17-23 11 0 17 8 17 23l-5-7c-8 1-17-1-24-5z" fill="#302b32" />
+            : <path d="M32 36c2-12 8-18 16-18 9 0 14 6 16 18-7-3-12-9-15-13-4 6-10 10-17 13" fill="#302b32" />}
+          <circle cx="42" cy="43" r="1.5" fill="#392f30" />
+          <circle cx="54" cy="43" r="1.5" fill="#392f30" />
+          <path d="M44 52c2 2 6 2 8 0" fill="none" stroke="#985b50" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+        : <span aria-hidden="true">{initials}</span>}
+    </span>
+  );
+}
+
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
-function NewRequest({ s, user, dispatch, onClose }) {
-  const [f, setF] = useState({ name: "", age: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
+function NewRequest({ s, user, dispatch, onClose, actionError }) {
+  const [f, setF] = useState({ name: "", age: "", location: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [patientQuery, setPatientQuery] = useState("");
   const [made, setMade] = useState(null);
@@ -20,12 +44,12 @@ function NewRequest({ s, user, dispatch, onClose }) {
   const ageValid = !f.age || (Number(f.age) >= 0 && Number(f.age) <= 130);
   const choosePatient = (patient) => {
     setSelectedPatient(patient);
-    setF((current) => ({ ...current, name: patient.displayName, age: patient.age, patientCode: patient.patientCode }));
+    setF((current) => ({ ...current, name: patient.displayName, age: patient.age, location: patient.location || "", patientCode: patient.patientCode }));
     setPatientQuery("");
   };
   const clearPatient = () => {
     setSelectedPatient(null);
-    setF((current) => ({ ...current, name: "", age: "", patientCode: "" }));
+    setF((current) => ({ ...current, name: "", age: "", location: "", patientCode: "" }));
   };
   const send = async (e) => {
     e.preventDefault();
@@ -36,7 +60,7 @@ function NewRequest({ s, user, dispatch, onClose }) {
       if (!patient) {
         const registered = await dispatch({
           type: "patient+",
-          patient: { displayName: f.name.trim(), age: f.age, patientCode: f.patientCode.trim() },
+          patient: { displayName: f.name.trim(), age: f.age, location: f.location.trim(), patientCode: f.patientCode.trim() },
         });
         if (!registered || registered === true) return;
         patient = {
@@ -71,35 +95,44 @@ function NewRequest({ s, user, dispatch, onClose }) {
   };
   if (made) return (<Sheet title="Request sent" onClose={onClose}><p className="sub">Give {made.patient} the lab request and verification codes. Their RoseHeal card ID is for future visits with a doctor.</p><div className="request-codes"><span><small>Lab request</small><b className="code">{made.orderCode}</b></span><span><small>Patient verification</small><b className="code">{made.patientCode}</b></span><span><small>RoseHeal patient card</small><b className="code">{made.patientCardCode}</b></span></div><div className="acts"><button className="btn" onClick={onClose}>Done</button></div></Sheet>);
   return (
-    <Sheet title="New lab request" onClose={onClose}>
+    <Sheet title="New lab request" onClose={onClose} className="lab-request-sheet">
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.name !== "patient-search") (send)(e); }}>
         <Field label="Find a patient by name or RoseHeal card ID"><input className="in" name="patient-search" autoComplete="off" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder="Search your private patient registry" /></Field>
-        {matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{patient.age ? `${patient.age} years · ` : ""}{patient.patientCode}</small></span><span>Select</span></button>)}</div>}
+        {matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{[patient.age && `${patient.age} years`, patient.location, patient.patientCode].filter(Boolean).join(" · ")}</small></span><span>Select</span></button>)}</div>}
         {selectedPatient
-          ? <div className="selected-patient"><span><b>{selectedPatient.displayName}</b><small>{selectedPatient.age ? `${selectedPatient.age} years · ` : ""}{selectedPatient.patientCode}</small></span><button type="button" className="lnk" onClick={clearPatient}>Change patient</button></div>
+          ? <div className="selected-patient"><span><b>{selectedPatient.displayName}</b><small>{[selectedPatient.age && `${selectedPatient.age} years`, selectedPatient.location, selectedPatient.patientCode].filter(Boolean).join(" · ")}</small></span><button type="button" className="lnk" onClick={clearPatient}>Change patient</button></div>
           : <div className="new-patient-fields">
-            <p className="note">Select the patient’s existing profile, or create a private profile for this doctor. Enter their card ID to connect a returning patient while keeping every doctor’s records separate.</p>
+            <span className="eyebrow">NEW PATIENT</span>
             <div className="new-patient-fields-row">
               <Field label="Patient name"><input className="in" autoComplete="off" value={f.name} onChange={(event) => setF({ ...f, name: event.target.value })} /></Field>
               <Field label="Age (optional)"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={f.age} onChange={(event) => setF({ ...f, age: event.target.value })} /></Field>
             </div>
+            <Field label="Location"><input className="in" autoComplete="address-level2" value={f.location} onChange={(event) => setF({ ...f, location: event.target.value })} placeholder="City or area" /></Field>
             <Field label="Existing RoseHeal card ID (optional)"><input className="in" autoComplete="off" value={f.patientCode} onChange={(event) => setF({ ...f, patientCode: event.target.value.toUpperCase() })} placeholder="RH-0000000000000000" /></Field>
           </div>}
-        <span className="lbl">Tests offered by the lab</span><div className="chips">{s.catalogue.map(({ test }) => (<button type="button" key={test} className="chip" aria-pressed={f.tests.includes(test)} onClick={() => tog(test)}>{test}</button>))}</div>
-        {!s.catalogue.length && <p className="note">The lab has not published its test catalogue yet.</p>}
-        <Field label="Clinical notes"><textarea className="in" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Symptoms, history" /></Field>
-        <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
-        <ToggleRow className="urgent-toggle" label="Mark urgent" checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} />
+        <section className="workflow-section">
+          <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>Choose tests</b><small>Select one or more tests for the laboratory.</small></div>
+          <div className="chips">{s.catalogue.map(({ test }) => (<button type="button" key={test} className="chip" aria-pressed={f.tests.includes(test)} onClick={() => tog(test)}>{test}</button>))}</div>
+          {!s.catalogue.length && <p className="note">The lab has not published its test catalogue yet.</p>}
+        </section>
+        <section className="workflow-section">
+          <div className="workflow-section-heading"><b>Clinical details</b><small>Include only information needed for this request.</small></div>
+          <Field label="Clinical notes"><textarea className="in" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Symptoms or relevant history" /></Field>
+          <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
+          <ToggleRow className="urgent-toggle" label="Mark urgent" checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} />
+        </section>
         {!ageValid && <p className="attachment-error" role="alert">Age must be between 0 and 130.</p>}
-        <div className="acts"><button onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || !f.tests.length || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
+        {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+        <div className="acts workflow-actions"><button type="button" onClick={onClose} className="btn line">Cancel</button><button type="button" onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || !f.tests.length || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
       </div>
     </Sheet>
   );
 }
 
-function NewPatient({ dispatch, onClose, onCreated }) {
+function NewPatient({ dispatch, onClose, onCreated, actionError }) {
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
+  const [location, setLocation] = useState("");
   const [patientCode, setPatientCode] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async (event) => {
@@ -107,67 +140,182 @@ function NewPatient({ dispatch, onClose, onCreated }) {
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
     setSaving(true);
     try {
-      const patient = await dispatch({ type: "patient+", patient: { displayName: name.trim(), age, patientCode: patientCode.trim() } });
+      const patient = await dispatch({
+        type: "patient+",
+        patient: { displayName: name.trim(), age, location: location.trim(), patientCode: patientCode.trim() },
+      });
       if (patient && patient !== true) onCreated(patient);
     } finally {
       setSaving(false);
     }
   };
-  return <Sheet title="Add patient to your registry" onClose={onClose}>
-    <p className="note">This creates a profile and timeline private to your doctor account. If the patient already has a RoseHeal card, enter its ID to connect their identity without sharing another doctor’s records.</p>
-    <form className="patient-profile-form" onSubmit={save}>
-      <Field label="Patient name"><input className="in" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
-      <Field label="Age (optional)"><input className="in" type="number" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} /></Field>
-      <Field label="Existing RoseHeal card ID (optional)"><input className="in" value={patientCode} onChange={(event) => setPatientCode(event.target.value.toUpperCase())} placeholder="RH-0000000000000000" /></Field>
-      <button className="btn" disabled={saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))}>{saving ? "Saving profile…" : "Save patient profile"}</button>
+  return <Sheet title="Add patient" onClose={onClose} className="patient-sheet">
+    <form className="patient-create-form" onSubmit={save}>
+      {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+      <div className="patient-create-fields">
+        <Field label="Patient name"><input className="in" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
+        <Field label="Location"><input className="in" autoComplete="address-level2" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="City or area" /></Field>
+        <Field label="Age"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional" /></Field>
+      </div>
+      <details className="patient-link-existing">
+        <summary>Link an existing RoseHeal card</summary>
+        <Field label="RoseHeal patient card ID"><input className="in" value={patientCode} onChange={(event) => setPatientCode(event.target.value.toUpperCase())} placeholder="RH-0000000000000000" /></Field>
+      </details>
+      <div className="patient-create-actions">
+        <button type="button" className="btn line" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))}>{saving ? "Saving…" : "Create patient"}</button>
+      </div>
     </form>
   </Sheet>;
 }
 
-function PatientRecord({ patient, orders, prescriptions, dispatch, onClose }) {
+function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, actionError }) {
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
+  const [location, setLocation] = useState(patient.location || "");
+  const [avatarStyle, setAvatarStyle] = useState(patient.avatarStyle || "initials");
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [clearAvatar, setClearAvatar] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [tab, setTab] = useState("profile");
+  useEffect(() => {
+    if (!avatarFile) {
+      setPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(avatarFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [avatarFile]);
   const timeline = orders.filter((order) => order.patientId === patient.id)
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
     setSaving(true);
+    setSaveError("");
     try {
-      if (await dispatch({ type: "patient~", patient: { id: patient.id, displayName: name.trim(), age } })) onClose();
+      const saved = await dispatch({
+        type: "patient~",
+        patient: {
+          id: patient.id,
+          displayName: name.trim(),
+          age,
+          location: location.trim(),
+          avatarStyle,
+          avatarPath: patient.avatarPath,
+          avatarFile,
+          clearAvatar,
+        },
+      });
+      if (saved) onClose();
+      else setSaveError("Your changes were not saved. Review the error message and try again.");
     } finally {
       setSaving(false);
     }
   };
-  return <Sheet title={patient.displayName} onClose={onClose}>
-    <div className="patient-card-id"><span>RoseHeal patient card</span><b className="code">{patient.patientCode}</b><small>Share this ID with the patient for a future visit with another RoseHeal doctor. Their clinical records remain private to each doctor.</small></div>
-    <form className="patient-profile-form compact" onSubmit={save}>
-      <Field label="Patient name"><input className="in" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
-      <Field label="Age (optional)"><input className="in" type="number" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} /></Field>
-      <button className="btn line" disabled={saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))}>{saving ? "Saving…" : "Save profile"}</button>
-    </form>
-    <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">Case timeline</h3></div>
-    {timeline.length === 0 && <div className="empty">No cases are linked to this profile yet.</div>}
-    {timeline.map((order) => {
-      const relatedPrescriptions = prescriptions.filter((prescription) => prescription.orderId === order.id);
-      return <article className="patient-timeline-item" key={order.caseId}>
-        <div className="patient-timeline-date"><b>{new Date(order.createdAt).toLocaleDateString()}</b><span className={`st${order.status === "ready" ? " ok" : ""}`}>{STATUS[order.status]}</span></div>
-        <b>{order.tests.join(", ")}</b>
-        {order.notes && <p>{order.notes}</p>}
-        {order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
-        <AttachmentList attachments={order.attachments} />
-        {relatedPrescriptions.map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
-          <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
-          {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
-          {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
-          <AttachmentList attachments={prescription.attachments} />
-        </div>)}
-      </article>;
-    })}
+  const selectAvatarStyle = (style) => {
+    setAvatarStyle(style);
+    setAvatarFile(null);
+    setClearAvatar(true);
+    setSaveError("");
+  };
+  const choosePhoto = (event) => {
+    const file = event.currentTarget.files?.[0] || null;
+    event.currentTarget.value = "";
+    setSaveError("");
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setSaveError("Choose a JPEG, PNG, or WebP photo.");
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setSaveError("Patient photos must be smaller than 5 MB.");
+      return;
+    }
+    setAvatarFile(file);
+    setClearAvatar(false);
+  };
+  const visiblePatient = { ...patient, displayName: name || patient.displayName, avatarStyle };
+  const avatarIsPhoto = Boolean(previewUrl || (!clearAvatar && patient.avatarUrl));
+  const relatedHealth = (order) => prescriptions.filter((prescription) => prescription.orderId === order.id);
+  return <Sheet title="Patient profile" onClose={onClose} className="patient-sheet">
+    <div className="patient-detail">
+      <nav className="patient-tabs" role="tablist" aria-label="Patient profile sections">
+        {[["profile", "Profile"], ["settings", "Settings"], ["health", "My Health"]].map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`patient-tab-${key}`} aria-controls={`patient-panel-${key}`} aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>
+        ))}
+      </nav>
+      {tab === "profile" && <section id="patient-panel-profile" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-profile">
+        <div className="patient-profile-hero">
+          <PatientAvatar patient={visiblePatient} size="hero" previewUrl={previewUrl} hideSavedPhoto={clearAvatar} />
+          <h3 className="serif">{patient.displayName}</h3>
+          <p>{patient.location || "Location not added"}</p>
+          <div className="patient-profile-facts">
+            {patient.age && <span>{patient.age} years old</span>}
+            <span>{timeline.length} {timeline.length === 1 ? "case" : "cases"}</span>
+          </div>
+        </div>
+        <div className="patient-card-id">
+          <span>ROSEHEAL PATIENT CARD</span>
+          <b className="code">{patient.patientCode}</b>
+          <small>Share this ID for future visits. Clinical records remain private to your doctor account.</small>
+        </div>
+        <button type="button" className="btn line patient-edit-link" onClick={() => setTab("settings")}>Edit patient details</button>
+      </section>}
+      {tab === "settings" && <section id="patient-panel-settings" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-settings">
+        <form className="patient-settings-form" onSubmit={save}>
+          <div className="patient-avatar-settings">
+            <PatientAvatar patient={visiblePatient} size="settings" previewUrl={previewUrl} hideSavedPhoto={clearAvatar} />
+            <label className="btn line sm attachment-control">{avatarIsPhoto ? "Change photo" : "Upload photo"}
+              <input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={choosePhoto} />
+            </label>
+            <small>JPEG, PNG or WebP · up to 5 MB</small>
+          </div>
+          <fieldset className="patient-avatar-choices">
+            <legend>Default avatar</legend>
+            {[["male", "Male"], ["female", "Female"], ["initials", "Initials"]].map(([style, label]) => (
+              <button key={style} type="button" className="patient-avatar-choice" aria-pressed={!avatarIsPhoto && avatarStyle === style} onClick={() => selectAvatarStyle(style)}>
+                <PatientAvatar patient={{ ...visiblePatient, avatarStyle: style }} size="choice" hideSavedPhoto />
+                <span>{label}</span>
+              </button>
+            ))}
+          </fieldset>
+          <Field label="Patient name"><input className="in" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
+          <div className="patient-settings-row">
+            <Field label="Age"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional" /></Field>
+            <Field label="Location"><input className="in" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="City or area" /></Field>
+          </div>
+          {saveError && <p className="attachment-error" role="alert">{saveError}</p>}
+          {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+          <button className="btn patient-save-button" disabled={saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))}>{saving ? "Saving…" : "Save changes"}</button>
+        </form>
+      </section>}
+      {tab === "health" && <section id="patient-panel-health" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-health">
+        <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>Lab cases and prescriptions linked to this patient.</p></div>
+        {timeline.length === 0 && <div className="empty">No health records are linked to this profile yet.</div>}
+        {timeline.map((order) => (
+          <article className="patient-timeline-item" key={order.caseId}>
+            <div className="patient-timeline-date"><b>{new Date(order.createdAt).toLocaleDateString()}</b><span className={`st${order.status === "ready" ? " ok" : ""}`}>{STATUS[order.status]}</span></div>
+            <b>{order.tests.join(", ")}</b>
+            {order.notes && <p>{order.notes}</p>}
+            {order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
+            <AttachmentList attachments={order.attachments} />
+            {relatedHealth(order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
+              <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
+              {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+              {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
+              <AttachmentList attachments={prescription.attachments} />
+            </div>)}
+          </article>
+        ))}
+      </section>}
+    </div>
   </Sheet>;
 }
-function NewRx({ s, orderId, dispatch, onClose, onSent }) {
+function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
   const [oid, setOid] = useState(orderId || s.orders[0]?.id); const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
   const o = s.orders.find((x) => x.id === oid); const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
@@ -181,13 +329,31 @@ function NewRx({ s, orderId, dispatch, onClose, onSent }) {
     }
   };
   return (
-    <Sheet title="New prescription" onClose={onClose}>
+    <Sheet title="New prescription" onClose={onClose} className="prescription-sheet">
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (go)(e); }}>
-        <Field label="Patient"><select className="in" value={oid} onChange={(e) => setOid(e.target.value)} disabled={!!orderId}>{s.orders.map((x) => (<option key={x.id} value={x.id}>{x.patient} · {STATUS[x.status]}</option>))}</select></Field>
-        {o && o.status !== "ready" && <p className="note">Tests still running. Sent as interim treatment.</p>}
-        {items.map((it, i) => (<div key={i} style={{ display: "grid", gap: 8, marginTop: 14 }}><input className="in" placeholder="Drug and strength" aria-label="Drug" value={it.drug} onChange={(e) => set(i, "drug", e.target.value)} /><input className="in" placeholder="How to take it" aria-label="Instructions" value={it.how} onChange={(e) => set(i, "how", e.target.value)} /></div>))}
-        <AttachmentPicker attachments={attachments} onChange={setAttachments} />
-        <div className="acts"><button type="button" className="btn sm line" onClick={() => setItems([...items, { drug: "", how: "" }])}>Add drug</button><button onClick={go} className="btn" disabled={!o || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
+        <section className="workflow-section">
+          <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION</span><b>Choose patient</b><small>Select the case this treatment belongs to.</small></div>
+          <Field label="Patient and case"><select className="in" value={oid} onChange={(e) => setOid(e.target.value)} disabled={!!orderId}>{s.orders.map((x) => (<option key={x.id} value={x.id}>{x.patient} · {STATUS[x.status]}</option>))}</select></Field>
+          {o && o.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
+        </section>
+        <section className="workflow-section">
+          <div className="workflow-section-heading"><b>Medication</b><small>Add each medicine with clear instructions.</small></div>
+          <div className="prescription-items">{items.map((it, i) => (
+            <div className="prescription-item" key={i}>
+              <span className="prescription-item-number">{String(i + 1).padStart(2, "0")}</span>
+              <Field label="Drug and strength"><input className="in" placeholder="e.g. Drug name, 500 mg" value={it.drug} onChange={(e) => set(i, "drug", e.target.value)} /></Field>
+              <Field label="Directions"><input className="in" placeholder="Dose, route and frequency" value={it.how} onChange={(e) => set(i, "how", e.target.value)} /></Field>
+              {items.length > 1 && <button type="button" className="lnk prescription-remove" onClick={() => setItems((current) => current.filter((_, index) => index !== i))}>Remove</button>}
+            </div>
+          ))}</div>
+          <button type="button" className="btn sm line prescription-add" onClick={() => setItems([...items, { drug: "", how: "" }])}>Add another medicine</button>
+        </section>
+        <section className="workflow-section">
+          <div className="workflow-section-heading"><b>Supporting files</b><small>Add a relevant document if needed.</small></div>
+          <AttachmentPicker attachments={attachments} onChange={setAttachments} />
+        </section>
+        {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!o || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
       </div>
     </Sheet>
   );
@@ -208,7 +374,7 @@ function CaseSheet({ o, s, onClose, prescribe, chat }) {
     </Sheet>
   );
 }
-export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
+export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, actionError }) {
   const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? s.rx[0]?.id ?? null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
   const [legacyLink, setLegacyLink] = useState({}); const [linkingCase, setLinkingCase] = useState(""); const [patientNotice, setPatientNotice] = useState("");
   const [approving, setApproving] = useState(new Set()); const approvalLocks = useRef(new Set());
@@ -226,7 +392,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
   const chat = (id) => { setSheet(null); setSel(id); setSec("msgs"); };
   const patients = s.patients || [];
   const legacyCases = s.orders.filter((order) => !order.patientId);
-  const matchingRegistry = patients.filter((patient) => `${patient.displayName} ${patient.patientCode}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const matchingRegistry = patients.filter((patient) => `${patient.displayName} ${patient.patientCode} ${patient.location}`.toLowerCase().includes(q.trim().toLowerCase()));
   const linkLegacyCase = async (order) => {
     const patientId = legacyLink[order.caseId];
     if (!patientId || linkingCase) return;
@@ -272,8 +438,8 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
         <div className="patient-registry">{matchingRegistry.map((patient) => {
           const caseCount = s.orders.filter((order) => order.patientId === patient.id).length;
           return <button type="button" className="patient-registry-card" key={patient.id} onClick={() => setSheet({ k: "patient", id: patient.id })}>
-            <Avatar name={patient.displayName} />
-            <span className="patient-registry-info"><b>{patient.displayName}</b><small>{patient.age ? `${patient.age} years · ` : ""}{patient.patientCode}</small><small>{caseCount} {caseCount === 1 ? "case" : "cases"} in your timeline</small></span>
+            <PatientAvatar patient={patient} />
+            <span className="patient-registry-info"><b>{patient.displayName}</b><small>{[patient.age && `${patient.age} years`, patient.location, patient.patientCode].filter(Boolean).join(" · ")}</small><small>{caseCount} {caseCount === 1 ? "case" : "cases"} in your timeline</small></span>
             <span className="patient-registry-open">Open profile <span aria-hidden="true">→</span></span>
           </button>;
         })}</div>
@@ -301,10 +467,10 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges }) {
         {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}: {i.how}</div>))}{r.note && <p className="note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved pharmacy alternative:"} {r.note}</p>}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div>{r.status === "substitute" && <button className="btn sm" style={{ marginTop: 8 }} disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}<button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
-      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} />}
-      {sheet?.k === "patient-new" && <NewPatient dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} />}
-      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} />}
-      {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} />}
+      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} />}
+      {sheet?.k === "patient-new" && <NewPatient dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} actionError={actionError} />}
+      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} />}
+      {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
     </>
   );

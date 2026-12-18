@@ -1,0 +1,25 @@
+{
+  "name": "RoseHeal Pharmacy",
+  "short_name": "RH Pharmacy",
+  "description": "Open your RoseHeal pharmacy workspace.",
+  "id": "/partners?role=pharmacy",
+  "start_url": "/partners?role=pharmacy",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5744e4",
+  "icons": [
+    {
+      "src": "/roseheal-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/roseheal-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

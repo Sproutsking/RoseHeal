@@ -1,0 +1,25 @@
+{
+  "name": "RoseHeal Doctor",
+  "short_name": "RH Doctor",
+  "description": "Open your RoseHeal doctor workspace.",
+  "id": "/doctors",
+  "start_url": "/doctors",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5744e4",
+  "icons": [
+    {
+      "src": "/roseheal-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/roseheal-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

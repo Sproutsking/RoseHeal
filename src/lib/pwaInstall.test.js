@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getManualInstallPlatform, isStandaloneMode } from "./pwaInstall.js";
+import { getInstallApp, getManualInstallPlatform, isStandaloneMode } from "./pwaInstall.js";
+
+test("selects a distinct install app for each portal entry point", () => {
+  assert.equal(getInstallApp("/").key, "public");
+  assert.equal(getInstallApp("/doctors").manifest, "/doctor.webmanifest");
+  assert.equal(getInstallApp("/partners", "?role=lab").manifest, "/lab.webmanifest");
+  assert.equal(getInstallApp("/partners", "?role=pharmacy").manifest, "/pharmacy.webmanifest");
+  assert.equal(getInstallApp("/admin").manifest, "/admin.webmanifest");
+  assert.equal(getInstallApp("/partners").key, "partner");
+});
 
 test("provides home-screen instructions for iOS browsers, including iPadOS desktop mode", () => {
   assert.equal(getManualInstallPlatform({ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit" }), "ios");

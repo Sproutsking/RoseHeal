@@ -1,0 +1,25 @@
+{
+  "name": "RoseHeal Admin",
+  "short_name": "RH Admin",
+  "description": "Open the RoseHeal administration workspace.",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5744e4",
+  "icons": [
+    {
+      "src": "/roseheal-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/roseheal-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

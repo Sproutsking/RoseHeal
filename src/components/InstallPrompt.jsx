@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { getManualInstallPlatform, isStandaloneMode } from "../lib/pwaInstall.js";
+import { getInstallApp, getManualInstallPlatform, isStandaloneMode } from "../lib/pwaInstall.js";
 
 const DISMISSAL_KEY = "carelink.install.dismissed_until";
 const DISMISSAL_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 const MANUAL_PROMPT_DELAY_MS = 12 * 1000;
 
-function readDismissal() {
+function readDismissal(key) {
   try {
-    const until = Number(window.localStorage.getItem(DISMISSAL_KEY));
+    const until = Number(window.localStorage.getItem(key));
     return Number.isFinite(until) ? until : 0;
   } catch (error) {
     console.warn("Could not read the RoseHeal install prompt preference.", error);
@@ -28,12 +28,14 @@ function getTheme() {
 }
 
 export default function InstallPrompt() {
+  const [app, setApp] = useState(() => getInstallApp(window.location.pathname, window.location.search));
+  const dismissalKey = `${DISMISSAL_KEY}.${app.key}`;
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => isStandaloneMode(
     window.matchMedia?.("(display-mode: standalone)").matches ?? false,
     window.navigator.standalone,
   ));
-  const [dismissedUntil, setDismissedUntil] = useState(readDismissal);
+  const [dismissedUntil, setDismissedUntil] = useState(() => readDismissal(dismissalKey));
   const [ready, setReady] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [installError, setInstallError] = useState("");
@@ -43,6 +45,19 @@ export default function InstallPrompt() {
     platform: window.navigator.platform,
     maxTouchPoints: window.navigator.maxTouchPoints,
   });
+
+  useEffect(() => {
+    const handleLocationChange = () => {
+      setApp(getInstallApp(window.location.pathname, window.location.search));
+    };
+    window.addEventListener("popstate", handleLocationChange);
+    return () => window.removeEventListener("popstate", handleLocationChange);
+  }, []);
+
+  useEffect(() => {
+    setDeferredPrompt(null);
+    setDismissedUntil(readDismissal(dismissalKey));
+  }, [dismissalKey]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setReady(true), MANUAL_PROMPT_DELAY_MS);
@@ -94,7 +109,7 @@ export default function InstallPrompt() {
     const until = Date.now() + DISMISSAL_PERIOD_MS;
     setDismissedUntil(until);
     try {
-      window.localStorage.setItem(DISMISSAL_KEY, String(until));
+      window.localStorage.setItem(dismissalKey, String(until));
     } catch (error) {
       console.warn("Could not save the RoseHeal install prompt preference.", error);
     }
@@ -132,12 +147,12 @@ export default function InstallPrompt() {
 
   return (
     <div className="cl install-prompt-host" data-theme={theme}>
-      <aside className="install-prompt" aria-label="Install RoseHeal" aria-live="polite">
+      <aside className="install-prompt" aria-label={`Install ${app.name}`} aria-live="polite">
         <div className="install-prompt-brand">
           <img src="/roseheal-icon-192.png" alt="" width="44" height="44" />
           <div>
-            <strong>Install RoseHeal</strong>
-            <p>{installError || "Keep RoseHeal close at hand on this device."}</p>
+            <strong>Install {app.name}</strong>
+            <p>{installError || app.description}</p>
           </div>
         </div>
         <button className="install-prompt-close" type="button" onClick={dismiss} aria-label="Dismiss install prompt">

@@ -4,6 +4,7 @@
   "description": "Connected care, made clearer.",
   "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#5744e4",

@@ -542,6 +542,10 @@ export default function App() {
   }, [client]);
 
   const selectRole = (item) => {
+    if (currentPath === "/partners" && new URLSearchParams(window.location.search).get("role") !== item.key) {
+      window.location.assign(`/partners?role=${item.key}`);
+      return;
+    }
     setRole(item.key);
     setSessionUser(null);
     setProfile(null);

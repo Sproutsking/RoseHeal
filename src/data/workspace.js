@@ -2,6 +2,25 @@ const fail = (error) => {
   if (error) throw error;
 };
 
+async function getActivePartnerOrganization(client, role) {
+  const partner = role === "lab"
+    ? { slug: "fastgate-gwarinpa", unavailable: "No active laboratory is available right now. Contact a RoseHeal administrator." }
+    : role === "pharmacy"
+      ? { slug: "albany-gwarinpa", unavailable: "No active pharmacy is available right now. Contact a RoseHeal administrator." }
+      : null;
+  if (!partner) throw new Error("The requested partner workspace is not supported.");
+
+  const { data, error } = await client.from("organizations")
+    .select("id")
+    .eq("slug", partner.slug)
+    .eq("role", role)
+    .eq("active", true)
+    .maybeSingle();
+  fail(error);
+  if (!data) throw new Error(partner.unavailable);
+  return data;
+}
+
 const shortTime = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -328,10 +347,12 @@ export async function loadWorkspace(client, role, userId, organizationId) {
 
 export async function persistAction(client, action, { role, userId, organizationId }) {
   switch (action.type) {
+    case "partner:availability": {
+      const partner = await getActivePartnerOrganization(client, action.role);
+      return partner.id;
+    }
     case "order+": {
-      const { data: lab, error: labError } = await client.from("organizations")
-        .select("id").eq("slug", "fastgate-gwarinpa").eq("role", "lab").eq("active", true).single();
-      fail(labError);
+      const lab = await getActivePartnerOrganization(client, "lab");
       const { data: request, error } = await client.rpc("create_lab_request_for_patient", {
         p_patient_id: action.order.patientId,
         p_clinical_notes: action.order.notes,
@@ -425,11 +446,10 @@ export async function persistAction(client, action, { role, userId, organization
     }
     case "rx+": {
       const { data: request, error: requestError } = await client.from("lab_requests")
-        .select("case_id").eq("id", action.rx.orderId).single();
+        .select("case_id").eq("id", action.rx.orderId).maybeSingle();
       fail(requestError);
-      const { data: pharmacy, error: pharmacyError } = await client.from("organizations")
-        .select("id").eq("slug", "albany-gwarinpa").eq("role", "pharmacy").eq("active", true).single();
-      fail(pharmacyError);
+      if (!request) throw new Error("This lab request is no longer available. Refresh the workspace and try again.");
+      const pharmacy = await getActivePartnerOrganization(client, "pharmacy");
       const { data: prescriptionId, error: prescriptionError } = await client.rpc("create_prescription", {
         p_case_id: request.case_id,
         p_pharmacy_id: pharmacy.id,

@@ -158,7 +158,7 @@ test("sends manually entered test names with a lab request", async () => {
       const query = {
         select() { return query; },
         eq() { return query; },
-        async single() { return { data: { id: "lab-1" }, error: null }; },
+        async maybeSingle() { return { data: { id: "lab-1" }, error: null }; },
       };
       return query;
     },
@@ -371,7 +371,7 @@ test("creates lab requests through the doctor-owned patient profile", async () =
       return {
         select() { return this; },
         eq() { return this; },
-        async single() { return { data: { id: "lab-1" }, error: null }; },
+        async maybeSingle() { return { data: { id: "lab-1" }, error: null }; },
       };
     },
     async rpc(name, args) {
@@ -398,6 +398,90 @@ test("creates lab requests through the doctor-owned patient profile", async () =
   assert.equal(calls[0].name, "create_lab_request_for_patient");
   assert.equal(calls[0].args.p_patient_id, "doctor-patient-1");
   assert.equal("p_patient_name" in calls[0].args, false);
+});
+
+test("checks laboratory availability before allowing a new lab request flow", async () => {
+  const client = {
+    from(table) {
+      assert.equal(table, "organizations");
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: null, error: null }; },
+      };
+    },
+    async rpc() {
+      assert.fail("A lab request must not be submitted without an active laboratory.");
+    },
+  };
+
+  await assert.rejects(
+    persistAction(client, { type: "partner:availability", role: "lab" }, {
+      role: "doctor", userId: "doctor-1", organizationId: null,
+    }),
+    /No active laboratory is available/,
+  );
+});
+
+test("refuses a prescription with a clear error when no active pharmacy is configured", async () => {
+  const client = {
+    from(table) {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() {
+          if (table === "lab_requests") return { data: { case_id: "case-1" }, error: null };
+          return { data: null, error: null };
+        },
+      };
+    },
+    async rpc() {
+      assert.fail("A prescription must not be submitted without an active pharmacy.");
+    },
+  };
+
+  await assert.rejects(
+    persistAction(client, { type: "rx+", rx: { orderId: "request-1", items: [], attachments: [] } }, {
+      role: "doctor", userId: "doctor-1", organizationId: null,
+    }),
+    /No active pharmacy is available/,
+  );
+});
+
+test("creates a prescription for the active Albany pharmacy", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() {
+          return table === "lab_requests"
+            ? { data: { case_id: "case-1" }, error: null }
+            : { data: { id: "pharmacy-1" }, error: null };
+        },
+      };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: "prescription-1", error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "rx+",
+    rx: { orderId: "request-1", interim: false, items: [{ drug: "Medicine", how: "Daily" }], attachments: [] },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(calls, [{
+    name: "create_prescription",
+    args: {
+      p_case_id: "case-1",
+      p_pharmacy_id: "pharmacy-1",
+      p_interim: false,
+      p_items: [{ drug: "Medicine", instructions: "Daily" }],
+    },
+  }]);
 });
 
 test("routes lab verification, processing, and result release through workflow RPCs", async () => {

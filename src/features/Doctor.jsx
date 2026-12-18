@@ -74,6 +74,7 @@ function NewRequest({ s, user, dispatch, onClose, actionError }) {
     if (sending) return;
     setSending(true);
     try {
+      if (!await dispatch({ type: "partner:availability", role: "lab" })) return;
       let patient = selectedPatient;
       if (!patient) {
         const registered = await dispatch({

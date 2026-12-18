@@ -727,10 +727,10 @@ export default function App() {
         userId: sessionUser.id,
         organizationId: profile.organization_id,
       });
-      scheduleWorkspaceRefresh();
+      if (action.type !== "partner:availability") scheduleWorkspaceRefresh();
       return result ?? true;
     } catch (caught) {
-      scheduleWorkspaceRefresh(0);
+      if (action.type !== "partner:availability") scheduleWorkspaceRefresh(0);
       setWorkspaceError(getErrorMessage(caught));
       return false;
     }

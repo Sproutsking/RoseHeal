@@ -357,6 +357,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [tierPreset, setTierPreset] = useState("reviewer");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
+  const [showMedicinePrices, setShowMedicinePrices] = useState(() => localStorage.getItem("roseheal.showMedicinePrices") !== "false");
   const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
   const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
   const adminDisplayName = adminProfile.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || "Administrator";
@@ -1240,8 +1241,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), ...(context.can_manage_partner_access ? ["partner-access"] : []), ...(context.can_manage_support ? ["support"] : []), ...(context.can_manage_doctor_operations ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
               <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => { setTab(item); setNavigationOpen(false); }}>
                 <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
-                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "support" ? "Support inbox" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}</span>
-                {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
+                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor review" : item === "team" ? "Team & roles" : item === "partner-access" ? "Partners" : item === "support" ? "Support" : item === "doctor-operations" ? "Earnings" : item === "profile" ? "My profile" : "Settings"}</span>
               </button>
             ))}
           </nav>
@@ -1361,17 +1361,17 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "support" && context.can_manage_support && <AdminSupportInbox client={client} user={user} />}
 
             {tab === "applications" && context.can_review_doctors && <section className="admin-panel">
-              <div className="admin-panel-heading"><div><span className="admin-eyebrow">MANUAL VERIFICATION</span><h2>Pending doctor applications</h2><p>Applicants may skip registration initially. A professional registration number is required before approval and clinical workspace access.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
+              <div className="admin-panel-heading"><div><span className="admin-eyebrow">DOCTOR REVIEW</span><h2>Doctor applications</h2><p>Professional registration is optional during onboarding and can be reviewed before approval.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
               {loading ? <p className="admin-muted">Loading applications…</p> : applications.length === 0
                 ? <div className="admin-empty"><strong>All caught up</strong><span>There are no doctor applications waiting for review.</span></div>
                 : applications.map((application) => <article className="admin-application" key={application.id}>
                   <div className="admin-application-info">
                     <strong>{application.display_name || "Doctor applicant"}</strong>
                     <span>{application.contact_email || "No email provided"}</span>
-                    <span>MDCN registration: <b>{application.license_number || "Not submitted — approval unavailable"}</b></span>
+                    <span>MDCN registration: <b>{application.license_number || "Not added yet — optional at this stage"}</b></span>
                     <small>Submitted {new Date(application.created_at).toLocaleDateString()}</small>
                   </div>
-                  <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "The applicant must submit an MDCN number before approval." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Verification completed" : "Awaiting MDCN number"}</button>
+                  <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "A registration number is not required to keep the application on file." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Complete review" : "Registration optional"}</button>
                 </article>)}
               {context.can_manage_team && <>
                 <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend doctors or remove doctor access while preserving their shared sign-in and other portal memberships.</p></div></div>
@@ -1601,6 +1601,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">YOUR ADMIN WORKSPACE</span><h2>Settings</h2><p>These preferences affect only this administrator dashboard on this device.</p></div></div>
               <label className="admin-setting-row"><span><b>Appearance</b><small>This theme follows you across RoseHeal portals on this device.</small></span><select className="in admin-tier-select" value={theme} onChange={(event) => updatePreference("carelink.admin.theme", event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
               <ToggleRow className="admin-setting-row" label="Compact dashboard" description="Use tighter spacing for overview panels and metrics." checked={compact} onChange={(value) => updatePreference("carelink.admin.compact", String(value))} />
+              <ToggleRow className="admin-setting-row" label="Show medicine prices" description="Show catalogue prices beside medicines in doctor prescriptions. Off displays --." checked={showMedicinePrices} onChange={(value) => { localStorage.setItem("roseheal.showMedicinePrices", String(value)); setShowMedicinePrices(value); }} />
               <div className="admin-setting-row"><span><b>Access protection</b><small>Administrator privileges are rechecked every 30 seconds and on return to this tab.</small></span><span className="tier-chip tier-reviewer">Enabled</span></div>
               <ToggleRow className="admin-setting-row" label="Email notifications" description="Receive generic workflow notifications by email." checked={notificationPreferences.email_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationPreference("email", value)} />
               <ToggleRow className="admin-setting-row" label="Browser push notifications" description="Requires browser permission and RoseHeal push setup." checked={notificationPreferences.push_enabled} disabled={notificationBusy} onChange={(value) => updateNotificationPreference("push", value)} />

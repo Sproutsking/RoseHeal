@@ -133,22 +133,27 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
           <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>What test is needed?</b><small>Type any test name. The laboratory will confirm availability.</small></div>
           <div className="lab-test-entry">
             <Field label="Test name">
-              <input
-                className="in"
-                name="lab-test-entry"
-                autoComplete="off"
-                maxLength={120}
-                value={testDraft}
-                onChange={(event) => { setTestDraft(event.target.value); setTestError(""); }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    addTest();
-                  }
-                }}
-                placeholder="e.g. Full blood count"
-              />
+              <div className="lab-test-picker">
+                <input
+                  className="in"
+                  name="lab-test-entry"
+                  autoComplete="off"
+                  maxLength={120}
+                  value={testDraft}
+                  onChange={(event) => { setTestDraft(event.target.value); setTestError(""); }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      addTest();
+                    }
+                  }}
+                  placeholder="Search or enter a test"
+                />
+                {testDraft.trim() && <div className="lab-test-options" role="listbox">
+                  {s.catalogue.filter((item) => item.test.toLowerCase().includes(testDraft.trim().toLowerCase())).slice(0, 7).map((item) => <button type="button" role="option" key={item.id} onClick={() => addTest(item.test)}><b>{item.test}</b><small>{item.hrs} hr turnaround · {item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</small></button>)}
+                </div>}
+              </div>
             </Field>
             <button type="button" className="btn line" disabled={!testDraft.trim()} onClick={() => addTest()}>Add test</button>
           </div>
@@ -379,6 +384,61 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
     </div>
   </Sheet>;
 }
+const DOSE_OPTIONS = [
+  { label: "Once daily", detail: "1 dose every 24 hours" },
+  { label: "Twice daily", detail: "Every 12 hours" },
+  { label: "Three times daily", detail: "Every 8 hours" },
+  { label: "Four times daily", detail: "Every 6 hours" },
+  { label: "Every 6 hours", detail: "Around the clock" },
+  { label: "Every 8 hours", detail: "Three doses in 24 hours" },
+  { label: "Every 12 hours", detail: "Two doses in 24 hours" },
+  { label: "As needed", detail: "Use when symptoms occur" },
+  { label: "Nightly", detail: "At bedtime" },
+  { label: "Before meals", detail: "Oral route" },
+  { label: "After meals", detail: "Oral route" },
+  { label: "Topical once daily", detail: "Apply to affected area" },
+];
+
+function MedicinePicker({ stock, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const showPrices = localStorage.getItem("roseheal.showMedicinePrices") !== "false";
+  const matches = stock.filter((item) => `${item.drug} ${item.strength}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, expanded ? 200 : 8);
+  return (
+    <div className={`medicine-picker ${expanded ? "expanded" : ""}`}>
+      {expanded && <button type="button" className="medicine-picker-backdrop" aria-label="Close full-screen medicine catalogue" onClick={() => setExpanded(false)} />}
+      <div className="medicine-picker-control">
+        <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} placeholder="Search medicine or strength" />
+        <button type="button" className="medicine-picker-expand" aria-label="Expand medicine catalogue" onClick={() => { setExpanded(true); setOpen(true); }}>⛶</button>
+      </div>
+      {open && <div className="medicine-picker-menu" role="listbox">
+        <div className="medicine-picker-head"><span>{expanded ? "Medicine catalogue" : "Available medicines"}</span><small>{matches.length} match{matches.length === 1 ? "" : "es"}</small></div>
+        <div className="medicine-picker-options">
+          {matches.map((item) => {
+            const label = [item.drug, item.strength].filter(Boolean).join(" · ");
+            return <button type="button" role="option" key={item.id} aria-selected={value === label} onClick={() => { onChange(label); setOpen(false); setExpanded(false); }}><span><b>{item.drug}</b>{item.strength && <small>{item.strength}</small>}</span>{showPrices ? <strong>{item.price ? `₦${Number(item.price).toLocaleString()} ` : "--"}</strong> : <strong>--</strong>}</button>;
+          })}
+          {matches.length === 0 && <div className="medicine-picker-empty">No catalogue match. You can still enter a medicine manually.</div>}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
+function DirectionPicker({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const matches = DOSE_OPTIONS.filter((item) => `${item.label} ${item.detail}`.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 6);
+  return (
+    <div className="direction-picker">
+      <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); }} placeholder="Type dose, route or frequency" />
+      {open && value && <div className="direction-picker-options" role="listbox">
+        {matches.map((item) => <button type="button" role="option" key={item.label} onClick={() => { onChange(item.label); setOpen(false); }}><b>{item.label}</b><small>{item.detail}</small></button>)}
+      </div>}
+    </div>
+  );
+}
+
 function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
   const initialOrder = s.orders.find((order) => order.id === orderId);
   const [patientId, setPatientId] = useState(initialOrder?.patientId || "");
@@ -419,8 +479,8 @@ function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
           <div className="prescription-items">{items.map((it, i) => (
             <div className="prescription-item" key={i}>
               <span className="prescription-item-number">{String(i + 1).padStart(2, "0")}</span>
-              <Field label="Drug and strength"><input className="in" placeholder="e.g. Drug name, 500 mg" value={it.drug} onChange={(e) => set(i, "drug", e.target.value)} /></Field>
-              <Field label="Directions"><input className="in" placeholder="Dose, route and frequency" value={it.how} onChange={(e) => set(i, "how", e.target.value)} /></Field>
+              <Field label="Medicine and strength"><MedicinePicker stock={s.stock || []} value={it.drug} onChange={(value) => set(i, "drug", value)} /></Field>
+              <Field label="Dose, route and frequency"><DirectionPicker value={it.how} onChange={(value) => set(i, "how", value)} /></Field>
               {items.length > 1 && <button type="button" className="lnk prescription-remove" onClick={() => setItems((current) => current.filter((_, index) => index !== i))}>Remove</button>}
             </div>
           ))}</div>
@@ -535,14 +595,40 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
         </section>}
       </>)}
       {sec === "requests" && (<>
-        <div className="ph"><div className="seg">{[["all", "All"], ["active", "In progress"], ["ready", "Results back"]].map(([k, l]) => (<button key={k} aria-pressed={flt === k} onClick={() => setFlt(k)}>{l}</button>))}</div><button className="btn" onClick={() => setSheet({ k: "new" })}>New request</button></div>
+        <div className="ph request-toolbar"><div className="seg">{[["all", "All"], ["active", "In progress"], ["ready", "Results back"]].map(([k, l]) => (<button key={k} aria-pressed={flt === k} onClick={() => setFlt(k)}>{l}</button>))}</div><button className="btn request-toolbar-action" onClick={() => setSheet({ k: "new" })}>New request</button></div>
         {reqs.length === 0 && <div className="empty">Nothing here yet.</div>}
-        {reqs.map((o) => (<div key={o.id} className="lr"><div><b>{o.patient}</b>{o.urgent && <span className="st warn">Urgent</span>}<div className="muted">{o.tests.join(", ")}</div><div className="acts" style={{ margin: "8px 0 0" }}><span className="code">{o.orderCode}</span><span className="code">{o.patientCode}</span></div></div><div style={{ textAlign: "right" }}><div className={"st" + (o.status === "ready" ? " ok" : "")}>{STATUS[o.status]}</div><button className="btn sm line" style={{ marginTop: 8 }} onClick={() => setSheet({ k: "case", id: o.id })}>Open</button></div></div>))}
+        {reqs.map((o) => (
+          <article key={o.id} className="workflow-request-card">
+            <div className="workflow-request-main">
+              <div className="workflow-request-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
+              <p className="workflow-request-tests">{o.tests.join(", ")}</p>
+              <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
+            </div>
+            <div className="workflow-request-side">
+              <div className="workflow-request-statuses"><span className={"st" + (o.status === "ready" ? " ok" : "")}>{STATUS[o.status]}</span>{o.urgent && <span className="st warn">Urgent</span>}</div>
+              <button className="btn sm line" onClick={() => setSheet({ k: "case", id: o.id })}>Open request</button>
+            </div>
+          </article>
+        ))}
       </>)}
       {sec === "rx" && (<>
-        <div className="ph"><span /><button className="btn" onClick={() => setSheet({ k: "rx" })}>New prescription</button></div>
+        <div className="ph prescription-toolbar"><span className="section-toolbar-title">Prescription history</span><button className="btn prescription-toolbar-action" onClick={() => setSheet({ k: "rx" })}>New prescription</button></div>
         {s.rx.length === 0 && <div className="empty">Prescriptions you send appear here.</div>}
-        {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}: {i.how}</div>))}{r.note && <p className="note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved pharmacy alternative:"} {r.note}</p>}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div>{r.status === "substitute" && <button className="btn sm" style={{ marginTop: 8 }} disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}<button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
+        {s.rx.map((r) => (
+          <article key={r.id} className="workflow-prescription-card">
+            <div className="workflow-prescription-main">
+              <div className="workflow-prescription-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
+              <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
+              {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
+              <AttachmentList attachments={r.attachments} />
+            </div>
+            <div className="workflow-prescription-side">
+              <span className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span>
+              {r.status === "substitute" && <button className="btn sm" disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}
+              <button className="btn sm line" onClick={() => chat(r.id)}>Chat pharmacy</button>
+            </div>
+          </article>
+        ))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
       {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} />}

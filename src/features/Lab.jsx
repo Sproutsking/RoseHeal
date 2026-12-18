@@ -6,7 +6,7 @@ import { AttachmentList } from "../components/Attachments.jsx";
 export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
-  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
+  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
   const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? null);
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
@@ -49,9 +49,9 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
     setResultErr("");
     if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount } })) setEnt(null);
   };
-  const Card = ({ o, children }) => (<article className="cd">
-    <div className="cd-head"><Avatar name={o.patient} /><div className="cd-patient"><b>{o.patient}</b><span className="code">{o.orderCode}</span></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
-    <div className="cd-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.join(", ")}</p></div>
+  const Card = ({ o, children }) => (<article className="lab-workflow-card">
+    <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
+    <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.join(", ")}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} />
     {children}
@@ -127,8 +127,31 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
         {results.length === 0 && <div className="empty">{q ? `No released results match “${q}”.` : "Released results are kept here."}</div>}
       </>)}
       {sec === "tests" && (<>
+        <div className="catalogue-toolbar">
+          <div className="srch"><Icon n="search" /><input className="in" placeholder="Search test catalogue" aria-label="Search test catalogue" value={labCatalogueQuery} onChange={(event) => setLabCatalogueQuery(event.target.value)} /></div>
+          <label className="btn sm line catalogue-import"><input type="file" accept=".csv,text/csv" onChange={async (event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            setLabImportBusy(true); setLabImportMessage("");
+            try {
+              const text = await file.text();
+              const rows = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+              const parsed = rows.slice(rows[0]?.toLowerCase().includes("test") ? 1 : 0).map((line) => {
+                const [test, price = "", hours = ""] = line.split(',').map((value) => value.trim().replace(/^"|"$/g, ""));
+                return { test, price: Number(price.replace(/[^0-9]/g,"")) || 0, hours: Number(hours.replace(/[^0-9]/g,"")) || 1 };
+              }).filter((item) => item.test);
+              for (const item of parsed) await runAction(`catalogue:import:${item.test}`, { type: "cat+", test: item.test, price: item.price, hours: item.hours, active: true });
+              setLabImportMessage(`${parsed.length} catalogue item${parsed.length === 1 ? "" : "s"} processed`);
+            } catch (error) {
+              setLabImportMessage(error.message || "The CSV could not be imported.");
+            } finally {
+              setLabImportBusy(false); event.target.value = "";
+            }
+          }} />{labImportBusy ? "Importing…" : "Import CSV"}</label>
+        </div>
+        {labImportMessage && <p className="catalogue-import-message" role="status">{labImportMessage}</p>}
         <div className="cat-table-head"><span>Test name</span><span>Price (₦)</span><span>Hours</span><span /></div>
-        {s.catalogue.map((t) => {
+        {s.catalogue.filter((t) => t.test.toLowerCase().includes(labCatalogueQuery.trim().toLowerCase())).map((t) => {
           const draft = catalogueDrafts[t.id] || { price: String(t.price), hrs: String(t.hrs) };
           const changed = Number(draft.price) !== Number(t.price) || Number(draft.hrs) !== Number(t.hrs);
           return <form key={t.id} className="cat" onSubmit={(event) => { event.preventDefault(); saveCatalogue(t, draft); }}>

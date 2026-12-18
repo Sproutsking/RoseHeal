@@ -214,7 +214,9 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       : Promise.resolve(null),
     role === "pharmacy"
       ? client.from("pharmacy_stock").select("*").eq("organization_id", organizationId).order("drug")
-      : Promise.resolve({ data: [], error: null }),
+      : role === "doctor"
+        ? client.from("pharmacy_stock").select("*").eq("active", true).order("drug")
+        : Promise.resolve({ data: [], error: null }),
     role === "lab"
       ? client.from("lab_catalogue").select("*").eq("organization_id", organizationId).order("test_name")
       : role === "doctor"
@@ -366,6 +368,9 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     id: item.id,
     drug: item.drug,
     qty: item.quantity,
+    strength: item.strength || "",
+    price: item.price_ngn || 0,
+    active: item.active !== false,
   }));
   return { orders, rx, stock, catalogue, patients, conversations };
 }
@@ -554,6 +559,11 @@ export async function persistAction(client, action, { role, userId, organization
       return true;
     }
     case "stock~": {
+      if (action.patch) {
+        const { error } = await client.from("pharmacy_stock").update(action.patch).eq("organization_id", organizationId).eq("id", action.id);
+        fail(error);
+        return;
+      }
       const { error } = await client.rpc("adjust_pharmacy_stock", {
         drug_name: action.drug,
         quantity_delta: action.d,
@@ -562,11 +572,14 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "stock+": {
-      const { error } = await client.from("pharmacy_stock").insert({
+      const { error } = await client.from("pharmacy_stock").upsert({
         organization_id: organizationId,
         drug: action.drug,
+        strength: action.strength || "",
+        price_ngn: Number(action.price) || 0,
+        active: action.active !== false,
         quantity: 0,
-      });
+      }, { onConflict: "organization_id,drug" });
       fail(error);
       return;
     }
@@ -579,10 +592,13 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "cat+": {
-      const { error } = await client.from("lab_catalogue").insert({
+      const { error } = await client.from("lab_catalogue").upsert({
         organization_id: organizationId,
         test_name: action.test,
-      });
+        price_ngn: Number(action.price) || 0,
+        turnaround_hours: Number(action.hours) || 1,
+        active: action.active !== false,
+      }, { onConflict: "organization_id,test_name" });
       fail(error);
       return;
     }

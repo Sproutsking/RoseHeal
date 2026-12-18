@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { RX_STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Icon, Messages, Metrics, MiniBarChart, sentence, Tasks } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Tasks } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
-  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? s.rx[0]?.id ?? null); const [nd, setNd] = useState(""); const [spendError, setSpendError] = useState("");
+  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? s.rx[0]?.id ?? null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
@@ -51,9 +51,9 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
       </>)}
       {sec === "incoming" && (<>
         {s.rx.filter((r) => r.status !== "dispensed").length === 0 && <div className="empty">Prescriptions from doctors arrive here.</div>}
-        {s.rx.filter((r) => r.status !== "dispensed").map((r) => (<div key={r.id} className="lr rx-card">
-          <div className="rx-head"><div className="rx-person"><Avatar name={r.patient} /><div><b>{r.patient}</b>{r.interim && <span className="muted">Tests still running</span>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
-          <div className="rx-items">{r.items.map((i, k) => (<div key={k} style={{ marginTop: k ? 10 : 0 }}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}</div>
+        {s.rx.filter((r) => r.status !== "dispensed").map((r) => (<article key={r.id} className="pharmacy-workflow-card">
+          <div className="pharmacy-workflow-head"><div className="pharmacy-workflow-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Tests still running</small>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
+          <div className="pharmacy-medicine-list">{r.items.map((i, k) => (<div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>))}</div>
           {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
           <AttachmentList attachments={r.attachments} />
           <div className="rx-actions">
@@ -66,18 +66,56 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           {r.status === "accepted" && <p className="note">The configured doctor earning percentage is applied after the prescription is dispensed.</p>}
           {r.status === "accepted" && spendError && <p className="attachment-error" role="alert">{spendError}</p>}
           {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
-        </div>))}
+        </article>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} />}
       {sec === "done" && (<>{s.rx.filter((r) => r.status === "dispensed").map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}</div>))}</div><span className="st ok">Dispensed</span></div>))}{!s.rx.some((r) => r.status === "dispensed") && <div className="empty">Dispensed prescriptions are kept here.</div>}</>)}
       {sec === "stock" && (<>
-        {s.stock.map((x) => (<div key={x.drug} className="lr"><div><b>{x.drug}</b>{x.qty < 10 && <span className="st warn">Low</span>}</div><div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div></div>))}
-        <form className="send" style={{ marginTop: 16 }} onSubmit={async (event) => {
+        <div className="catalogue-toolbar">
+          <div className="srch"><Icon n="search" /><input className="in" placeholder="Search medicine catalogue" aria-label="Search medicine catalogue" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} /></div>
+          <label className="btn sm line catalogue-import"><input type="file" accept=".csv,text/csv" onChange={async (event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            setImportBusy(true); setImportMessage("");
+            try {
+              const text = await file.text();
+              const rows = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+              const parsed = rows.slice(rows[0]?.toLowerCase().includes("drug") ? 1 : 0).map((line) => {
+                const [drug, strength = "", price = ""] = line.split(',').map((value) => value.trim().replace(/^"|"$/g, ""));
+                return { drug, strength, price: Number(price.replace(/[^0-9]/g,"")) || 0 };
+              }).filter((item) => item.drug);
+              for (const item of parsed) await runAction(`stock:import:${item.drug}`, { type: "stock+", drug: item.drug, strength: item.strength, price: item.price, active: true });
+              setImportMessage(`${parsed.length} catalogue item${parsed.length === 1 ? "" : "s"} processed`);
+            } catch (error) {
+              setImportMessage(error.message || "The CSV could not be imported.");
+            } finally {
+              setImportBusy(false); event.target.value = "";
+            }
+          }} />{importBusy ? "Importing…" : "Import CSV"}</label>
+        </div>
+        {importMessage && <p className="catalogue-import-message" role="status">{importMessage}</p>}
+        <div className="medicine-catalogue">
+          {s.stock.filter((x) => `${x.drug} ${x.strength}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase())).map((x) => (
+            <article key={x.id} className="medicine-catalogue-row">
+              <div className="medicine-catalogue-name"><b>{x.drug}</b><small>{x.strength || "Strength not set"}</small></div>
+              <label><span>Strength</span><input className="in" value={x.strength} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { strength: event.target.value } })} /></label>
+              <label><span>Price (₦)</span><input className="in" type="number" min="0" value={x.price} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { price_ngn: Number(event.target.value) || 0 } })} /></label>
+              <label className="catalogue-active"><span>Available</span><button type="button" className={`catalogue-toggle ${x.active ? "on" : ""}`} aria-pressed={x.active} onClick={() => dispatch({ type: "stock~", id: x.id, patch: { active: !x.active } })}><i /></button></label>
+              <div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div>
+            </article>
+          ))}
+        </div>
+        <form className="medicine-add-form" onSubmit={async (event) => {
           event.preventDefault();
           const drug = nd.trim();
           if (!drug || busyActions.has("stock:add")) return;
-          if (await runAction("stock:add", { type: "stock+", drug })) setNd("");
-        }}><input className="in" placeholder="Add a drug" aria-label="New drug" value={nd} onChange={(event) => setNd(event.target.value)} /><button type="submit" className="btn sm" disabled={!nd.trim() || busyActions.has("stock:add")}>{busyActions.has("stock:add") ? "Adding…" : "Add"}</button></form>
+          if (await runAction("stock:add", { type: "stock+", drug, strength: strengthDraft.trim(), price: priceDraft, active: true })) { setNd(""); setStrengthDraft(""); setPriceDraft(""); }
+        }}>
+          <Field label="Medicine name"><input className="in" placeholder="e.g. Amoxicillin" value={nd} onChange={(event) => setNd(event.target.value)} /></Field>
+          <Field label="Strength"><input className="in" placeholder="e.g. 500 mg" value={strengthDraft} onChange={(event) => setStrengthDraft(event.target.value)} /></Field>
+          <Field label="Price (₦, optional)"><input className="in" type="number" min="0" placeholder="0" value={priceDraft} onChange={(event) => setPriceDraft(event.target.value)} /></Field>
+          <button type="submit" className="btn sm" disabled={!nd.trim() || busyActions.has("stock:add")}>{busyActions.has("stock:add") ? "Adding…" : "Add medicine"}</button>
+        </form>
       </>)}
     </>
   );

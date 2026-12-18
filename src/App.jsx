@@ -178,6 +178,7 @@ export default function App() {
 
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5fb");
+    window.dispatchEvent(new CustomEvent("roseheal:theme-change", { detail: theme }));
   }, [theme]);
 
   const loadAccount = useCallback(async (authUser) => {

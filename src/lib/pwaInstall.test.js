@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { getManualInstallPlatform, isStandaloneMode } from "./pwaInstall.js";
+
+test("provides home-screen instructions for iOS browsers, including iPadOS desktop mode", () => {
+  assert.equal(getManualInstallPlatform({ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit" }), "ios");
+  assert.equal(getManualInstallPlatform({
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit",
+    platform: "MacIntel",
+    maxTouchPoints: 5,
+  }), "ios");
+});
+
+test("provides Dock instructions only for Safari on macOS", () => {
+  assert.equal(getManualInstallPlatform({ userAgent: "Version/17.0 Safari/605.1.15" }), "safari");
+  assert.equal(getManualInstallPlatform({ userAgent: "Chrome/120.0.0.0 Safari/537.36" }), null);
+});
+
+test("detects installed standalone mode from either browser signal", () => {
+  assert.equal(isStandaloneMode(true, false), true);
+  assert.equal(isStandaloneMode(false, true), true);
+  assert.equal(isStandaloneMode(false, false), false);
+});

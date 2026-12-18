@@ -47,22 +47,27 @@ const firstRelated = (relation) => Array.isArray(relation) ? relation[0] : relat
 async function mapAttachments(client, records = []) {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
   const signedUrls = new Map();
+  const unavailablePaths = new Set();
   for (let offset = 0; offset < objectPaths.length; offset += 100) {
     const paths = objectPaths.slice(offset, offset + 100);
     const { data, error } = await client.storage.from("care-files").createSignedUrls(paths, 3600);
-    fail(error);
+    if (error) {
+      paths.forEach((path) => unavailablePaths.add(path));
+      continue;
+    }
     for (const item of data || []) {
-      if (item.error) throw new Error(item.error);
+      if (item.error || !item.signedUrl) {
+        if (item.path) unavailablePaths.add(item.path);
+        continue;
+      }
       if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
     }
-  }
-  if (signedUrls.size !== objectPaths.length) {
-    throw new Error("Could not create secure links for all workspace attachments.");
   }
   return records.map((record) => ({
     id: record.id,
     name: record.name,
     url: record.object_path ? signedUrls.get(record.object_path) : record.shared_url,
+    unavailable: Boolean(record.object_path && (unavailablePaths.has(record.object_path) || !signedUrls.has(record.object_path))),
     contentType: record.content_type,
     size: record.byte_size,
   }));
@@ -71,21 +76,26 @@ async function mapAttachments(client, records = []) {
 async function mapPatientAvatars(client, patients) {
   const paths = [...new Set(patients.map((patient) => patient.avatarPath).filter(Boolean))];
   const signedUrls = new Map();
+  const unavailablePaths = new Set();
   for (let offset = 0; offset < paths.length; offset += 100) {
     const batch = paths.slice(offset, offset + 100);
     const { data, error } = await client.storage.from("patient-avatars").createSignedUrls(batch, 3600);
-    fail(error);
+    if (error) {
+      batch.forEach((path) => unavailablePaths.add(path));
+      continue;
+    }
     for (const item of data || []) {
-      if (item.error) throw new Error(item.error);
+      if (item.error || !item.signedUrl) {
+        if (item.path) unavailablePaths.add(item.path);
+        continue;
+      }
       if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
     }
-  }
-  if (signedUrls.size !== paths.length) {
-    throw new Error("Could not create secure links for all patient profile photos.");
   }
   return patients.map((patient) => ({
     ...patient,
     avatarUrl: patient.avatarPath ? signedUrls.get(patient.avatarPath) : "",
+    avatarUnavailable: Boolean(patient.avatarPath && (unavailablePaths.has(patient.avatarPath) || !signedUrls.has(patient.avatarPath))),
   }));
 }
 

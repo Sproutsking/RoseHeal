@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
@@ -35,7 +35,7 @@ function createClient({ cases = [], catalogue = [], patients = [], prescriptions
     },
     async rpc(name) {
       if (name === "ensure_doctor_partner_conversations") return { data: null, error: null };
-      if (name === "pharmacy_workspace") return { data: [], error: null };
+      if (name === "pharmacy_workspace") return { data: pharmacyWorkspace, error: null };
       return { data: null, error: null };
     },
   };
@@ -80,7 +80,7 @@ test("signs workspace attachments in batches of at most 100", async () => {
   assert.equal(workspace.orders[0].attachments[204].url, "https://files.example/doctor%2Fcase-1%2F204");
 });
 
-test("fails the workspace load if any private attachment cannot be signed", async () => {
+test("keeps the workspace available when a private attachment cannot be signed", async () => {
   const attachments = [{
     id: "file-1",
     name: "file.pdf",
@@ -95,7 +95,43 @@ test("fails the workspace load if any private attachment cannot be signed", asyn
     error: "Object not found",
   })));
 
-  await assert.rejects(loadWorkspace(client, "doctor", "doctor-1", null), /Object not found/);
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.orders.length, 1);
+  assert.equal(workspace.orders[0].attachments[0].url, undefined);
+  assert.equal(workspace.orders[0].attachments[0].unavailable, true);
+});
+
+test("keeps pharmacy prescriptions visible when an attachment cannot be signed", async () => {
+  const prescription = {
+    id: "prescription-1",
+    pharmacy_organization_id: "pharmacy-org",
+    status: "sent",
+    prescription_items: [{ drug: "Medicine", instructions: "Once daily" }],
+    messages: [],
+    attachments: [{
+      id: "file-1",
+      name: "file.pdf",
+      object_path: "doctor/prescription-1/file",
+      content_type: "application/pdf",
+      byte_size: 10,
+    }],
+  };
+  const pharmacyWorkspace = [{
+    prescription_id: prescription.id,
+    patient_name: "Test Patient",
+  }];
+  const client = createClient({ prescriptions: [prescription], pharmacyWorkspace }, async (paths) => paths.map((path) => ({
+    path,
+    signedUrl: null,
+    error: "Either the object does not exist or you do not have access to it",
+  })));
+
+  const workspace = await loadWorkspace(client, "pharmacy", "pharmacy-user", "pharmacy-org");
+
+  assert.equal(workspace.rx.length, 1);
+  assert.equal(workspace.rx[0].status, "sent");
+  assert.equal(workspace.rx[0].attachments[0].unavailable, true);
 });
 
 test("keeps a patient card identity linked to the doctor's private case timeline", async () => {
@@ -122,6 +158,27 @@ test("keeps a patient card identity linked to the doctor's private case timeline
   assert.equal(workspace.patients[0].avatarUrl, "https://files.example/doctor-1%2Fdoctor-patient-1%2Favatar.webp");
   assert.equal(workspace.orders[0].patientId, patient.id);
   assert.equal(workspace.orders[0].patient, patient.display_name);
+});
+
+test("uses the default avatar if a private patient photo cannot be signed", async () => {
+  const patient = {
+    id: "doctor-patient-1",
+    display_name: "Registry Patient",
+    patient_age: 38,
+    avatar_style: "female",
+    avatar_path: "doctor-1/doctor-patient-1/avatar.webp",
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+  };
+  const client = createClient({ patients: [patient] }, async (paths) => paths.map((path) => ({
+    path,
+    signedUrl: null,
+    error: "Either the object does not exist or you do not have access to it",
+  })));
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.patients[0].avatarUrl, undefined);
+  assert.equal(workspace.patients[0].avatarUnavailable, true);
 });
 
 test("maps one-to-one lab request embeds returned as objects", async () => {

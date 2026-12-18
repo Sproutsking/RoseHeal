@@ -7,7 +7,7 @@ function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = f
   const photo = previewUrl || (!hideSavedPhoto ? patient.avatarUrl : "");
   const initials = patient.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   return (
-    <span className={`patient-avatar ${size}`.trim()}>
+    <span className={`patient-avatar ${size}`.trim()} title={patient.avatarUnavailable ? "Profile photo unavailable; showing the selected avatar." : undefined}>
       {photo ? <img src={photo} alt={`${patient.displayName} profile`} /> : patient.avatarStyle === "male" || patient.avatarStyle === "female"
         ? <svg className={`patient-avatar-art ${patient.avatarStyle}`} viewBox="0 0 96 96" role="img" aria-label={`${patient.avatarStyle} avatar`}>
           <circle cx="48" cy="48" r="48" fill="currentColor" opacity=".12" />

@@ -21,6 +21,12 @@ function AttachmentItem({ attachment }) {
   if (file && !href) return null;
   const isImage = file?.type.startsWith("image/");
   const url = file ? href : attachment.url;
+  if (!url) return (
+    <div className="attachment-item" aria-label={`${attachment.name} unavailable`}>
+      <span className="attachment-icon"><Icon n="doc" s={18} /></span>
+      <span className="attachment-copy"><b>{attachment.name}</b><small>{attachment.unavailable ? "File unavailable; reload workspace to retry." : "File link unavailable."}</small></span>
+    </div>
+  );
   return (
     <a className="attachment-item" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
       {isImage ? <img className="attachment-thumb" src={url} alt="" loading="lazy" /> : <span className="attachment-icon"><Icon n={file?.type === "application/pdf" ? "doc" : "box"} s={18} /></span>}

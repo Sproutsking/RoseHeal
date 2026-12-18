@@ -145,6 +145,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [badges, setBadges] = useState({});
   const [sec, setSec] = useState("home");
   const [pendingError, setPendingError] = useState("");
@@ -763,6 +764,7 @@ export default function App() {
 
   const dispatch = async (action) => {
     setWorkspaceError("");
+    setActionError("");
     try {
       const result = await persistAction(client, action, {
         role: profile.role,
@@ -773,7 +775,9 @@ export default function App() {
       return result ?? true;
     } catch (caught) {
       if (action.type !== "partner:availability") scheduleWorkspaceRefresh(0);
-      setWorkspaceError(getErrorMessage(caught));
+      const message = getErrorMessage(caught);
+      setWorkspaceError(message);
+      setActionError(message);
       return false;
     }
   };
@@ -871,7 +875,7 @@ export default function App() {
                 ? <DoctorDashboard client={client} />
                 : sec === "profile"
                   ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
-                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} actionError={workspaceError} />}
+                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
           </>}
         </Shell>
       </div>

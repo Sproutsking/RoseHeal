@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
 }))) {
-  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, partner_conversations: partnerConversations };
+  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, prescriptions, partner_conversations: partnerConversations };
   const signedUrlBatches = [];
   return {
     signedUrlBatches,
@@ -241,17 +241,19 @@ test("uploads patient photos privately before saving their profile path", async 
 
 test("loads prescription messages in chronological order with their timestamps", async () => {
   const record = doctorCase([]);
-  record.prescriptions = [{
+  const prescription = {
     id: "prescription-1",
+    case_id: "case-1",
     patient_name: "Test Patient",
+    created_at: "2026-12-02T10:00:00Z",
     prescription_items: [{ drug: "Medicine", instructions: "Once daily" }],
     messages: [
       { sender_id: "pharmacy-1", body: "Second message", created_at: "2026-12-02T10:02:00Z" },
       { sender_id: "doctor-1", body: "First message", created_at: "2026-12-02T10:01:00Z" },
     ],
     attachments: [],
-  }];
-  const client = createClient({ cases: [record] });
+  };
+  const client = createClient({ cases: [record], prescriptions: [prescription] });
 
   const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
 
@@ -259,6 +261,34 @@ test("loads prescription messages in chronological order with their timestamps",
     { text: "First message", from: "doctor", createdAt: "2026-12-02T10:01:00Z" },
     { text: "Second message", from: "pharmacy", createdAt: "2026-12-02T10:02:00Z" },
   ]);
+});
+
+test("loads a patient-linked prescription without a lab case", async () => {
+  const patient = {
+    id: "patient-1",
+    display_name: "Registry Patient",
+    patient_age: 38,
+    location: "Abuja",
+    avatar_style: "initials",
+    avatar_path: null,
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+  };
+  const prescription = {
+    id: "prescription-1",
+    case_id: null,
+    doctor_patient_id: patient.id,
+    created_at: "2026-12-18T10:00:00Z",
+    prescription_items: [{ drug: "Medicine", instructions: "Once daily" }],
+    messages: [],
+    attachments: [],
+  };
+  const client = createClient({ patients: [patient], prescriptions: [prescription] });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.rx[0].patientId, patient.id);
+  assert.equal(workspace.rx[0].patient, patient.display_name);
+  assert.equal(workspace.rx[0].orderId, null);
 });
 
 test("loads lab, pharmacy, and support conversations for a doctor", async () => {
@@ -426,13 +456,11 @@ test("checks laboratory availability before allowing a new lab request flow", as
 test("refuses a prescription with a clear error when no active pharmacy is configured", async () => {
   const client = {
     from(table) {
+      assert.equal(table, "organizations");
       return {
         select() { return this; },
         eq() { return this; },
-        async maybeSingle() {
-          if (table === "lab_requests") return { data: { case_id: "case-1" }, error: null };
-          return { data: null, error: null };
-        },
+        async maybeSingle() { return { data: null, error: null }; },
       };
     },
     async rpc() {
@@ -441,7 +469,7 @@ test("refuses a prescription with a clear error when no active pharmacy is confi
   };
 
   await assert.rejects(
-    persistAction(client, { type: "rx+", rx: { orderId: "request-1", items: [], attachments: [] } }, {
+    persistAction(client, { type: "rx+", rx: { patientId: "patient-1", items: [], attachments: [] } }, {
       role: "doctor", userId: "doctor-1", organizationId: null,
     }),
     /No active pharmacy is available/,
@@ -450,16 +478,14 @@ test("refuses a prescription with a clear error when no active pharmacy is confi
 
 test("creates a prescription for the active Albany pharmacy", async () => {
   const calls = [];
+  const queriedTables = [];
   const client = {
     from(table) {
+      queriedTables.push(table);
       return {
         select() { return this; },
         eq() { return this; },
-        async maybeSingle() {
-          return table === "lab_requests"
-            ? { data: { case_id: "case-1" }, error: null }
-            : { data: { id: "pharmacy-1" }, error: null };
-        },
+        async maybeSingle() { return { data: { id: "pharmacy-1" }, error: null }; },
       };
     },
     async rpc(name, args) {
@@ -470,13 +496,15 @@ test("creates a prescription for the active Albany pharmacy", async () => {
 
   await persistAction(client, {
     type: "rx+",
-    rx: { orderId: "request-1", interim: false, items: [{ drug: "Medicine", how: "Daily" }], attachments: [] },
+    rx: { patientId: "patient-1", caseId: null, interim: false, items: [{ drug: "Medicine", how: "Daily" }], attachments: [] },
   }, { role: "doctor", userId: "doctor-1", organizationId: null });
 
+  assert.deepEqual(queriedTables, ["organizations"]);
   assert.deepEqual(calls, [{
-    name: "create_prescription",
+    name: "create_patient_prescription",
     args: {
-      p_case_id: "case-1",
+      p_patient_id: "patient-1",
+      p_case_id: null,
       p_pharmacy_id: "pharmacy-1",
       p_interim: false,
       p_items: [{ drug: "Medicine", instructions: "Daily" }],

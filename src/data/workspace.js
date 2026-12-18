@@ -90,7 +90,7 @@ async function mapPatientAvatars(client, patients) {
 async function uploadAttachments(client, attachments = [], { caseId, prescriptionId, userId }) {
   for (const attachment of attachments) {
     if (attachment.file) {
-      const path = `${userId}/${caseId}/${crypto.randomUUID()}`;
+      const path = `${userId}/${prescriptionId || caseId}/${crypto.randomUUID()}`;
       const contentType = attachment.file.type || "application/pdf";
       const { error: uploadError } = await client.storage.from("care-files").upload(path, attachment.file, {
         contentType,
@@ -179,12 +179,18 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
+  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
-        .select("*, attachments(*), lab_requests(*, lab_results(*), lab_request_secrets(patient_code)), prescriptions(*, prescription_items(*), messages(*), attachments(*))")
+        .select("*, attachments(*), lab_requests(*, lab_results(*), lab_request_secrets(patient_code))")
         .order("created_at", { ascending: false }),
+    role === "doctor"
+      ? client.from("prescriptions")
+        .select("*, prescription_items(*), messages(*), attachments(*)")
+        .eq("doctor_id", userId)
+        .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
     role === "pharmacy"
       ? Promise.all([
         client.rpc("pharmacy_workspace"),
@@ -210,6 +216,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     conversationQuery,
   ]);
   fail(caseResult.error);
+  fail(prescriptionResult.error);
   fail(stockResult.error);
   fail(catalogueResult.error);
   fail(patientResult.error);
@@ -306,21 +313,26 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       orders.push(order);
       attachmentGroups.push(order);
     }
-    for (const prescription of item.prescriptions || []) {
-      const rxItem = {
-        id: prescription.id,
-        orderId: request?.id,
-        patient: patientById.get(item.doctor_patient_id)?.displayName || item.patient_name,
-        items: prescription.prescription_items?.map((drug) => ({ drug: drug.drug, how: drug.instructions })) || [],
-        interim: prescription.interim,
-        status: prescription.status,
-        note: prescription.note,
-        chat: mapMessages(prescription.messages, userId, role),
-        attachmentRecords: prescription.attachments || [],
-      };
-      rx.push(rxItem);
-      attachmentGroups.push(rxItem);
-    }
+  }
+  const caseById = new Map(cases.map((item) => [item.id, item]));
+  for (const prescription of prescriptionResult.data || []) {
+    const item = prescription.case_id ? caseById.get(prescription.case_id) : null;
+    const patientId = prescription.doctor_patient_id || item?.doctor_patient_id || null;
+    const rxItem = {
+      id: prescription.id,
+      orderId: orders.find((order) => order.caseId === prescription.case_id)?.id || null,
+      patientId,
+      patient: patientById.get(patientId)?.displayName || item?.patient_name || "Patient",
+      createdAt: prescription.created_at,
+      items: prescription.prescription_items?.map((drug) => ({ drug: drug.drug, how: drug.instructions })) || [],
+      interim: prescription.interim,
+      status: prescription.status,
+      note: prescription.note,
+      chat: mapMessages(prescription.messages, userId, role),
+      attachmentRecords: prescription.attachments || [],
+    };
+    rx.push(rxItem);
+    attachmentGroups.push(rxItem);
   }
 
   const allAttachments = attachmentGroups.flatMap((group) => group.attachmentRecords);
@@ -445,13 +457,12 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "rx+": {
-      const { data: request, error: requestError } = await client.from("lab_requests")
-        .select("case_id").eq("id", action.rx.orderId).maybeSingle();
-      fail(requestError);
-      if (!request) throw new Error("This lab request is no longer available. Refresh the workspace and try again.");
+      if (role !== "doctor") throw new Error("Only a doctor can create prescriptions");
+      if (!action.rx.patientId) throw new Error("Choose a patient before creating a prescription");
       const pharmacy = await getActivePartnerOrganization(client, "pharmacy");
-      const { data: prescriptionId, error: prescriptionError } = await client.rpc("create_prescription", {
-        p_case_id: request.case_id,
+      const { data: prescriptionId, error: prescriptionError } = await client.rpc("create_patient_prescription", {
+        p_patient_id: action.rx.patientId,
+        p_case_id: action.rx.caseId || null,
         p_pharmacy_id: pharmacy.id,
         p_interim: action.rx.interim,
         p_items: action.rx.items.map((item) => ({ drug: item.drug, instructions: item.how })),
@@ -459,7 +470,7 @@ export async function persistAction(client, action, { role, userId, organization
       fail(prescriptionError);
       try {
         await uploadAttachments(client, action.rx.attachments, {
-          caseId: request.case_id,
+          caseId: action.rx.caseId || null,
           prescriptionId,
           userId,
         });

@@ -239,6 +239,12 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
   }, [avatarFile]);
   const timeline = orders.filter((order) => order.patientId === patient.id)
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+  const patientPrescriptions = prescriptions.filter((prescription) => prescription.patientId === patient.id);
+  const timelineEntries = [
+    ...timeline.map((order) => ({ kind: "case", id: order.caseId, createdAt: order.createdAt, order })),
+    ...patientPrescriptions.filter((prescription) => !prescription.orderId)
+      .map((prescription) => ({ kind: "prescription", id: prescription.id, createdAt: prescription.createdAt, prescription })),
+  ].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
@@ -343,20 +349,30 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
       </section>}
       {tab === "health" && <section id="patient-panel-health" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-health">
         <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>Lab cases and prescriptions linked to this patient.</p></div>
-        {timeline.length === 0 && <div className="empty">No health records are linked to this profile yet.</div>}
-        {timeline.map((order) => (
-          <article className="patient-timeline-item" key={order.caseId}>
-            <div className="patient-timeline-date"><b>{new Date(order.createdAt).toLocaleDateString()}</b><span className={`st${order.status === "ready" ? " ok" : ""}`}>{STATUS[order.status]}</span></div>
-            <b>{order.tests.join(", ")}</b>
-            {order.notes && <p>{order.notes}</p>}
-            {order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
-            <AttachmentList attachments={order.attachments} />
-            {relatedHealth(order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
+        {timelineEntries.length === 0 && <div className="empty">No health records are linked to this profile yet.</div>}
+        {timelineEntries.map((entry) => entry.kind === "case" ? (
+          <article className="patient-timeline-item" key={`case-${entry.id}`}>
+            <div className="patient-timeline-date"><b>{new Date(entry.createdAt).toLocaleDateString()}</b><span className={`st${entry.order.status === "ready" ? " ok" : ""}`}>{STATUS[entry.order.status]}</span></div>
+            <b>{entry.order.tests.join(", ")}</b>
+            {entry.order.notes && <p>{entry.order.notes}</p>}
+            {entry.order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
+            <AttachmentList attachments={entry.order.attachments} />
+            {relatedHealth(entry.order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
               <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
               {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
               {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
               <AttachmentList attachments={prescription.attachments} />
             </div>)}
+          </article>
+        ) : (
+          <article className="patient-timeline-item" key={`prescription-${entry.id}`}>
+            <div className="patient-timeline-date"><b>{new Date(entry.createdAt).toLocaleDateString()}</b><span className="st">{RX_STATUS[entry.prescription.status]}</span></div>
+            <div className="patient-timeline-rx">
+              <span className="eyebrow">PRESCRIPTION</span>
+              {entry.prescription.items.map((item, index) => <div key={`${entry.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+              {entry.prescription.note && <p>{entry.prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {entry.prescription.note}</p>}
+              <AttachmentList attachments={entry.prescription.attachments} />
+            </div>
           </article>
         ))}
       </section>}
@@ -364,14 +380,20 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
   </Sheet>;
 }
 function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
-  const [oid, setOid] = useState(orderId || s.orders[0]?.id); const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
-  const o = s.orders.find((x) => x.id === oid); const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const initialOrder = s.orders.find((order) => order.id === orderId);
+  const [patientId, setPatientId] = useState(initialOrder?.patientId || "");
+  const [caseId, setCaseId] = useState(initialOrder?.patientId ? initialOrder.caseId : "");
+  const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
+  const patient = s.patients.find((item) => item.id === patientId);
+  const patientCases = s.orders.filter((order) => order.patientId === patientId);
+  const selectedCase = patientCases.find((order) => order.caseId === caseId);
+  const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
     e.preventDefault();
-    if (sending || !o || !items.every((item) => item.drug.trim() && item.how.trim())) return;
+    if (sending || !patient || !items.every((item) => item.drug.trim() && item.how.trim())) return;
     setSending(true);
     try {
-      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), orderId: o.id, patient: o.patient, items, attachments, interim: o.status !== "ready", status: "sent", note: "", chat: [] } })) onSent();
+      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
     } finally {
       setSending(false);
     }
@@ -380,9 +402,17 @@ function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
     <Sheet title="New prescription" onClose={onClose} className="prescription-sheet">
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (go)(e); }}>
         <section className="workflow-section">
-          <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION</span><b>Choose patient</b><small>Select the case this treatment belongs to.</small></div>
-          <Field label="Patient and case"><select className="in" value={oid} onChange={(e) => setOid(e.target.value)} disabled={!!orderId}>{s.orders.map((x) => (<option key={x.id} value={x.id}>{x.patient} · {STATUS[x.status]}</option>))}</select></Field>
-          {o && o.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
+          <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION</span><b>Choose patient</b><small>A lab case is optional.</small></div>
+          <Field label="Patient"><select className="in" value={patientId} onChange={(event) => { setPatientId(event.target.value); setCaseId(""); }}>
+            <option value="">Select a patient</option>
+            {s.patients.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+          </select></Field>
+          <Field label="Related lab case (optional)"><select className="in" value={caseId} onChange={(event) => setCaseId(event.target.value)} disabled={!patient}>
+            <option value="">No lab case</option>
+            {patientCases.map((order) => <option key={order.caseId} value={order.caseId}>{order.tests.join(", ")} · {STATUS[order.status]}</option>)}
+          </select></Field>
+          {s.patients.length === 0 && <p className="note">Add a patient profile before creating a prescription.</p>}
+          {selectedCase && selectedCase.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
         </section>
         <section className="workflow-section">
           <div className="workflow-section-heading"><b>Medication</b><small>Add each medicine with clear instructions.</small></div>
@@ -401,7 +431,7 @@ function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
           <AttachmentPicker attachments={attachments} onChange={setAttachments} />
         </section>
         {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
-        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!o || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
+        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!patient || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
       </div>
     </Sheet>
   );

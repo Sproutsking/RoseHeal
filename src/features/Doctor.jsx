@@ -31,7 +31,7 @@ function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
-function NewRequest({ s, user, dispatch, onClose, actionError }) {
+function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
   const [f, setF] = useState({ name: "", age: "", location: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [patientQuery, setPatientQuery] = useState("");
@@ -112,7 +112,7 @@ function NewRequest({ s, user, dispatch, onClose, actionError }) {
       setSending(false);
     }
   };
-  if (made) return (<Sheet title="Request sent" onClose={onClose}><p className="sub">Give {made.patient} the lab request and verification codes. Their RoseHeal card ID is for future visits with a doctor.</p><div className="request-codes"><span><small>Lab request</small><b className="code">{made.orderCode}</b></span><span><small>Patient verification</small><b className="code">{made.patientCode}</b></span><span><small>RoseHeal patient card</small><b className="code">{made.patientCardCode}</b></span></div><div className="acts"><button className="btn" onClick={onClose}>Done</button></div></Sheet>);
+  if (made) return (<Sheet title="Request sent" onClose={onSent}><p className="sub">Give {made.patient} the lab request and verification codes. Their RoseHeal card ID is for future visits with a doctor.</p><div className="request-codes"><span><small>Lab request</small><b className="code">{made.orderCode}</b></span><span><small>Patient verification</small><b className="code">{made.patientCode}</b></span><span><small>RoseHeal patient card</small><b className="code">{made.patientCardCode}</b></span></div><div className="acts"><button className="btn" onClick={onSent}>Done</button></div></Sheet>);
   return (
     <Sheet title="New lab request" onClose={onClose} className="lab-request-sheet">
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && !["patient-search", "lab-test-entry"].includes(e.target.name)) (send)(e); }}>
@@ -545,7 +545,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
         {s.rx.map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.interim && <span className="muted"> · while tests run</span>}{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}: {i.how}</div>))}{r.note && <p className="note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved pharmacy alternative:"} {r.note}</p>}<AttachmentList attachments={r.attachments} /></div><div style={{ textAlign: "right" }}><div className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</div>{r.status === "substitute" && <button className="btn sm" style={{ marginTop: 8 }} disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}<button className="btn sm line" style={{ marginTop: 8 }} onClick={() => chat(r.id)}>Chat</button></div></div>))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
-      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} />}
+      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} />}
       {sheet?.k === "patient-new" && <NewPatient dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} actionError={actionError} />}
       {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} />}
       {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}

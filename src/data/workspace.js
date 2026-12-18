@@ -42,6 +42,8 @@ const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [
     at: shortTime(message.created_at),
   }));
 
+const firstRelated = (relation) => Array.isArray(relation) ? relation[0] : relation;
+
 async function mapAttachments(client, records = []) {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
   const signedUrls = new Map();
@@ -289,16 +291,17 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     }
   }
   for (const item of cases) {
-    const request = item.lab_requests?.[0];
+    const request = firstRelated(item.lab_requests);
     if (request) {
       const patient = patientById.get(item.doctor_patient_id);
+      const requestSecret = firstRelated(request.lab_request_secrets);
       const order = {
         id: request.id,
         caseId: item.id,
         patientId: item.doctor_patient_id || null,
         patientCardCode: patient?.patientCode || "",
         orderCode: request.request_code,
-        patientCode: request.lab_request_secrets?.[0]?.patient_code || "",
+        patientCode: requestSecret?.patient_code || "",
         patient: patient?.displayName || item.patient_name,
         age: patient?.age || (item.patient_age == null ? "" : String(item.patient_age)),
         createdAt: request.created_at,

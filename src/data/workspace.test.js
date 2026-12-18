@@ -124,6 +124,21 @@ test("keeps a patient card identity linked to the doctor's private case timeline
   assert.equal(workspace.orders[0].patient, patient.display_name);
 });
 
+test("maps one-to-one lab request embeds returned as objects", async () => {
+  const record = doctorCase([]);
+  record.lab_requests = {
+    ...record.lab_requests[0],
+    lab_request_secrets: { patient_code: "PT-ABCD2345" },
+  };
+  const client = createClient({ cases: [record] });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.orders.length, 1);
+  assert.equal(workspace.orders[0].orderCode, "LB-12345678");
+  assert.equal(workspace.orders[0].patientCode, "PT-ABCD2345");
+});
+
 test("registers patient profiles with compact profile details", async () => {
   const calls = [];
   const client = {

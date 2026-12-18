@@ -6,6 +6,7 @@ import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
 import { rememberAuthReturnPath } from "../lib/authRedirect.js";
 import { getAdminTeamStatus } from "../lib/adminTeam.js";
+import { areAdminContextsEqual } from "../lib/adminContext.js";
 import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
 import NotificationInbox from "../components/NotificationInbox.jsx";
 import AdminSupportInbox from "./AdminSupportInbox.jsx";
@@ -39,6 +40,9 @@ const TIER_CAPABILITIES = [
 
 function getAdminOperationError(error, fallback) {
   const details = [error?.message, error?.details, error?.hint].filter(Boolean).join(" ");
+  if (/failed to fetch|networkerror|load failed/i.test([error?.name, details].filter(Boolean).join(" "))) {
+    return "Connection to RoseHeal services was interrupted. Check your connection and retry; previously loaded data remains visible.";
+  }
   if (error?.code === "PGRST202" && details.includes("admin_list_partner_sites")) {
     return "Partner Access is unavailable because the Supabase platform-controls migration is missing or the API schema cache is stale. Apply supabase/migrations/20261130000000_roseheal_platform_controls.sql to the intended project, reload the PostgREST schema cache, then refresh this dashboard.";
   }
@@ -321,6 +325,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [activity, setActivity] = useState([]);
   const [team, setTeam] = useState([]);
   const [presenceError, setPresenceError] = useState("");
+  const [presenceRetry, setPresenceRetry] = useState(0);
   const [tiers, setTiers] = useState([]);
   const [partnerSites, setPartnerSites] = useState([]);
   const [partnerUsers, setPartnerUsers] = useState([]);
@@ -541,11 +546,11 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     try {
       const { data: currentContext, error: contextError } = await client.rpc("admin_get_context");
       if (contextError) {
-        setLoadError(contextError.message);
+        setLoadError(getAdminOperationError(contextError, "Could not verify administrator access."));
         return;
       }
       if (currentContext?.mfa_required) {
-        setContext(currentContext);
+        setContext((current) => areAdminContextsEqual(current, currentContext) ? current : currentContext);
         setApplications([]);
         setTeam([]);
         setTiers([]);
@@ -559,9 +564,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         await onSignOut();
         return;
       }
-      setContext(currentContext);
+      setContext((current) => areAdminContextsEqual(current, currentContext) ? current : currentContext);
     } catch (caught) {
-      setLoadError(caught.message || "Could not verify administrator access.");
+      setLoadError(getAdminOperationError(caught, "Could not verify administrator access."));
     }
   }, [client, onSignOut, user]);
 
@@ -705,7 +710,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       active = false;
       window.clearInterval(timer);
     };
-  }, [authorized, client, context?.can_manage_team]);
+  }, [authorized, client, context?.can_manage_team, presenceRetry]);
+
+  const retryPresence = () => setPresenceRetry((current) => current + 1);
 
   const loadDoctorOperations = useCallback(async () => {
     if (!context?.can_manage_doctor_operations) return;
@@ -1238,8 +1245,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
 
           <div className="admin-content">
             {error && <p role="alert" className="admin-alert">{error}</p>}
-            {loadError && <p role="alert" className="admin-alert">{loadError}</p>}
-            {presenceError && !context.can_manage_team && <p role="status" className="admin-alert">Live team presence could not be updated: {presenceError}</p>}
+            {loadError && <p role="alert" className="admin-alert">{loadError} <button type="button" className="lnk" disabled={loading} onClick={loadData}>{loading ? "Retrying…" : "Try again"}</button></p>}
+            {presenceError && !context.can_manage_team && <p role="status" className="admin-alert">Live team presence could not be updated: {presenceError} <button type="button" className="lnk" onClick={retryPresence}>Retry</button></p>}
             {notice && <p role="status" className="admin-notice">{notice}</p>}
             {tab === "overview" && <>
               <section className="admin-welcome"><div><span className="admin-eyebrow">ROSEHEAL CONTROL CENTER</span><h2>Good day, {adminProfile.display_name || context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
@@ -1358,7 +1365,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   <span><b>{team.filter((member) => member.email_verified).length}</b> accepted / confirmed</span>
                   <span><b>{team.filter((member) => getAdminTeamStatus(member).state === "online").length}</b> online</span>
                 </div>
-                {presenceError && <p className="admin-presence-warning" role="status">Live presence is unavailable. {presenceError}</p>}
+                {presenceError && <p className="admin-presence-warning" role="status">Live presence is unavailable. {presenceError} <button type="button" className="lnk" onClick={retryPresence}>Retry</button></p>}
                 {team.filter((member) => !member.email_verified).length > 0 && <>
                   <h3 className="admin-team-group-heading">Invited · awaiting acceptance</h3>
                   {team.filter((member) => !member.email_verified).map((member) => {

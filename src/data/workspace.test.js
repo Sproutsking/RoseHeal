@@ -150,6 +150,51 @@ test("registers patient profiles with compact profile details", async () => {
   }]);
 });
 
+test("sends manually entered test names with a lab request", async () => {
+  const rpcCalls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "organizations");
+      const query = {
+        select() { return query; },
+        eq() { return query; },
+        async single() { return { data: { id: "lab-1" }, error: null }; },
+      };
+      return query;
+    },
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
+      return { data: { case_id: "case-1" }, error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "order+",
+    order: {
+      patientId: "patient-1",
+      notes: "",
+      urgent: false,
+      orderCode: "LB-12345678",
+      patientCode: "PT-ABCD2345",
+      tests: ["Custom test requested by doctor"],
+      attachments: [],
+    },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(rpcCalls, [{
+    name: "create_lab_request_for_patient",
+    args: {
+      p_patient_id: "patient-1",
+      p_clinical_notes: "",
+      p_is_urgent: false,
+      p_lab_id: "lab-1",
+      p_request_code: "LB-12345678",
+      p_verification_code: "PT-ABCD2345",
+      p_requested_tests: ["Custom test requested by doctor"],
+    },
+  }]);
+});
+
 test("uploads patient photos privately before saving their profile path", async () => {
   const rpcCalls = [];
   const uploads = [];

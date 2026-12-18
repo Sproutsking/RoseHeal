@@ -35,9 +35,27 @@ function NewRequest({ s, user, dispatch, onClose, actionError }) {
   const [f, setF] = useState({ name: "", age: "", location: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [patientQuery, setPatientQuery] = useState("");
+  const [testDraft, setTestDraft] = useState("");
+  const [testError, setTestError] = useState("");
   const [made, setMade] = useState(null);
   const [sending, setSending] = useState(false);
-  const tog = (t) => setF((x) => ({ ...x, tests: x.tests.includes(t) ? x.tests.filter((y) => y !== t) : [...x.tests, t] }));
+  const toggleTest = (test) => setF((current) => ({
+    ...current,
+    tests: current.tests.some((item) => item.toLowerCase() === test.toLowerCase())
+      ? current.tests.filter((item) => item.toLowerCase() !== test.toLowerCase())
+      : [...current.tests, test],
+  }));
+  const addTest = (value = testDraft) => {
+    const test = value.trim().replace(/\s+/g, " ");
+    if (!test) return;
+    if (f.tests.some((item) => item.toLowerCase() === test.toLowerCase())) {
+      setTestError("That test is already in this request.");
+      return;
+    }
+    setF((current) => ({ ...current, tests: [...current.tests, test] }));
+    setTestDraft("");
+    setTestError("");
+  };
   const matchingPatients = patientQuery.trim()
     ? s.patients.filter((patient) => `${patient.displayName} ${patient.patientCode}`.toLowerCase().includes(patientQuery.trim().toLowerCase())).slice(0, 5)
     : [];
@@ -96,7 +114,7 @@ function NewRequest({ s, user, dispatch, onClose, actionError }) {
   if (made) return (<Sheet title="Request sent" onClose={onClose}><p className="sub">Give {made.patient} the lab request and verification codes. Their RoseHeal card ID is for future visits with a doctor.</p><div className="request-codes"><span><small>Lab request</small><b className="code">{made.orderCode}</b></span><span><small>Patient verification</small><b className="code">{made.patientCode}</b></span><span><small>RoseHeal patient card</small><b className="code">{made.patientCardCode}</b></span></div><div className="acts"><button className="btn" onClick={onClose}>Done</button></div></Sheet>);
   return (
     <Sheet title="New lab request" onClose={onClose} className="lab-request-sheet">
-      <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.name !== "patient-search") (send)(e); }}>
+      <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && !["patient-search", "lab-test-entry"].includes(e.target.name)) (send)(e); }}>
         <Field label="Find a patient by name or RoseHeal card ID"><input className="in" name="patient-search" autoComplete="off" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder="Search your private patient registry" /></Field>
         {matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{[patient.age && `${patient.age} years`, patient.location, patient.patientCode].filter(Boolean).join(" · ")}</small></span><span>Select</span></button>)}</div>}
         {selectedPatient
@@ -111,9 +129,38 @@ function NewRequest({ s, user, dispatch, onClose, actionError }) {
             <Field label="Existing RoseHeal card ID (optional)"><input className="in" autoComplete="off" value={f.patientCode} onChange={(event) => setF({ ...f, patientCode: event.target.value.toUpperCase() })} placeholder="RH-0000000000000000" /></Field>
           </div>}
         <section className="workflow-section">
-          <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>Choose tests</b><small>Select one or more tests for the laboratory.</small></div>
-          <div className="chips">{s.catalogue.map(({ test }) => (<button type="button" key={test} className="chip" aria-pressed={f.tests.includes(test)} onClick={() => tog(test)}>{test}</button>))}</div>
-          {!s.catalogue.length && <p className="note">The lab has not published its test catalogue yet.</p>}
+          <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>What test is needed?</b><small>Type any test name. The laboratory will confirm availability.</small></div>
+          <div className="lab-test-entry">
+            <Field label="Test name">
+              <input
+                className="in"
+                name="lab-test-entry"
+                autoComplete="off"
+                maxLength={120}
+                value={testDraft}
+                onChange={(event) => { setTestDraft(event.target.value); setTestError(""); }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    addTest();
+                  }
+                }}
+                placeholder="e.g. Full blood count"
+              />
+            </Field>
+            <button type="button" className="btn line" disabled={!testDraft.trim()} onClick={() => addTest()}>Add test</button>
+          </div>
+          {testError && <p className="attachment-error" role="alert">{testError}</p>}
+          {f.tests.length > 0 && <div className="lab-request-selected-tests" role="list" aria-label="Tests in this request">
+            {f.tests.map((test) => <span className="lab-request-test" role="listitem" key={test}>{test}<button type="button" aria-label={`Remove ${test}`} onClick={() => toggleTest(test)}>&times;</button></span>)}
+          </div>}
+          {s.catalogue.length > 0 && <div className="lab-test-suggestions">
+            <small>Quick add from the lab catalogue</small>
+            <div className="chips">{s.catalogue.map(({ test }) => (
+              <button type="button" key={test} className="chip" aria-pressed={f.tests.some((item) => item.toLowerCase() === test.toLowerCase())} onClick={() => toggleTest(test)}>{test}</button>
+            ))}</div>
+          </div>}
         </section>
         <section className="workflow-section">
           <div className="workflow-section-heading"><b>Clinical details</b><small>Include only information needed for this request.</small></div>

@@ -3150,6 +3150,58 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   font-size:12px;
   line-height:1.45;
 }
+.lab-test-entry{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:10px;
+}
+.lab-request-selected-tests{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.lab-request-test{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:34px;
+  padding:4px 8px 4px 12px;
+  border:1px solid var(--line2);
+  border-radius:999px;
+  background:var(--bg);
+  font-size:13px;
+}
+.lab-request-test button{
+  display:grid;
+  width:22px;
+  height:22px;
+  place-items:center;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:var(--ink2);
+  cursor:pointer;
+  font-size:18px;
+  line-height:1;
+}
+.lab-request-test button:hover{
+  background:var(--line);
+  color:var(--ink);
+}
+.lab-test-suggestions{
+  display:grid;
+  gap:8px;
+}
+.lab-test-suggestions>small{
+  color:var(--ink2);
+  font-size:12px;
+}
+@media(max-width:520px){
+  .lab-test-entry{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
 .workflow-actions{
   position:sticky;
   bottom:0;

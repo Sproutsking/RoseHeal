@@ -28,7 +28,19 @@ const ENTRY_ROLES = {
 };
 const APP_PATHS = new Set(["/", "/doctors", "/partners", "/admin"]);
 
-function Notice({ title, children, onSignOut, onCheck, checking, error, theme, setTheme }) {
+function Notice({
+  title,
+  children,
+  onSignOut,
+  onCheck,
+  checking,
+  error,
+  theme,
+  setTheme,
+  onRequestAccess,
+  requestAccessBusy,
+  requestAlreadySent,
+}) {
   return (
     <div className="cl" data-theme={theme}><div className="entry"><div className="wrap">
       <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div>{setTheme && <ThemeToggle theme={theme} setTheme={setTheme} />}</header>
@@ -37,6 +49,8 @@ function Notice({ title, children, onSignOut, onCheck, checking, error, theme, s
         <h2 className="serif">{title}</h2>
         <p className="sub">{children}</p>
         {error && <p className="st warn" role="alert">{error}</p>}
+        {requestAlreadySent && <p className="st ok" role="status">Access request sent to RoseHeal administrators.</p>}
+        {onRequestAccess && !requestAlreadySent && <button className="btn wide" style={{ marginTop: 16 }} disabled={requestAccessBusy} onClick={onRequestAccess}>{requestAccessBusy ? "Sending request…" : "Request partner access"}</button>}
         {onCheck && <button className="btn wide" style={{ marginTop: 16 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check access status"}</button>}
         {onSignOut && <button className="btn signout-button" style={{ marginTop: 20 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>}
       </section></div>
@@ -126,6 +140,8 @@ export default function App() {
   const [adminContext, setAdminContext] = useState(null);
   const [wrongPortal, setWrongPortal] = useState(null);
   const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
+  const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
+  const [partnerAccessRequestBusy, setPartnerAccessRequestBusy] = useState(false);
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -192,6 +208,7 @@ export default function App() {
       setAdminContext(null);
       setWrongPortal(false);
       setPartnerAccountProvisioning(false);
+      setPartnerAccessRequestStatus(null);
       setWorkspace(EMPTY_WORKSPACE);
       setWorkspaceLoading(false);
       setWorkspaceError("");
@@ -215,6 +232,7 @@ export default function App() {
     setAccountCheckError(false);
     setWrongPortal(null);
     setPartnerAccountProvisioning(false);
+    setPartnerAccessRequestStatus(null);
     try {
       clearAuthReturnPath();
       if (isAdminRoute) {
@@ -270,6 +288,13 @@ export default function App() {
         setWorkspace(EMPTY_WORKSPACE);
         setWorkspaceLoading(false);
         if (role !== "doctor" || !isDoctorEntry) {
+          if (role === "lab" || role === "pharmacy") {
+            const { data: accessRequest, error: accessRequestError } = await client.rpc("partner_access_request_status", {
+              p_role: role,
+            });
+            if (accessRequestError) throw accessRequestError;
+            setPartnerAccessRequestStatus(accessRequest?.status || null);
+          }
           setSessionUser(authUser);
           setProfile(null);
           setRole(role);
@@ -337,6 +362,23 @@ export default function App() {
       setLoading(false);
     }
   }, [client, currentPath, isAdminRoute, isDoctorEntry, role]);
+
+  const requestPartnerAccess = async () => {
+    if (role !== "lab" && role !== "pharmacy") return;
+    setPartnerAccessRequestBusy(true);
+    setError("");
+    try {
+      const { data, error: requestError } = await client.rpc("request_partner_access", {
+        p_role: role,
+      });
+      if (requestError) throw requestError;
+      setPartnerAccessRequestStatus(data?.status || "pending");
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+    } finally {
+      setPartnerAccessRequestBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!isKnownPath) return undefined;
@@ -788,7 +830,12 @@ export default function App() {
       onCheck={() => loadAccount(sessionUser)}
       checking={loading}
       error={error}
-    >This sign-in is valid, but it has not been assigned to a laboratory or pharmacy workspace yet. Ask the RoseHeal owner to provision this account, then use Check access.</Notice></div>;
+      onRequestAccess={requestPartnerAccess}
+      requestAccessBusy={partnerAccessRequestBusy}
+      requestAlreadySent={partnerAccessRequestStatus === "pending"}
+    >{partnerAccessRequestStatus === "pending"
+      ? "Your request is waiting for RoseHeal administrators to review. Check access again after they respond."
+      : "This sign-in has no partner workspace yet. Send an access request to RoseHeal administrators to be reviewed."}</Notice></div>;
   }
   if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
   if (sessionUser && profile && profile.verification_status === "pending" && profile.role !== "doctor") {

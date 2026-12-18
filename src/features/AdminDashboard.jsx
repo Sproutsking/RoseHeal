@@ -315,6 +315,19 @@ const ACTIVITY_LABELS = {
   support_reply_sent: "Replied to a partner support conversation",
 };
 
+async function getFunctionErrorMessage(error, fallback) {
+  const response = error?.context;
+  if (response && typeof response.clone === "function") {
+    try {
+      const body = await response.clone().json();
+      if (typeof body?.error === "string") return body.error;
+    } catch {
+      return error?.message || fallback;
+    }
+  }
+  return error?.message || fallback;
+}
+
 export default function AdminDashboard({ client, user, context: initialContext, error, theme, setTheme, onSignOut }) {
   const [context, setContext] = useState(initialContext);
   const authorized = Boolean(context?.can_view_dashboard);
@@ -332,6 +345,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [unprovisionedAccounts, setUnprovisionedAccounts] = useState([]);
   const [clinicalAccounts, setClinicalAccounts] = useState([]);
   const [partnerActivity, setPartnerActivity] = useState([]);
+  const [partnerAccessRequests, setPartnerAccessRequests] = useState([]);
   const [partnerSection, setPartnerSection] = useState("staff");
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState("");
@@ -377,6 +391,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const treasuryGap = paystackAvailable - doctorLiabilities - payoutSafetyBuffer;
   const [partnerEmail, setPartnerEmail] = useState("");
   const [partnerName, setPartnerName] = useState("");
+  const [partnerInviteError, setPartnerInviteError] = useState("");
+  const [partnerInviteNotice, setPartnerInviteNotice] = useState("");
   const [partnerRole, setPartnerRole] = useState("lab");
   const [existingAccountId, setExistingAccountId] = useState("");
   const [existingAccountRole, setExistingAccountRole] = useState("lab");
@@ -623,12 +639,15 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         context.can_manage_partner_access
           ? client.rpc("admin_list_unprovisioned_accounts").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
+        context.can_manage_partner_access
+          ? client.rpc("admin_list_partner_access_requests").abortSignal(requestController.signal)
+          : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
           ? client.rpc("admin_list_clinical_accounts").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
       ];
-      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, clinicalResult] = await Promise.all(tasks);
-      const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, clinicalResult].find((result) => result.error);
+      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, accessRequestsResult, clinicalResult] = await Promise.all(tasks);
+      const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, accessRequestsResult, clinicalResult].find((result) => result.error);
       if (errorResult) throw errorResult.error;
       setActivity(activityResult.data || []);
       setApplications(applicationsResult.data || []);
@@ -651,6 +670,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setPartnerUsers(partnerUsersResult.data || []);
       setPartnerActivity(partnerActivityResult.data || []);
       setUnprovisionedAccounts(unprovisionedResult.data || []);
+      setPartnerAccessRequests(accessRequestsResult.data || []);
       setClinicalAccounts(clinicalResult.data || []);
       const availableTiers = (tiersResult.data || []).filter((tier) => context.preset === "owner"
         || PRESET_RANK[tier.preset] < PRESET_RANK[context.preset]);
@@ -990,19 +1010,22 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     setBusyId("partner-invite");
     setLoadError("");
     setNotice("");
+    setPartnerInviteError("");
+    setPartnerInviteNotice("");
     try {
       const { data: inviteResult, error: inviteError } = await client.functions.invoke("partner-invite", {
         body: { email: partnerEmail.trim(), displayName: partnerName.trim(), role: partnerRole },
       });
-      if (inviteError) throw inviteError;
-      setNotice(inviteResult?.existingAccount
+      if (inviteError) throw new Error(await getFunctionErrorMessage(inviteError, "Partner invitation failed."));
+      if (inviteResult?.error) throw new Error(inviteResult.error);
+      setPartnerInviteNotice(inviteResult?.existingAccount
         ? `Existing RoseHeal sign-in provisioned for ${partnerEmail.trim()}.`
         : `Partner invitation sent to ${partnerEmail.trim()}.`);
       setPartnerEmail("");
       setPartnerName("");
       await loadData();
     } catch (caught) {
-      setLoadError(caught.message || "Partner invitation failed.");
+      setPartnerInviteError(await getFunctionErrorMessage(caught, "Partner invitation failed."));
     } finally {
       setBusyId("");
     }
@@ -1046,6 +1069,27 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       await loadData();
     } catch (caught) {
       setLoadError(caught.message || "Could not provision the existing account.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const reviewPartnerAccessRequest = async (request, approve) => {
+    setBusyId(request.request_id);
+    setLoadError("");
+    setNotice("");
+    try {
+      const { error: reviewError } = await client.rpc("admin_review_partner_access_request", {
+        p_request_id: request.request_id,
+        p_approve: approve,
+      });
+      if (reviewError) throw reviewError;
+      setNotice(approve
+        ? `Partner access approved for ${request.email}.`
+        : `Partner access request declined for ${request.email}.`);
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Could not review this partner access request.");
     } finally {
       setBusyId("");
     }
@@ -1397,7 +1441,24 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </nav>
               {partnerSection === "staff" && <>
                 <section className="admin-panel">
+                  <div className="admin-panel-heading"><div><span className="admin-eyebrow">PARTNER ACCESS</span><h2>Access requests</h2></div><span className="tier-chip">{partnerAccessRequests.length} pending</span></div>
+                  <div className="admin-partner-access-request-list">
+                    {partnerAccessRequests.map((request) => (
+                      <article className="admin-partner-access-request" key={request.request_id}>
+                        <div><b>{request.display_name || request.email}</b><small>{request.email} · {request.role === "lab" ? "Laboratory" : "Pharmacy"} · {new Date(request.requested_at).toLocaleString()}</small></div>
+                        <div className="admin-partner-access-request-actions">
+                          <button type="button" className="admin-remove" disabled={Boolean(busyId)} onClick={() => reviewPartnerAccessRequest(request, false)}>{busyId === request.request_id ? "Reviewing…" : "Decline"}</button>
+                          <button type="button" className="btn sm" disabled={Boolean(busyId)} onClick={() => reviewPartnerAccessRequest(request, true)}>{busyId === request.request_id ? "Reviewing…" : "Approve"}</button>
+                        </div>
+                      </article>
+                    ))}
+                    {!partnerAccessRequests.length && <div className="admin-empty"><strong>No pending access requests</strong><span>Partner requests will appear here for review.</span></div>}
+                  </div>
+                </section>
+                <section className="admin-panel">
                   <div className="admin-panel-heading"><div><span className="admin-eyebrow">INVITATION-ONLY ACCESS</span><h2>Add partner staff</h2></div></div>
+                  {partnerInviteError && <p className="admin-alert" role="alert">{partnerInviteError}</p>}
+                  {partnerInviteNotice && <p className="admin-notice" role="status">{partnerInviteNotice}</p>}
                   {unprovisionedAccounts.length > 0 && <form className="admin-form admin-existing-partner-form" onSubmit={provisionExistingPartner}>
                     <div className="admin-panel-heading"><div><span className="admin-eyebrow">EXISTING SIGN-IN</span><h2>Provision existing account</h2></div></div>
                     <label className="field"><span className="lbl">Existing account</span><select className="in" required value={existingAccountId} onChange={(event) => setExistingAccountId(event.target.value)}><option value="">Select an unprovisioned account</option>{unprovisionedAccounts.map((account) => <option key={account.user_id} value={account.user_id}>{account.email} · {account.provider}</option>)}</select></label>

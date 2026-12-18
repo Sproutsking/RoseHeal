@@ -168,7 +168,7 @@ Deno.serve(async (request) => {
 
   const { data: wallet, error: walletError } = await caller.rpc("doctor_wallet_summary");
   if (walletError || !wallet) {
-    return response({ error: "Only an active doctor can withdraw funds." }, 403, origin);
+    return response({ error: "Your doctor wallet is unavailable." }, 403, origin);
   }
   if (Number(amount) > Number(wallet.max_withdrawable_ngn || 0)) {
     return response({ error: "The withdrawal amount exceeds your balance after the $1 standby reserve." }, 400, origin);
@@ -196,6 +196,12 @@ Deno.serve(async (request) => {
   }
   if (existingRequest?.status === "pending" && existingRequest.paystack_transfer_code) {
     return response({ status: "pending", reference }, 200, origin);
+  }
+  if (wallet.can_withdraw === false) {
+    return response({ error: "Admin approval of your MDCN registration is required to withdraw." }, 403, origin);
+  }
+  if (wallet.can_withdraw !== true) {
+    return response({ error: "Withdrawal eligibility could not be confirmed. Refresh and try again." }, 503, origin);
   }
 
   let accountName = "";

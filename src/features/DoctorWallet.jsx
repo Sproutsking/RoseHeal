@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { naira } from "../data/config.js";
-import { maxWithdrawableBalance } from "../lib/doctorWallet.js";
+import { canWithdrawWithMcdn, maxWithdrawableBalance } from "../lib/doctorWallet.js";
 
 const MIN_WITHDRAWAL = 100;
 
@@ -20,12 +20,13 @@ const formatDate = (value) => {
   });
 };
 
-export default function DoctorWallet({ client }) {
+export default function DoctorWallet({ client, verificationStatus }) {
   const [summary, setSummary] = useState(null);
   const [banks, setBanks] = useState([]);
   const [amount, setAmount] = useState("");
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
+  const [mcdnNumber, setMcdnNumber] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(() => {
     try {
       return sessionStorage.getItem("carelink.paystack.idempotency") || crypto.randomUUID();
@@ -37,6 +38,7 @@ export default function DoctorWallet({ client }) {
   const [otpRequired, setOtpRequired] = useState(false);
   const [loading, setLoading] = useState(true);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [submittingMcdn, setSubmittingMcdn] = useState(false);
   const [error, setError] = useState("");
   const [bankError, setBankError] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,13 +59,14 @@ export default function DoctorWallet({ client }) {
 
   useEffect(() => {
     loadSummary();
-  }, [loadSummary]);
+  }, [loadSummary, verificationStatus]);
 
   useEffect(() => {
     sessionStorage.setItem("carelink.paystack.idempotency", idempotencyKey);
   }, [idempotencyKey]);
 
   useEffect(() => {
+    if (!summary || summary.can_withdraw === false) return undefined;
     let active = true;
     client.functions.invoke("paystack-withdrawal", { body: { action: "banks" } })
       .then(({ data, error }) => {
@@ -74,10 +77,40 @@ export default function DoctorWallet({ client }) {
         if (active) setBankError(caught.message || "The bank list could not be loaded.");
       });
     return () => { active = false; };
-  }, [client]);
+  }, [client, summary?.can_withdraw]);
+
+  const submitMcdn = async (event) => {
+    event.preventDefault();
+    const licenseNumber = mcdnNumber.trim().toUpperCase();
+    if (!licenseNumber || licenseNumber.length > 100) {
+      setError("Enter a valid MDCN number.");
+      return;
+    }
+    setSubmittingMcdn(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error: registrationError } = await client.rpc("register_doctor", {
+        p_license_number: licenseNumber,
+        p_referral_code: null,
+      });
+      if (registrationError) throw registrationError;
+      setMcdnNumber("");
+      setNotice("MDCN submitted.");
+      await loadSummary();
+    } catch (caught) {
+      setError(caught.message || "MDCN could not be submitted.");
+    } finally {
+      setSubmittingMcdn(false);
+    }
+  };
 
   const withdraw = async (event) => {
     event.preventDefault();
+    if (!canWithdrawWithMcdn(summary?.withdrawal_requires_verified_mcdn, summary?.doctor_mcdn_verified)) {
+      setError("Admin approval of your MDCN registration is required to withdraw.");
+      return;
+    }
     const amountNgN = Number(amount);
     if (!Number.isInteger(amountNgN) || amountNgN < MIN_WITHDRAWAL) {
       setError(`Enter a whole-naira amount of at least ${naira(MIN_WITHDRAWAL)}.`);
@@ -169,6 +202,10 @@ export default function DoctorWallet({ client }) {
   const fxRate = Number(summary?.usd_ngn_rate || 0);
   const labPercentage = Number(summary?.lab_percentage || 5);
   const pharmacyPercentage = Number(summary?.pharmacy_percentage || 5);
+  const withdrawalRequiresMcdn = summary?.withdrawal_requires_verified_mcdn === true;
+  const doctorMcdnVerified = summary?.doctor_mcdn_verified === true;
+  const doctorMcdnSubmitted = summary?.doctor_mcdn_submitted === true;
+  const canWithdraw = canWithdrawWithMcdn(withdrawalRequiresMcdn, doctorMcdnVerified);
   const transactions = summary?.transactions || [];
 
   return (
@@ -199,6 +236,17 @@ export default function DoctorWallet({ client }) {
         <form className="wallet-card wallet-withdraw" onSubmit={withdraw}>
           <div className="wallet-card-heading"><span className="wallet-icon">₦</span><div><span className="eyebrow">PAYSTACK WITHDRAWAL</span><h3>Withdraw funds</h3></div></div>
           <div className="wallet-reserve"><span>Maximum available now</span><b>{naira(maxWithdrawable)}</b></div>
+          {withdrawalRequiresMcdn && !doctorMcdnVerified && <div className="wallet-mcdn-gate">
+            {doctorMcdnSubmitted
+              ? <span role="status">MDCN approval pending</span>
+              : <>
+                <span>MDCN approval required</span>
+                <div className="wallet-mcdn-form">
+                  <label className="field"><span className="lbl">MDCN number</span><input className="in" autoComplete="off" value={mcdnNumber} onChange={(event) => setMcdnNumber(event.target.value)} /></label>
+                  <button className="btn" type="button" disabled={submittingMcdn || !mcdnNumber.trim()} onClick={submitMcdn}>{submittingMcdn ? "Submitting…" : "Submit MDCN"}</button>
+                </div>
+              </>}
+          </div>}
           <label className="field"><span className="lbl">Amount (₦)</span><input className="in" type="number" min={MIN_WITHDRAWAL} step="1" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
           <label className="field"><span className="lbl">Bank</span>
             <select className="in" value={bankCode} onChange={(event) => setBankCode(event.target.value)} required>
@@ -207,7 +255,7 @@ export default function DoctorWallet({ client }) {
             </select>
           </label>
           <label className="field"><span className="lbl">Account number</span><input className="in" inputMode="numeric" autoComplete="off" maxLength={10} value={accountNumber} onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, "").slice(0, 10))} required /></label>
-          <button className="btn wide" type="submit" disabled={withdrawing || loading || maxWithdrawable < MIN_WITHDRAWAL}>{withdrawing ? "Starting Paystack transfer…" : `Withdraw ${amount ? naira(Number(amount)) : "funds"}`}</button>
+          <button className="btn wide" type="submit" disabled={withdrawing || loading || !canWithdraw || maxWithdrawable < MIN_WITHDRAWAL}>{withdrawing ? "Starting Paystack transfer…" : `Withdraw ${amount ? naira(Number(amount)) : "funds"}`}</button>
           {otpRequired && <div className="wallet-otp"><label className="field"><span className="lbl">Paystack transfer OTP</span><input className="in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label><button className="btn wide" type="button" disabled={withdrawing || otp.length !== 6} onClick={finalize}>{withdrawing ? "Finalizing…" : "Complete transfer"}</button></div>}
           <small className="wallet-security">Protected by Paystack. Transfers are recorded in your wallet ledger.</small>
         </form>

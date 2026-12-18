@@ -79,92 +79,6 @@ function PortalAccessNotice({ accountRole, route, email, theme, setTheme, onSwit
   );
 }
 
-function VerificationPending({ email, error, checking, onCheck, onSignOut, theme, setTheme }) {
-  return (
-    <div className="cl" data-theme={theme}>
-      <div className="entry"><div className="wrap">
-        <header className="bar"><div className="brand"><span className="mark" />RoseHeal</div><ThemeToggle theme={theme} setTheme={setTheme} /></header>
-        <div className="solo"><section className="gate" role="status" aria-live="polite">
-          <span className="pill lg"><span className="live-dot" />Manual review</span>
-          <h2 className="serif">Thank you for registering</h2>
-          <p className="sub">Your doctor application is received. Your signed-in session will stay here while we review your registration. After approval, you can enter your workspace and optionally enable an authenticator from Profile settings.</p>
-          <p className="note" style={{ marginTop: 16 }}>{email}</p>
-          {error && <p role="alert" className="st warn">{error}</p>}
-          <button className="btn wide" style={{ marginTop: 20 }} disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check verification status"}</button>
-          <button className="btn wide signout-button" style={{ marginTop: 10 }} onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
-        </section></div>
-      </div></div>
-    </div>
-  );
-}
-
-function DoctorPendingWorkspace({
-  name,
-  email,
-  licenseNumber,
-  licenseValue,
-  onLicenseChange,
-  onSubmitLicense,
-  error,
-  checking,
-  onCheck,
-  onSignOut,
-  theme,
-  setTheme,
-}) {
-  return (
-    <div className="cl" data-theme={theme}>
-      <div className="entry"><div className="wrap">
-        <header className="bar">
-          <div className="brand"><span className="mark" />RoseHeal</div>
-          <div className="doctor-pending-header">
-            <ThemeToggle theme={theme} setTheme={setTheme} />
-            <button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={18} />Sign out</button>
-          </div>
-        </header>
-        <main className="doctor-pending-layout">
-          <section className="doctor-pending-card">
-            <span className="pill lg"><span className="live-dot" />Limited workspace</span>
-            <h1 className="serif">Welcome, {name}</h1>
-            <p className="sub">Your doctor account is ready. Verification is optional to begin, and you can complete it whenever you’re ready.</p>
-            <div className="doctor-pending-status">
-              <span className="doctor-pending-status-icon"><Icon n="shield" s={20} /></span>
-              <div><b>Verification pending</b><span>{email}</span></div>
-              <button className="btn line sm" disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Refresh"}</button>
-            </div>
-            <div className="doctor-pending-locked">
-              <span className="eyebrow">UNTIL APPROVAL</span>
-              <h2>Patient records and clinical tools stay locked</h2>
-              <p>This keeps patient information protected while your professional registration is reviewed. Your full doctor workspace unlocks after approval.</p>
-            </div>
-            <div className="doctor-pending-license">
-              <span className="eyebrow">{licenseNumber ? "REGISTRATION SUBMITTED" : "COMPLETE VERIFICATION WHEN READY"}</span>
-              <h2>{licenseNumber ? "Your application is under review" : "Submit your MDCN number"}</h2>
-              {licenseNumber ? (
-                <p className="doctor-pending-submitted">MDCN {licenseNumber}</p>
-              ) : (
-                <>
-                  <p className="muted">Submitting it lets the Admin team verify your application. Skipping remains an option; you can stay here until you’re ready.</p>
-                  <form className="doctor-pending-form" onSubmit={onSubmitLicense}>
-                    <label className="field">
-                      <span className="lbl">MDCN registration number</span>
-                      <input className="in" autoComplete="off" value={licenseValue} onChange={(event) => onLicenseChange(event.target.value)} placeholder="Enter your registration number" />
-                    </label>
-                    {error && <p className="attachment-error" role="alert">{error}</p>}
-                    <button className="btn" type="submit" disabled={checking || !licenseValue.trim()}>{checking ? "Submitting…" : "Submit for manual verification"}</button>
-                  </form>
-                </>
-              )}
-            </div>
-            {error && licenseNumber && <p className="attachment-error" role="alert">{error}</p>}
-            <p className="doctor-pending-footnote">We’ll notify you as soon as your application is approved.</p>
-          </section>
-        </main>
-      </div></div>
-    </div>
-  );
-}
-
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const [currentPath, setCurrentPath] = useState(path);
@@ -336,8 +250,10 @@ export default function App() {
       setRole(currentProfile.role);
       setError("");
       setPendingError("");
-      setWorkspaceLoading(currentProfile.verification_status === "active");
-      if (currentProfile.verification_status === "pending") {
+      const doctorWorkspaceAvailable = currentProfile.role === "doctor"
+        && ["pending", "active"].includes(currentProfile.verification_status);
+      setWorkspaceLoading(currentProfile.verification_status === "active" || doctorWorkspaceAvailable);
+      if (currentProfile.verification_status === "pending" && !doctorWorkspaceAvailable) {
         setStep("pending");
       } else if (profileRequiresAuthenticator(currentProfile)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -384,7 +300,9 @@ export default function App() {
   }, [client, isKnownPath, loadAccount]);
 
   const refreshWorkspace = useCallback(async (showLoading = false) => {
-    if (!profile || !sessionUser || profile.verification_status !== "active") return;
+    const doctorWorkspaceAvailable = profile?.role === "doctor"
+      && ["pending", "active"].includes(profile.verification_status);
+    if (!profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return;
     const requestId = ++workspaceRequestRef.current;
     if (showLoading) setWorkspaceLoading(true);
     try {
@@ -423,7 +341,9 @@ export default function App() {
   }, [refreshWorkspace]);
 
   useEffect(() => {
-    if (!client || !profile || !sessionUser || profile.verification_status !== "active") return undefined;
+    const doctorWorkspaceAvailable = profile?.role === "doctor"
+      && ["pending", "active"].includes(profile.verification_status);
+    if (!client || !profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return undefined;
     let active = true;
     const tables = profile.role === "doctor"
       ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
@@ -464,7 +384,9 @@ export default function App() {
   }, [client, loadAccount, profile, sessionUser]);
 
   useEffect(() => {
-    if (!profile || !sessionUser || profile.verification_status !== "active") return undefined;
+    const doctorWorkspaceAvailable = profile?.role === "doctor"
+      && ["pending", "active"].includes(profile.verification_status);
+    if (!profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return undefined;
     const refreshWhenVisible = () => {
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
@@ -577,7 +499,7 @@ export default function App() {
         p_role: "doctor",
       });
       if (profileError) throw profileError;
-      if (!createdProfile) throw new Error("Your limited workspace was created, but your profile could not be loaded.");
+      if (!createdProfile) throw new Error("Your profile could not be loaded.");
       setProfile(createdProfile);
       setRole("doctor");
       setStep("pending");
@@ -798,33 +720,17 @@ export default function App() {
     >This sign-in is valid, but it has not been assigned to a laboratory or pharmacy workspace yet. Ask the RoseHeal owner to provision this account, then use Check access.</Notice></div>;
   }
   if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
-  if (sessionUser && profile && profile.verification_status === "pending") {
-    if (profile.role === "doctor") {
-      if (!profile.license_number) {
-        return <DoctorPendingWorkspace
-          name={profile.display_name || "Doctor"}
-          email={profile.contact_email || sessionUser.email}
-          licenseNumber={profile.license_number}
-          licenseValue={id}
-          onLicenseChange={(value) => { setId(value); setPendingError(""); setError(""); }}
-          onSubmitLicense={submitDoctorRegistration}
-          error={pendingError || error}
-          checking={busy || pendingChecking}
-          onCheck={refreshPendingProfile}
-          onSignOut={signOut}
-          theme={theme}
-          setTheme={setTheme}
-        />;
-      }
-      return <VerificationPending email={profile.contact_email || sessionUser.email} error={pendingError || error} checking={pendingChecking} onCheck={refreshPendingProfile} onSignOut={signOut} theme={theme} setTheme={setTheme} />;
-    }
+  if (sessionUser && profile && profile.verification_status === "pending" && profile.role !== "doctor") {
     return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. Once active, you can open your workspace and optionally enable extra security in Profile settings.</Notice></div>;
   }
   if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
     return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" theme={theme} setTheme={setTheme} onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
   }
-  if (sessionUser && profile && profile.verification_status === "active") {
+  if (sessionUser && profile && (
+    profile.verification_status === "active"
+    || (profile.role === "doctor" && profile.verification_status === "pending")
+  )) {
     const Screen = SCREENS[profile.role];
     const user = {
       name: profile.display_name || sessionUser.email || "RoseHeal user",
@@ -842,7 +748,7 @@ export default function App() {
           {workspaceLoading ? <WorkspaceLoading /> : <>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
             {sec === "wallet"
-              ? <DoctorWallet client={client} />
+              ? <DoctorWallet client={client} verificationStatus={profile.verification_status} />
               : sec === "dashboard"
                 ? <DoctorDashboard client={client} />
                 : sec === "profile"
@@ -861,7 +767,6 @@ export default function App() {
         role={ROLES.find((item) => item.key === role)}
         allowedRoles={allowedRoles}
         id={id}
-        userEmail={sessionUser?.email}
         error={error}
         checking={busy}
         theme={theme}

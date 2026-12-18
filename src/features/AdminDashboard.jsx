@@ -302,6 +302,7 @@ const ACTIVITY_LABELS = {
   partner_site_updated: "Updated partner access",
   partner_user_invited: "Invited a partner user",
   partner_user_updated: "Updated partner staff access",
+  doctor_withdrawal_policy_updated: "Changed doctor withdrawal verification",
 };
 
 export default function AdminDashboard({ client, user, context: initialContext, error, theme, setTheme, onSignOut }) {
@@ -346,6 +347,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [doctorOperations, setDoctorOperations] = useState(null);
   const [doctorOperationsLoading, setDoctorOperationsLoading] = useState(false);
   const [doctorBusy, setDoctorBusy] = useState("");
+  const [requireMcdnApprovalForWithdrawal, setRequireMcdnApprovalForWithdrawal] = useState(true);
   const [settlementDate, setSettlementDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [doctorSettings, setDoctorSettings] = useState({
     lab_percentage: 5,
@@ -704,18 +706,43 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     setDoctorOperationsLoading(true);
     setLoadError("");
     try {
-      const { data, error } = await client.rpc("admin_doctor_wallet_overview", {
-        p_settlement_date: settlementDate,
-      });
-      if (error) throw error;
-      setDoctorOperations(data);
-      setDoctorSettings(data?.settings || doctorSettings);
+      const [overviewResult, policyResult] = await Promise.all([
+        client.rpc("admin_doctor_wallet_overview", { p_settlement_date: settlementDate }),
+        client.rpc("admin_get_mcdn_withdrawal_requirement"),
+      ]);
+      if (overviewResult.error) throw overviewResult.error;
+      if (policyResult.error) throw policyResult.error;
+      if (typeof policyResult.data !== "boolean") {
+        throw new Error("Doctor withdrawal policy returned no setting.");
+      }
+      setDoctorOperations(overviewResult.data);
+      if (overviewResult.data?.settings) setDoctorSettings(overviewResult.data.settings);
+      setRequireMcdnApprovalForWithdrawal(policyResult.data);
     } catch (caught) {
       setLoadError(caught.message || "Could not load doctor settlement controls.");
     } finally {
       setDoctorOperationsLoading(false);
     }
   }, [client, context?.can_manage_tiers, settlementDate]);
+
+  const saveMcdnWithdrawalRequirement = async (required) => {
+    setDoctorBusy("withdrawal-policy");
+    setLoadError("");
+    try {
+      const { error: policyError } = await client.rpc("admin_set_mcdn_withdrawal_requirement", {
+        p_required: required,
+      });
+      if (policyError) throw policyError;
+      setRequireMcdnApprovalForWithdrawal(required);
+      setNotice(required
+        ? "MDCN approval is now required for withdrawals."
+        : "MDCN approval is no longer required for withdrawals.");
+    } catch (caught) {
+      setLoadError(caught.message || "Could not update the withdrawal policy.");
+    } finally {
+      setDoctorBusy("");
+    }
+  };
 
   useEffect(() => {
     if (tab === "doctor-operations") loadDoctorOperations();
@@ -1412,6 +1439,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   <label className="field"><span className="lbl">USD to NGN rate</span><input className="in" type="number" min="1" step="0.01" value={doctorSettings.usd_ngn_rate} onChange={(event) => setDoctorSettings((current) => ({ ...current, usd_ngn_rate: event.target.value }))} /></label>
                   <div className="doctor-reserve-preview"><span>Current reserve</span><b>${Number(doctorSettings.minimum_reserve_usd || 0)} ≈ ₦{Math.round(Number(doctorSettings.minimum_reserve_usd || 0) * Number(doctorSettings.usd_ngn_rate || 0)).toLocaleString()}</b></div>
                   <label className="field"><span className="lbl">Payout safety buffer (₦)</span><input className="in" type="number" min="0" step="1" value={doctorSettings.payout_safety_buffer_ngn} onChange={(event) => setDoctorSettings((current) => ({ ...current, payout_safety_buffer_ngn: event.target.value }))} /></label>
+                  <ToggleRow className="admin-setting-row" label="Require approved MDCN for withdrawals" description="Only Admin-approved doctors can withdraw." checked={requireMcdnApprovalForWithdrawal} disabled={doctorOperationsLoading || Boolean(doctorBusy)} onChange={saveMcdnWithdrawalRequirement} />
                   <button className="btn" type="submit" disabled={doctorBusy === "settings"}>{doctorBusy === "settings" ? "Saving…" : "Save wallet settings"}</button>
                 </form>
 

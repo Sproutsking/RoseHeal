@@ -36,7 +36,7 @@ Deno.serve(async (request) => {
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) {
-    return response({ error: "Sign in with the owner administrator account first." }, 401, origin);
+    return response({ error: "Sign in with an administrator account first." }, 401, origin);
   }
   const caller = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authorization } },
@@ -46,11 +46,11 @@ Deno.serve(async (request) => {
   if (userError || !userData.user) {
     return response({ error: "Your session is invalid or expired." }, 401, origin);
   }
-  const { data: ownerAccess, error: permissionError } = await caller.rpc("admin_has_capability", {
-    p_capability: "manage_tiers",
+  const { data: doctorOperationsAccess, error: permissionError } = await caller.rpc("admin_has_capability", {
+    p_capability: "manage_doctor_operations",
   });
-  if (permissionError || !ownerAccess) {
-    return response({ error: "Owner access is required." }, 403, origin);
+  if (permissionError || !doctorOperationsAccess) {
+    return response({ error: "Doctor operations access is required." }, 403, origin);
   }
 
   let payload: { action?: unknown };

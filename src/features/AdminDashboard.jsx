@@ -8,6 +8,7 @@ import { rememberAuthReturnPath } from "../lib/authRedirect.js";
 import { getAdminTeamStatus } from "../lib/adminTeam.js";
 import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
 import NotificationInbox from "../components/NotificationInbox.jsx";
+import AdminSupportInbox from "./AdminSupportInbox.jsx";
 
 const PRESETS = [
   { value: "manager", label: "Manager: doctor review and audit activity" },
@@ -19,6 +20,7 @@ const ADMIN_NAV_ICONS = {
   applications: "doc",
   team: "users",
   "partner-access": "swap",
+  support: "chat",
   "doctor-operations": "wallet",
   profile: "user",
   settings: "shield",
@@ -28,8 +30,11 @@ const TIER_CAPABILITIES = [
   { value: "view_dashboard", label: "View dashboard", editable: false },
   { value: "review_doctors", label: "Review doctor applications", editable: true },
   { value: "view_activity", label: "View administrator audit activity", editable: true },
-  { value: "manage_team", label: "Manage administrator and partner access (owner only)", editable: false },
-  { value: "manage_tiers", label: "Manage permissions and ownership (owner only)", editable: false },
+  { value: "manage_support", label: "Read and reply to partner support conversations", editable: true },
+  { value: "manage_partner_access", label: "Invite and manage laboratory and pharmacy accounts", editable: true },
+  { value: "manage_doctor_operations", label: "Manage doctor earnings, withdrawals, and broadcasts", editable: true },
+  { value: "manage_team", label: "Manage administrator team (CEO only)", editable: false },
+  { value: "manage_tiers", label: "Manage permissions and ownership (CEO only)", editable: false },
 ];
 
 function getAdminOperationError(error, fallback) {
@@ -303,6 +308,7 @@ const ACTIVITY_LABELS = {
   partner_user_invited: "Invited a partner user",
   partner_user_updated: "Updated partner staff access",
   doctor_withdrawal_policy_updated: "Changed doctor withdrawal verification",
+  support_reply_sent: "Replied to a partner support conversation",
 };
 
 export default function AdminDashboard({ client, user, context: initialContext, error, theme, setTheme, onSignOut }) {
@@ -600,16 +606,16 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         context.can_manage_team
           ? client.rpc("admin_list_tiers").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
-        context.can_manage_team
+        context.can_manage_partner_access
           ? client.rpc("admin_list_partner_sites").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
-        context.can_manage_team
+        context.can_manage_partner_access
           ? client.rpc("admin_list_partner_users").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
-        context.can_manage_team
+        context.can_manage_partner_access
           ? client.rpc("admin_partner_activity", { p_limit: 50 }).abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
-        context.can_manage_team
+        context.can_manage_partner_access
           ? client.rpc("admin_list_unprovisioned_accounts").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
         context.can_manage_team
@@ -702,7 +708,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   }, [authorized, client, context?.can_manage_team]);
 
   const loadDoctorOperations = useCallback(async () => {
-    if (!context?.can_manage_tiers) return;
+    if (!context?.can_manage_doctor_operations) return;
     setDoctorOperationsLoading(true);
     setLoadError("");
     try {
@@ -723,7 +729,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     } finally {
       setDoctorOperationsLoading(false);
     }
-  }, [client, context?.can_manage_tiers, settlementDate]);
+  }, [client, context?.can_manage_doctor_operations, settlementDate]);
 
   const saveMcdnWithdrawalRequirement = async (required) => {
     setDoctorBusy("withdrawal-policy");
@@ -1180,10 +1186,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
-            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team", "partner-access"] : []), ...(context.can_manage_tiers ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
+            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), ...(context.can_manage_partner_access ? ["partner-access"] : []), ...(context.can_manage_support ? ["support"] : []), ...(context.can_manage_doctor_operations ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
               <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => { setTab(item); setNavigationOpen(false); }}>
                 <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
-                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}</span>
+                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor applications" : item === "team" ? "Team & access" : item === "partner-access" ? "Partner access" : item === "support" ? "Support inbox" : item === "doctor-operations" ? "Doctor earnings" : item === "profile" ? "My profile" : "Settings"}</span>
                 {item === "applications" && summary?.pending_doctors > 0 && <em>{summary.pending_doctors}</em>}
               </button>
             ))}
@@ -1197,7 +1203,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <header className="admin-topbar">
             <div className="admin-topbar-title">
               <button className="admin-menu-toggle" aria-label={navigationOpen ? "Close navigation" : "Open navigation"} aria-expanded={navigationOpen} aria-controls="admin-navigation" onClick={() => setNavigationOpen((open) => !open)}><Icon n={navigationOpen ? "x" : "menu"} s={20} /></button>
-              <div className="admin-topbar-copy"><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+              <div className="admin-topbar-copy"><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Doctor applications" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "support" ? "Support inbox" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
             </div>
             <div className="admin-topbar-actions">
               <ThemeToggle theme={theme} setTheme={(nextTheme) => {
@@ -1275,7 +1281,16 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </section>
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">ACCESS CONTROL</span><h2>Your administrator tier</h2></div><span className={`tier-chip tier-${context.preset}`}>{context.tier_name}</span></div>
-                <p>{context.can_manage_tiers ? "Full access to dashboard, application review, administrator team, partner access and tier management." : context.can_review_doctors && context.can_view_activity ? "Dashboard access, doctor application review and audit activity." : context.can_review_doctors ? "Dashboard access and doctor application review." : context.can_view_activity ? "Dashboard and administrator audit activity." : "Read-only access to dashboard summaries."}</p>
+                <p>{context.can_manage_tiers
+                  ? "CEO access to dashboard, doctor review, partner support and operations, partner access, team management, and tier governance."
+                  : [
+                    "Dashboard access",
+                    context.can_review_doctors && "doctor application review",
+                    context.can_view_activity && "administrator audit activity",
+                    context.can_manage_support && "partner support inbox",
+                    context.can_manage_partner_access && "partner access management",
+                    context.can_manage_doctor_operations && "doctor earnings and withdrawal controls",
+                  ].filter(Boolean).join(" · ")}</p>
               </section>
               {context.can_view_activity && <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">AUDIT TRAIL</span><h2>Recent administrator activity</h2></div></div>
@@ -1291,6 +1306,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 {!applications.length && <p className="admin-muted">No doctor applications are waiting for review.</p>}
               </section>}
             </>}
+
+            {tab === "support" && context.can_manage_support && <AdminSupportInbox client={client} user={user} />}
 
             {tab === "applications" && context.can_review_doctors && <section className="admin-panel">
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">MANUAL VERIFICATION</span><h2>Pending doctor applications</h2><p>Applicants may skip registration initially. A professional registration number is required before approval and clinical workspace access.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
@@ -1362,7 +1379,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </section>
             </>}
 
-            {tab === "partner-access" && context.can_manage_team && <>
+            {tab === "partner-access" && context.can_manage_partner_access && <>
               <section className="admin-partner-hub">
                 <div><span className="admin-eyebrow">PARTNER NETWORK</span><h2>Partner command</h2></div>
                 <div className="admin-partner-hub-stats"><span><b>{partnerUsers.length}</b> partner accounts</span><span><b>{partnerUsers.filter((member) => member.verification_status === "active").length}</b> active staff</span><span><b>{partnerActivity.length}</b> recent actions</span></div>
@@ -1414,7 +1431,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </section>}
             </>}
 
-            {tab === "doctor-operations" && context.can_manage_tiers && <section className="doctor-operations">
+            {tab === "doctor-operations" && context.can_manage_doctor_operations && <section className="doctor-operations">
               <div className="admin-panel doctor-treasury">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">DOCTOR TREASURY</span><h2>Settlement and payout controls</h2><p>Post daily earnings, manage the $1 standby reserve and compare doctor liabilities with Paystack funds.</p></div><button className="btn line" disabled={doctorOperationsLoading} onClick={loadDoctorOperations}>{doctorOperationsLoading ? "Refreshing…" : "Refresh"}</button></div>
                 <div className="doctor-treasury-grid">

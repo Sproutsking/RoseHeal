@@ -48,7 +48,7 @@ Deno.serve(async (request) => {
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) {
-    return response({ error: "Sign in with the CEO administrator account first." }, 401, origin);
+    return response({ error: "Sign in with an administrator account first." }, 401, origin);
   }
   const caller = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authorization } },
@@ -56,11 +56,11 @@ Deno.serve(async (request) => {
   });
   const { data: userData, error: userError } = await caller.auth.getUser();
   if (userError || !userData.user) return response({ error: "Your session is invalid or expired." }, 401, origin);
-  const { data: canManageTeam, error: permissionError } = await caller.rpc("admin_has_capability", {
-    p_capability: "manage_team",
+  const { data: canManagePartnerAccess, error: permissionError } = await caller.rpc("admin_has_capability", {
+    p_capability: "manage_partner_access",
   });
   if (permissionError) return response({ error: permissionError.message }, 403, origin);
-  if (!canManageTeam) return response({ error: "Only the CEO with verified MFA can invite partner users." }, 403, origin);
+  if (!canManagePartnerAccess) return response({ error: "Partner access management with verified MFA is required to invite partner users." }, 403, origin);
 
   let payload: { email?: unknown; role?: unknown; displayName?: unknown };
   try {

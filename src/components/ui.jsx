@@ -244,7 +244,7 @@ export const Tasks = ({ list }) => list.length === 0 ? null : (
 );
 export const Metrics = ({ items }) => (
   <section className="stats" aria-label="Workspace summary">
-    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span></div></div>))}
+    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</div></div>))}
   </section>
 );
 export const DonutChart = ({ items, label = "Total", size = 132 }) => {

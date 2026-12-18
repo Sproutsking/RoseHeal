@@ -35,6 +35,7 @@ function createClient({ cases = [], catalogue = [], patients = [], partnerConver
     },
     async rpc(name) {
       if (name === "ensure_doctor_partner_conversations") return { data: null, error: null };
+      if (name === "pharmacy_workspace") return { data: [], error: null };
       return { data: null, error: null };
     },
   };
@@ -215,7 +216,7 @@ test("loads prescription messages in chronological order with their timestamps",
   ]);
 });
 
-test("loads permanent lab and pharmacy conversations for a doctor", async () => {
+test("loads lab, pharmacy, and support conversations for a doctor", async () => {
   const client = createClient({
     cases: [],
     partnerConversations: [
@@ -236,6 +237,12 @@ test("loads permanent lab and pharmacy conversations for a doctor", async () => 
         organization_id: "pharmacy-org",
         updated_at: "2026-12-01T10:00:00Z",
         organization: { id: "pharmacy-org", name: "Albany Pharmacy", role: "pharmacy" },
+        partner_messages: [],
+      },
+      {
+        id: "doctor-support",
+        conversation_type: "support",
+        owner_user_id: "doctor-1",
         partner_messages: [],
       },
     ],
@@ -281,11 +288,29 @@ test("loads permanent lab and pharmacy conversations for a doctor", async () => 
     ]);
   });
 
+  test("loads the support conversation for a pharmacy account", async () => {
+    const client = createClient({
+      partnerConversations: [{
+        id: "pharmacy-support",
+        conversation_type: "support",
+        owner_user_id: "pharmacy-user",
+        partner_messages: [],
+      }],
+    });
+
+    const workspace = await loadWorkspace(client, "pharmacy", "pharmacy-user", "pharmacy-org");
+
+    assert.deepEqual(workspace.conversations.map(({ partnerRole, patient }) => ({ partnerRole, patient })), [
+      { partnerRole: "support", patient: "RoseHeal Support" },
+    ]);
+  });
+
   const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
 
   assert.deepEqual(workspace.conversations.map(({ partnerRole, patient }) => ({ partnerRole, patient })), [
     { partnerRole: "lab", patient: "Fastgate Diagnostic Laboratory" },
     { partnerRole: "pharmacy", patient: "Albany Pharmacy" },
+    { partnerRole: "support", patient: "RoseHeal Support" },
   ]);
   assert.deepEqual(workspace.conversations[0].chat.map(({ from, text }) => ({ from, text })), [
     { from: "doctor", text: "Doctor question" },

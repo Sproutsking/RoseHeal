@@ -5,3 +5,7 @@ export function shouldReloadAccount(event, currentUserId, nextUserId) {
     && currentUserId === nextUserId) return false;
   return true;
 }
+
+export function shouldPreserveAccountOnError(existingSession, currentUserId, attemptedUserId) {
+  return Boolean(existingSession && currentUserId && currentUserId === attemptedUserId);
+}

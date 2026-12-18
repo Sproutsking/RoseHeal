@@ -26,7 +26,13 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
     e.preventDefault();
     setOk(null);
     setErr("");
-    const saved = await runAction("verify", { type: "order:verify", requestCode: c.o.trim().toUpperCase(), patientCode: c.p.trim().toUpperCase() });
+    const requestCode = c.o.trim().toUpperCase();
+    const patientCode = c.p.trim().toUpperCase();
+    if (!requestCode || !patientCode) {
+      setErr("Enter both codes.");
+      return;
+    }
+    const saved = await runAction("verify", { type: "order:verify", requestCode, patientCode });
     if (saved) { setErr(""); setOk(true); setC({ o: "", p: "" }); }
   };
   const release = async (o) => {
@@ -71,6 +77,20 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
           { value: by("processing").length, label: "Processing", detail: "Tests underway", icon: "flask" },
           { value: by("ready").length, label: "Results released", detail: "Shared with doctors", icon: "doc" },
         ]} />
+        <section className="lab-quick-actions" aria-label="Quick actions">
+          {[
+            { label: "Verify request", detail: "Match patient codes", icon: "scan", target: "verify" },
+            { label: "Open queue", detail: "Process active tests", icon: "list", target: "queue" },
+            { label: "View results", detail: "Find released results", icon: "doc", target: "results" },
+            { label: "Manage tests", detail: "Update test catalogue", icon: "box", target: "tests" },
+          ].map((action) => (
+            <button type="button" className="lab-quick-action" key={action.target} onClick={() => setSec(action.target)}>
+              <span className="lab-quick-icon"><Icon n={action.icon} s={17} /></span>
+              <span className="lab-quick-copy"><b>{action.label}</b><small>{action.detail}</small></span>
+              <span className="lab-quick-arrow" aria-hidden="true">→</span>
+            </button>
+          ))}
+        </section>
         <article className="partner-chart-card">
           <div className="partner-chart-heading"><div><span className="eyebrow">LAB WORKFLOW</span><h3>Request movement</h3></div><span>{s.orders.length} total</span></div>
           <MiniBarChart label="Lab request status" compact items={[
@@ -83,13 +103,18 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
       </>)}
       {sec === "verify" && (<div className="verify">
         <h2 className="serif big">Enter both codes</h2>
-        <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (verify)(e); }} style={{ display: "grid", gap: 12, marginTop: 28 }}>
-          <input className="in" placeholder="LB-0000" aria-label="Request code" value={c.o} onChange={(e) => setC({ ...c, o: e.target.value })} />
-          <input className="in" placeholder="PT-XXXX" aria-label="Patient code" value={c.p} onChange={(e) => setC({ ...c, p: e.target.value })} />
+        <p className="lab-verify-intro">Confirm the request and patient before accepting a sample.</p>
+        <form className="lab-verify-form" onSubmit={verify}>
+          <Field label="Lab request code">
+            <input className="in" autoComplete="off" placeholder="LB-0000" value={c.o} onChange={(e) => { setC({ ...c, o: e.target.value }); setErr(""); }} />
+          </Field>
+          <Field label="Patient code">
+            <input className="in" autoComplete="off" placeholder="PT-XXXX" value={c.p} onChange={(e) => { setC({ ...c, p: e.target.value }); setErr(""); }} />
+          </Field>
           {err && <p role="alert" className="st warn" style={{ margin: 0 }}>{err}</p>}
-          <button onClick={verify} className="btn" disabled={!c.o || !c.p || busyActions.has("verify")}>{busyActions.has("verify") ? "Verifying…" : "Verify and accept"}</button>
-        </div>
-        {ok && <div className="cd" style={{ marginTop: 20, textAlign: "left" }}><span className="st ok">Patient verification complete. The request is now in the lab queue.</span></div>}
+          <button type="submit" className="btn" disabled={!c.o.trim() || !c.p.trim() || busyActions.has("verify")}>{busyActions.has("verify") ? "Verifying…" : "Verify and accept"}</button>
+        </form>
+        {ok && <p className="lab-verification-success" role="status"><Icon n="check" s={16} />Patient verified. The request is in the lab queue.</p>}
       </div>)}
       {sec === "queue" && (<div className="board">
         <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>

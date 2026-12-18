@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { loadWorkspace, persistAction } from "./data/workspace.js";
 import { Profile, Shell } from "./components/Shell.jsx";
@@ -12,8 +12,9 @@ import DoctorWallet from "./features/DoctorWallet.jsx";
 import Lab from "./features/Lab.jsx";
 import Pharmacy from "./features/Pharmacy.jsx";
 import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
-import { shouldReloadAccount } from "./lib/authSession.js";
+import { shouldPreserveAccountOnError, shouldReloadAccount } from "./lib/authSession.js";
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
+import { getWorkspaceSessionKey } from "./lib/workspaceSession.js";
 import { getSupabaseClient } from "./lib/supabase.js";
 import { Icon, ThemeToggle } from "./components/ui.jsx";
 
@@ -117,6 +118,7 @@ export default function App() {
   const [id, setId] = useState("");
   const [doctorReferralCode] = useState(() => new URLSearchParams(window.location.search).get("ref"));
   const [error, setError] = useState("");
+  const [accountCheckError, setAccountCheckError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(client));
   const [sessionUser, setSessionUser] = useState(null);
@@ -133,8 +135,26 @@ export default function App() {
   const [pendingChecking, setPendingChecking] = useState(false);
   const workspaceRefreshTimer = useRef(null);
   const workspaceRequestRef = useRef(0);
+  const loadedWorkspaceKeyRef = useRef(null);
+  const accountWorkspaceKeyRef = useRef(null);
   const lastForegroundRefreshRef = useRef(0);
   const sessionUserRef = useRef(null);
+  const workspaceUserId = sessionUser?.id;
+  const workspaceRole = profile?.role;
+  const workspaceOrganizationId = profile?.organization_id;
+  const workspaceVerificationStatus = profile?.verification_status;
+  const workspaceSecurityMethod = profile?.security_method;
+  const workspaceIdentity = useMemo(() => {
+    if (!workspaceRole || !workspaceUserId) return null;
+    return {
+      userId: workspaceUserId,
+      role: workspaceRole,
+      organization_id: workspaceOrganizationId,
+      verification_status: workspaceVerificationStatus,
+      security_method: workspaceSecurityMethod,
+    };
+  }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
+  const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
@@ -161,28 +181,44 @@ export default function App() {
   }, [theme]);
 
   const loadAccount = useCallback(async (authUser) => {
-    workspaceRequestRef.current += 1;
     if (!authUser) {
+      workspaceRequestRef.current += 1;
       sessionUserRef.current = null;
+      loadedWorkspaceKeyRef.current = null;
+      accountWorkspaceKeyRef.current = null;
       setSessionUser(null);
       setProfile(null);
       setAdminContext(null);
       setWrongPortal(false);
       setPartnerAccountProvisioning(false);
       setWorkspace(EMPTY_WORKSPACE);
+      setWorkspaceLoading(false);
+      setWorkspaceError("");
+      setAccountCheckError(false);
       setLoading(false);
       return;
     }
 
     const existingSession = sessionUserRef.current?.id === authUser.id;
-    if (!existingSession) setLoading(true);
+    if (!existingSession) {
+      workspaceRequestRef.current += 1;
+      loadedWorkspaceKeyRef.current = null;
+      accountWorkspaceKeyRef.current = null;
+      setWorkspace(EMPTY_WORKSPACE);
+      setWorkspaceLoading(false);
+      setWorkspaceError("");
+      setLoading(true);
+    }
     sessionUserRef.current = authUser;
     setError("");
+    setAccountCheckError(false);
     setWrongPortal(null);
     setPartnerAccountProvisioning(false);
     try {
       clearAuthReturnPath();
       if (isAdminRoute) {
+        workspaceRequestRef.current += 1;
+        accountWorkspaceKeyRef.current = null;
         let { data: context, error: contextError } = await client.rpc("admin_get_context");
         if (contextError && isExpiredJwtError(contextError)) {
           const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
@@ -204,6 +240,9 @@ export default function App() {
         const adminAccess = context
           ? { ...context, mfa_required: assurance?.currentLevel !== "aal2" }
           : null;
+        loadedWorkspaceKeyRef.current = null;
+        setWorkspace(EMPTY_WORKSPACE);
+        setWorkspaceLoading(false);
         setSessionUser(authUser);
         setProfile(null);
         setAdminContext(adminAccess);
@@ -224,6 +263,11 @@ export default function App() {
       if (profileError) throw profileError;
 
       if (!currentProfile) {
+        workspaceRequestRef.current += 1;
+        loadedWorkspaceKeyRef.current = null;
+        accountWorkspaceKeyRef.current = null;
+        setWorkspace(EMPTY_WORKSPACE);
+        setWorkspaceLoading(false);
         if (role !== "doctor" || !isDoctorEntry) {
           setSessionUser(authUser);
           setProfile(null);
@@ -250,9 +294,16 @@ export default function App() {
       setRole(currentProfile.role);
       setError("");
       setPendingError("");
+      const nextWorkspaceKey = getWorkspaceSessionKey(authUser.id, currentProfile);
       const doctorWorkspaceAvailable = currentProfile.role === "doctor"
         && ["pending", "active"].includes(currentProfile.verification_status);
-      setWorkspaceLoading(currentProfile.verification_status === "active" || doctorWorkspaceAvailable);
+      if (nextWorkspaceKey !== accountWorkspaceKeyRef.current) {
+        workspaceRequestRef.current += 1;
+        setWorkspace(EMPTY_WORKSPACE);
+        setWorkspaceError("");
+      }
+      accountWorkspaceKeyRef.current = nextWorkspaceKey;
+      setWorkspaceLoading(Boolean(nextWorkspaceKey && nextWorkspaceKey !== loadedWorkspaceKeyRef.current));
       if (currentProfile.verification_status === "pending" && !doctorWorkspaceAvailable) {
         setStep("pending");
       } else if (profileRequiresAuthenticator(currentProfile)) {
@@ -263,12 +314,22 @@ export default function App() {
         setStep("account");
       }
     } catch (caught) {
+      if (shouldPreserveAccountOnError(existingSession, sessionUserRef.current?.id, authUser.id)) {
+        setError(getErrorMessage(caught));
+        setAccountCheckError(true);
+        return;
+      }
       sessionUserRef.current = null;
+      loadedWorkspaceKeyRef.current = null;
+      accountWorkspaceKeyRef.current = null;
       setSessionUser(null);
       setProfile(null);
       setAdminContext(null);
       setWrongPortal(false);
       setPartnerAccountProvisioning(false);
+      setWorkspace(EMPTY_WORKSPACE);
+      setWorkspaceLoading(false);
+      setAccountCheckError(false);
       setError(getErrorMessage(caught));
       setStep("role");
     } finally {
@@ -299,24 +360,32 @@ export default function App() {
     };
   }, [client, isKnownPath, loadAccount]);
 
+  const retryAccountCheck = useCallback(() => {
+    if (sessionUser) void loadAccount(sessionUser);
+  }, [loadAccount, sessionUser]);
+
   const refreshWorkspace = useCallback(async (showLoading = false) => {
-    const doctorWorkspaceAvailable = profile?.role === "doctor"
-      && ["pending", "active"].includes(profile.verification_status);
-    if (!profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return;
+    if (!workspaceIdentity || !currentWorkspaceKey) return;
     const requestId = ++workspaceRequestRef.current;
-    if (showLoading) setWorkspaceLoading(true);
+    const workspaceAlreadyLoaded = loadedWorkspaceKeyRef.current === currentWorkspaceKey;
+    if (showLoading && !workspaceAlreadyLoaded) setWorkspaceLoading(true);
     try {
-      if (profileRequiresAuthenticator(profile)) {
+      if (profileRequiresAuthenticator(workspaceIdentity)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
         if (assurance.currentLevel !== "aal2") {
-          if (requestId === workspaceRequestRef.current) setWorkspace(EMPTY_WORKSPACE);
+          if (requestId === workspaceRequestRef.current) {
+            setWorkspace(EMPTY_WORKSPACE);
+            setWorkspaceLoading(false);
+            setStep("mfa");
+          }
           return;
         }
       }
-      const current = await loadWorkspace(client, profile.role, sessionUser.id, profile.organization_id);
+      const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);
+        loadedWorkspaceKeyRef.current = currentWorkspaceKey;
         setWorkspaceError("");
       }
     } catch (caught) {
@@ -324,7 +393,7 @@ export default function App() {
     } finally {
       if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
     }
-  }, [client, profile, role, sessionUser]);
+  }, [client, currentWorkspaceKey, workspaceIdentity]);
 
   const scheduleWorkspaceRefresh = useCallback((delay = 180) => {
     window.clearTimeout(workspaceRefreshTimer.current);
@@ -341,16 +410,14 @@ export default function App() {
   }, [refreshWorkspace]);
 
   useEffect(() => {
-    const doctorWorkspaceAvailable = profile?.role === "doctor"
-      && ["pending", "active"].includes(profile.verification_status);
-    if (!client || !profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return undefined;
+    if (!client || !workspaceIdentity || !currentWorkspaceKey) return undefined;
     let active = true;
-    const tables = profile.role === "doctor"
+    const tables = workspaceIdentity.role === "doctor"
       ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
-      : profile.role === "lab"
+      : workspaceIdentity.role === "lab"
         ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
         : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
-    const channel = client.channel(`workspace:${sessionUser.id}`);
+    const channel = client.channel(`workspace:${workspaceIdentity.userId}`);
     for (const table of tables) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
         if (active) scheduleWorkspaceRefresh();
@@ -367,7 +434,7 @@ export default function App() {
       workspaceRefreshTimer.current = null;
       client.removeChannel(channel);
     };
-  }, [client, profile, refreshWorkspace, scheduleWorkspaceRefresh, sessionUser]);
+  }, [client, currentWorkspaceKey, refreshWorkspace, scheduleWorkspaceRefresh, workspaceIdentity]);
 
   useEffect(() => {
     if (!client || !profile || !sessionUser) return undefined;
@@ -384,9 +451,7 @@ export default function App() {
   }, [client, loadAccount, profile, sessionUser]);
 
   useEffect(() => {
-    const doctorWorkspaceAvailable = profile?.role === "doctor"
-      && ["pending", "active"].includes(profile.verification_status);
-    if (!profile || !sessionUser || (profile.verification_status !== "active" && !doctorWorkspaceAvailable)) return undefined;
+    if (!workspaceIdentity || !currentWorkspaceKey) return undefined;
     const refreshWhenVisible = () => {
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
@@ -400,10 +465,11 @@ export default function App() {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [profile, refreshWorkspace, sessionUser]);
+  }, [currentWorkspaceKey, refreshWorkspace, workspaceIdentity]);
 
   const signOut = useCallback(async (reason = "") => {
     setError(reason);
+    setAccountCheckError(false);
     try {
       const { error: signOutError } = await client.auth.signOut({ scope: "local" });
       if (signOutError) throw signOutError;
@@ -417,10 +483,14 @@ export default function App() {
     setAdminContext(null);
     setWrongPortal(false);
     setPartnerAccountProvisioning(false);
+    loadedWorkspaceKeyRef.current = null;
+    accountWorkspaceKeyRef.current = null;
     setRole(null);
     setStep("role");
     setId("");
     setWorkspace(EMPTY_WORKSPACE);
+    setWorkspaceLoading(false);
+    setWorkspaceError("");
     setSec("home");
     setError(reason);
     sessionStorage.removeItem("carelink.requested_role");
@@ -744,7 +814,7 @@ export default function App() {
     };
     return (
       <div className="cl" data-theme={theme}>
-        <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} client={client} authUserId={sessionUser.id}>
+        <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
           {workspaceLoading ? <WorkspaceLoading /> : <>
             {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
             {sec === "wallet"

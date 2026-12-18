@@ -9,7 +9,7 @@ import WorkspaceLinks from "./WorkspaceLinks.jsx";
 import NotificationInbox from "./NotificationInbox.jsx";
 import DoctorReferralLink from "./DoctorReferralLink.jsx";
 
-export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, client, authUserId, children }) {
+export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, onRetryAccount, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState(null);
   const profileButtonRef = useRef(null);
@@ -180,7 +180,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
             </div>
           </div>
         </header>
-        <main className="page">{authError && <p className="workspace-error" role="alert">{authError}</p>}{!["home", "msgs", "verify"].includes(sec) && <h1 className="ptitle serif">{title}</h1>}{children}</main>
+        <main className="page">{authError && <p className="workspace-error" role="alert">{authError} {onRetryAccount && <button className="lnk" onClick={onRetryAccount}>Retry access check</button>}</p>}{!["home", "msgs", "verify"].includes(sec) && <h1 className="ptitle serif">{title}</h1>}{children}</main>
       </div>
       {notificationOpen && <NotificationInbox
         notifications={notifications}

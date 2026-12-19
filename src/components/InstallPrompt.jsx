@@ -40,6 +40,7 @@ export default function InstallPrompt() {
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [installError, setInstallError] = useState("");
   const [theme, setTheme] = useState(getTheme);
+  const [sessionDismissed, setSessionDismissed] = useState(false);
   const manualPlatform = getManualInstallPlatform({
     userAgent: window.navigator.userAgent,
     platform: window.navigator.platform,
@@ -105,6 +106,19 @@ export default function InstallPrompt() {
     return () => window.clearTimeout(timer);
   }, [dismissedUntil]);
 
+  function dismissSession() {
+    setSessionDismissed(true);
+  }
+
+  function neverAskAgain() {
+    setDismissedUntil(Number.MAX_SAFE_INTEGER);
+    try {
+      window.localStorage.setItem(dismissalKey, String(Number.MAX_SAFE_INTEGER));
+    } catch (error) {
+      console.warn("Could not save the RoseHeal install preference.", error);
+    }
+  }
+
   function dismiss() {
     const until = Date.now() + DISMISSAL_PERIOD_MS;
     setDismissedUntil(until);
@@ -137,6 +151,7 @@ export default function InstallPrompt() {
 
   const shouldShow = ready
     && !installed
+    && !sessionDismissed
     && dismissedUntil <= Date.now()
     && (deferredPrompt || manualPlatform || installError);
   if (!shouldShow) return null;
@@ -155,10 +170,12 @@ export default function InstallPrompt() {
             <p>{installError || app.description}</p>
           </div>
         </div>
-        <button className="install-prompt-close" type="button" onClick={dismiss} aria-label="Dismiss install prompt">
+        <button className="install-prompt-close" type="button" onClick={dismissSession} aria-label="Close install prompt for this session">
           <span aria-hidden="true">×</span>
         </button>
         <div className="install-prompt-actions">
+          <button className="install-prompt-secondary" type="button" onClick={neverAskAgain}>Never</button>
+          <button className="install-prompt-secondary" type="button" onClick={dismiss}>Later</button>
           {deferredPrompt ? (
             <button className="btn sm" type="button" onClick={install}>Install</button>
           ) : manualPlatform ? (

@@ -179,12 +179,72 @@ function AdminSignIn({ client, error, theme, setTheme }) {
   );
 }
 
-function Metric({ label, value, detail, tone, loading }) {
-  return <article className={`admin-metric ${tone || ""}`} aria-busy={loading && value == null}>
+function WorkflowInspector({ detail, onClose, applications, team, workflowRecords, onOpenSupport }) {
+  if (!detail) return null;
+  const kind = detail.kind;
+  const cases = workflowRecords?.cases || [];
+  const labRequests = workflowRecords?.lab_requests || [];
+  const prescriptions = workflowRecords?.prescriptions || [];
+  const doctorAccounts = workflowRecords?.doctor_accounts || [];
+  const partnerAccounts = workflowRecords?.partner_accounts || [];
+  const records = kind === "pending" ? applications
+    : kind === "verified" ? doctorAccounts.filter((item) => item.verification_status === "active")
+    : kind === "suspended" ? doctorAccounts.filter((item) => item.verification_status === "suspended")
+    : kind === "partners" ? partnerAccounts
+    : kind === "team" ? team
+    : kind === "cases" ? cases
+    : kind === "lab" ? labRequests
+    : kind === "prescriptions" ? prescriptions
+    : [];
+  const title = kind === "pending" ? "Awaiting doctor review"
+    : kind === "verified" ? "Verified doctors"
+    : kind === "suspended" ? "Suspended accounts"
+    : kind === "partners" ? "Active partner sites"
+    : kind === "team" ? "Administrator team"
+    : kind === "cases" ? "Patient pathways"
+    : kind === "lab" ? "Lab request timeline"
+    : "Prescription timeline";
+  const statusFor = (record) => kind === "lab" ? record.status
+    : kind === "prescriptions" ? record.status
+    : kind === "cases" ? record.status
+    : record.verification_status || (record.active ? "Active" : "Inactive");
+  return (
+    <div className="admin-inspector" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="admin-inspector-backdrop" onClick={onClose} aria-label="Close details" />
+      <section className="admin-inspector-panel">
+        <header className="admin-inspector-header">
+          <div><span className="admin-eyebrow">ROSEHEAL WORKFLOW</span><h2>{title}</h2><p>{records.length} {records.length === 1 ? "record" : "records"} in this view</p></div>
+          <button type="button" className="admin-inspector-close" onClick={onClose} aria-label="Close details"><Icon n="x" s={20} /></button>
+        </header>
+        <div className="admin-inspector-body">
+          {records.length === 0 ? <div className="admin-empty"><strong>No records in this state</strong><span>Current platform activity will appear here.</span></div> : records.map((record, index) => (
+            <article className="admin-inspector-record" key={record.id || record.user_id || record.name || index}>
+              <div className="admin-inspector-record-head">
+                <div>
+                  <span className="admin-eyebrow">{kind === "lab" ? record.request_code || "LAB REQUEST" : kind === "prescriptions" ? "PRESCRIPTION" : kind === "cases" ? "PATIENT PATHWAY" : "ACCOUNT"}</span>
+                  <b>{record.patient_name || record.display_name || record.name || record.email || record.drug || "RoseHeal record"}</b>
+                </div>
+                <span className={`tier-chip ${String(statusFor(record)).toLowerCase().includes("suspend") ? "tier-viewer" : "tier-reviewer"}`}>{statusFor(record) || "Recorded"}</span>
+              </div>
+              {kind === "lab" && <><p className="admin-inspector-tests">{(record.tests || []).join(", ") || "Tests not listed"}</p><ol className="admin-timeline"><li className="complete"><b>Request received</b><small>{record.created_at ? new Date(record.created_at).toLocaleString() : "Time unavailable"}</small></li><li className={record.status === "verified" || record.status === "processing" || record.status === "ready" ? "complete" : "active"}><b>Lab verification</b><small>Request code and patient identity check</small></li><li className={record.status === "processing" || record.status === "ready" ? "complete" : ""}><b>Processing</b><small>Laboratory analysis in progress</small></li><li className={record.status === "ready" ? "complete" : ""}><b>Results released</b><small>Available to the referring doctor</small></li></ol></>}
+              {kind === "prescriptions" && <><div className="admin-inspector-medicine-list">{(record.items || []).map((item, itemIndex) => <div key={itemIndex}><span>{String(itemIndex + 1).padStart(2, "0")}</span><div><b>{item.drug}</b><small>{item.instructions}</small></div></div>)}</div><ol className="admin-timeline"><li className="complete"><b>Prescription sent</b><small>{record.created_at ? new Date(record.created_at).toLocaleString() : "Time unavailable"}</small></li><li className={record.status !== "sent" ? "complete" : "active"}><b>Pharmacy review</b><small>{record.status === "substitute" ? "Alternative proposed" : "Partner response"}</small></li><li className={record.status === "dispensed" ? "complete" : ""}><b>Dispensed</b><small>Patient spend and earning workflow</small></li></ol></>}
+              {kind === "cases" && <><p className="admin-inspector-tests">{record.clinical_notes || "No clinical notes recorded"}</p><ol className="admin-timeline"><li className="complete"><b>Pathway created</b><small>{record.created_at ? new Date(record.created_at).toLocaleString() : "Time unavailable"}</small></li><li className={record.status ? "complete" : "active"}><b>{record.status || "In progress"}</b><small>Current patient care state</small></li></ol></>}
+              {(kind === "pending" || kind === "verified" || kind === "suspended" || kind === "partners" || kind === "team") && <div className="admin-inspector-account-meta"><span>{record.email || record.contact_email || record.organization_name || record.role || "RoseHeal account"}</span>{record.created_at && <small>Created {new Date(record.created_at).toLocaleString()}</small>}</div>}
+              <button type="button" className="admin-inspector-contact" onClick={() => onOpenSupport(record)}><Icon n="chat" s={17} />Contact support / subject</button>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Metric({ label, value, detail, tone, loading, onClick }) {
+  return <button type="button" className={`admin-metric ${tone || ""}`} aria-busy={loading && value == null} onClick={onClick}>
     <span>{label}</span>
     <strong>{value ?? (loading ? "Loading" : "0")}</strong>
     <small>{detail}</small>
-  </article>;
+  </button>;
 }
 
 function TierEditor({ tier, busy, onSave }) {
@@ -358,6 +418,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [showMedicinePrices, setShowMedicinePrices] = useState(() => localStorage.getItem("roseheal.showMedicinePrices") !== "false");
+  const [workflowRecords, setWorkflowRecords] = useState(null);
+  const [overviewDetail, setOverviewDetail] = useState(null);
   const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
   const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
   const adminDisplayName = adminProfile.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || "Administrator";
@@ -646,8 +708,11 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         context.can_manage_team
           ? client.rpc("admin_list_clinical_accounts").abortSignal(requestController.signal)
           : Promise.resolve({ data: [], error: null }),
+        context.can_view_dashboard
+          ? client.rpc("admin_workflow_inspector").abortSignal(requestController.signal)
+          : Promise.resolve({ data: null, error: null }),
       ];
-      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, accessRequestsResult, clinicalResult] = await Promise.all(tasks);
+      const [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, accessRequestsResult, clinicalResult, workflowResult] = await Promise.all(tasks);
       const errorResult = [activityResult, applicationsResult, teamResult, tiersResult, partnerSitesResult, partnerUsersResult, partnerActivityResult, unprovisionedResult, accessRequestsResult, clinicalResult].find((result) => result.error);
       if (errorResult) throw errorResult.error;
       setActivity(activityResult.data || []);
@@ -673,6 +738,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       setUnprovisionedAccounts(unprovisionedResult.data || []);
       setPartnerAccessRequests(accessRequestsResult.data || []);
       setClinicalAccounts(clinicalResult.data || []);
+      setWorkflowRecords(workflowResult.data || null);
       const availableTiers = (tiersResult.data || []).filter((tier) => context.preset === "owner"
         || PRESET_RANK[tier.preset] < PRESET_RANK[context.preset]);
       setInviteTier((current) => availableTiers.some((tier) => tier.id === current)
@@ -1295,15 +1361,16 @@ export default function AdminDashboard({ client, user, context: initialContext, 
             {tab === "overview" && <>
               <section className="admin-welcome"><div><span className="admin-eyebrow">ROSEHEAL CONTROL CENTER</span><h2>Good day, {adminProfile.display_name || context.tier_name}</h2><p>Monitor access, verification and partner readiness from one secure workspace.</p></div><button className="btn line" disabled={loading} onClick={loadData}>{loading ? "Refreshing…" : "Refresh dashboard"}</button></section>
               <div className="admin-metrics">
-                <Metric label="Awaiting doctor review" value={summary?.pending_doctors} detail="Applications that need action" tone="amber" loading={loading} />
-                <Metric label="Verified doctors" value={summary?.active_doctors} detail="Approved clinical accounts" tone="violet" loading={loading} />
-                <Metric label="Active partner sites" value={summary?.active_partners} detail="Laboratory and pharmacy organizations" tone="teal" loading={loading} />
-                <Metric label="Suspended accounts" value={summary?.suspended_accounts} detail="Accounts blocked from access" tone="rose" loading={loading} />
-                <Metric label="Administrator team" value={summary?.admin_team} detail="Privileged accounts" tone="slate" loading={loading} />
-                <Metric label="Patient pathways" value={summary?.total_cases} detail="Total cases in the system" tone="violet" loading={loading} />
-                <Metric label="Lab requests" value={summary?.lab_requests} detail="Diagnostic workflows" tone="teal" loading={loading} />
-                <Metric label="Prescriptions" value={summary?.prescriptions} detail="Medication workflows" tone="amber" loading={loading} />
+                <Metric label="Awaiting doctor review" value={summary?.pending_doctors} detail="Applications that need action" tone="amber" loading={loading} onClick={() => setOverviewDetail({ kind: "pending" })} />
+                <Metric label="Verified doctors" value={summary?.active_doctors} detail="Approved clinical accounts" tone="violet" loading={loading} onClick={() => setOverviewDetail({ kind: "verified" })} />
+                <Metric label="Active partner sites" value={summary?.active_partners} detail="Laboratory and pharmacy organizations" tone="teal" loading={loading} onClick={() => setOverviewDetail({ kind: "partners" })} />
+                <Metric label="Suspended accounts" value={summary?.suspended_accounts} detail="Accounts blocked from access" tone="rose" loading={loading} onClick={() => setOverviewDetail({ kind: "suspended" })} />
+                <Metric label="Administrator team" value={summary?.admin_team} detail="Privileged accounts" tone="slate" loading={loading} onClick={() => setOverviewDetail({ kind: "team" })} />
+                <Metric label="Patient pathways" value={summary?.total_cases} detail="Total cases in the system" tone="violet" loading={loading} onClick={() => setOverviewDetail({ kind: "cases" })} />
+                <Metric label="Lab requests" value={summary?.lab_requests} detail="Diagnostic workflows" tone="teal" loading={loading} onClick={() => setOverviewDetail({ kind: "lab" })} />
+                <Metric label="Prescriptions" value={summary?.prescriptions} detail="Medication workflows" tone="amber" loading={loading} onClick={() => setOverviewDetail({ kind: "prescriptions" })} />
               </div>
+              <WorkflowInspector detail={overviewDetail} onClose={() => setOverviewDetail(null)} applications={applications} team={team} workflowRecords={workflowRecords} onOpenSupport={(record) => { setNotice(`Opening support for ${record.patient_name || record.display_name || record.name || record.request_code || record.email || "this record"}.`); setOverviewDetail(null); setTab("support"); }} />
               <section className="admin-chart-grid">
                 <article className="admin-chart-card">
                   <div className="admin-chart-heading"><div><span className="admin-eyebrow">WORKFLOW MIX</span><h3>Platform activity</h3></div><span>Live totals</span></div>

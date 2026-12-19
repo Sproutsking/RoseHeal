@@ -51,17 +51,17 @@ export default function DoctorDashboard({ client }) {
       {error && <p className="workspace-error" role="alert">{error}</p>}
 
       <div className="dashboard-metrics">
-        <article><span>Patient profiles</span><b>{loading ? "—" : Number(summary?.patient_profiles || 0)}</b><small>Private records in your registry</small></article>
-        <article><span>Cases</span><b>{loading ? "—" : casesTotal}</b><small>{Number(summary?.cases_this_month || 0)} opened this month</small></article>
-        <article><span>Completed lab cases</span><b>{loading ? "—" : completedCases}</b><small>{Number(summary?.active_cases || 0)} still active</small></article>
-        <article><span>Dispensed prescriptions</span><b>{loading ? "—" : Number(summary?.dispensed_prescriptions || 0)}</b><small>Completed pharmacy care</small></article>
+        <article><span>Patient profiles</span><b>{loading ? "0" : Number(summary?.patient_profiles || 0)}</b><small>Private records in your registry</small></article>
+        <article><span>Cases</span><b>{loading ? "0" : casesTotal}</b><small>{Number(summary?.cases_this_month || 0)} opened this month</small></article>
+        <article><span>Completed lab cases</span><b>{loading ? "0" : completedCases}</b><small>{Number(summary?.active_cases || 0)} still active</small></article>
+        <article><span>Dispensed prescriptions</span><b>{loading ? "0" : Number(summary?.dispensed_prescriptions || 0)}</b><small>Completed pharmacy care</small></article>
       </div>
 
       <div className="dashboard-daily">
-        <article><span>Today’s referrals</span><b>{loading ? "—" : todayTotal}</b><small>{todayLab} lab · {todayPharmacy} pharmacy</small></article>
-        <article><span>Today’s earnings</span><b>{loading ? "—" : naira(Number(summary?.today_earnings_ngn || 0))}</b><small>Posted from daily settlement</small></article>
-        <article><span>Lab referrals</span><b>{loading ? "—" : Number(summary?.lab_referrals_total || 0)}</b><small>All settled lab referrals</small></article>
-        <article><span>Pharmacy referrals</span><b>{loading ? "—" : Number(summary?.pharmacy_referrals_total || 0)}</b><small>All settled pharmacy referrals</small></article>
+        <article><span>Today’s referrals</span><b>{loading ? "0" : todayTotal}</b><small>{todayLab} lab · {todayPharmacy} pharmacy</small></article>
+        <article><span>Today’s earnings</span><b>{loading ? "0" : naira(Number(summary?.today_earnings_ngn || 0))}</b><small>Posted from daily settlement</small></article>
+        <article><span>Lab referrals</span><b>{loading ? "0" : Number(summary?.lab_referrals_total || 0)}</b><small>All settled lab referrals</small></article>
+        <article><span>Pharmacy referrals</span><b>{loading ? "0" : Number(summary?.pharmacy_referrals_total || 0)}</b><small>All settled pharmacy referrals</small></article>
       </div>
 
       <article className="dashboard-card referral-engagement">

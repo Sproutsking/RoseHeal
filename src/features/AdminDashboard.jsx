@@ -182,7 +182,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
 function Metric({ label, value, detail, tone, loading }) {
   return <article className={`admin-metric ${tone || ""}`} aria-busy={loading && value == null}>
     <span>{label}</span>
-    <strong>{value ?? (loading ? "…" : "—")}</strong>
+    <strong>{value ?? (loading ? "Loading" : "0")}</strong>
     <small>{detail}</small>
   </article>;
 }
@@ -1368,7 +1368,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                   <div className="admin-application-info">
                     <strong>{application.display_name || "Doctor applicant"}</strong>
                     <span>{application.contact_email || "No email provided"}</span>
-                    <span>MDCN registration: <b>{application.license_number || "Not added yet — optional at this stage"}</b></span>
+                    <span>MDCN registration: <b>{application.license_number || "Not added yet · optional at this stage"}</b></span>
                     <small>Submitted {new Date(application.created_at).toLocaleDateString()}</small>
                   </div>
                   <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "A registration number is not required to keep the application on file." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Complete review" : "Registration optional"}</button>
@@ -1503,10 +1503,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               <div className="admin-panel doctor-treasury">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">DOCTOR TREASURY</span><h2>Settlement and payout controls</h2><p>Post daily earnings, manage the $1 standby reserve and compare doctor liabilities with Paystack funds.</p></div><button className="btn line" disabled={doctorOperationsLoading} onClick={loadDoctorOperations}>{doctorOperationsLoading ? "Refreshing…" : "Refresh"}</button></div>
                 <div className="doctor-treasury-grid">
-                  <article><span>Doctor liabilities</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.doctor_liabilities_ngn || 0).toLocaleString()}` : "—"}</b><small>Total wallet balance owed</small></article>
-                  <article><span>Available doctor funds</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.available_doctor_liabilities_ngn || 0).toLocaleString()}` : "—"}</b><small>Above the $1 standby reserve</small></article>
-                  <article><span>Paystack available</span><b>{paystackBalance ? `₦${Number(paystackBalance.available_ngn || 0).toLocaleString()}` : "—"}</b><small>{paystackBalance?.currency || "NGN"} available balance</small></article>
-                  <article><span>Paystack pending</span><b>{paystackBalance ? `₦${Number(paystackBalance.pending_ngn || 0).toLocaleString()}` : "—"}</b><small>Pending transfer funds</small></article>
+                  <article><span>Doctor liabilities</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.doctor_liabilities_ngn || 0).toLocaleString()}` : "0"}</b><small>Total wallet balance owed</small></article>
+                  <article><span>Available doctor funds</span><b>{doctorOperations ? `₦${Number(doctorOperations.treasury?.available_doctor_liabilities_ngn || 0).toLocaleString()}` : "0"}</b><small>Above the $1 standby reserve</small></article>
+                  <article><span>Paystack available</span><b>{paystackBalance ? `₦${Number(paystackBalance.available_ngn || 0).toLocaleString()}` : "0"}</b><small>{paystackBalance?.currency || "NGN"} available balance</small></article>
+                  <article><span>Paystack pending</span><b>{paystackBalance ? `₦${Number(paystackBalance.pending_ngn || 0).toLocaleString()}` : "0"}</b><small>Pending transfer funds</small></article>
                 </div>
                 <div className="doctor-treasury-actions">
                   <button className="btn line" disabled={doctorBusy === "paystack"} onClick={loadPaystackBalance}>{doctorBusy === "paystack" ? "Loading Paystack…" : "Refresh Paystack balance"}</button>

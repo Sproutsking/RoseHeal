@@ -165,6 +165,8 @@ async function updatePatientProfile(client, patient, avatarPath) {
     p_location: patient.location || null,
     p_avatar_style: patient.avatarStyle || "initials",
     p_avatar_path: avatarPath,
+    p_phone: patient.phone || null,
+    p_sex: patient.sex || null,
   });
   fail(error);
 }
@@ -215,7 +217,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     role === "pharmacy"
       ? client.from("pharmacy_stock").select("*").eq("organization_id", organizationId).order("drug")
       : role === "doctor"
-        ? client.from("pharmacy_stock").select("*").eq("active", true).order("drug")
+        ? client.from("pharmacy_stock").select("*").order("drug")
         : Promise.resolve({ data: [], error: null }),
     role === "lab"
       ? client.from("lab_catalogue").select("*").eq("organization_id", organizationId).order("test_name")
@@ -247,8 +249,10 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     age: patient.patient_age == null ? "" : String(patient.patient_age),
     patientCode: patient.patient_identities?.patient_code || "",
     location: patient.location || "",
-    avatarStyle: patient.avatar_style || "initials",
+    avatarStyle: patient.avatar_style || (patient.sex === "male" ? "male" : patient.sex === "female" ? "female" : "initials"),
     avatarPath: patient.avatar_path || null,
+    phone: patient.phone || "",
+    sex: patient.sex || "",
     createdAt: patient.created_at,
     updatedAt: patient.updated_at,
   }));
@@ -411,6 +415,8 @@ export async function persistAction(client, action, { role, userId, organization
         p_patient_code: action.patient.patientCode || null,
         p_location: action.patient.location || null,
         p_avatar_style: action.patient.avatarStyle || "initials",
+        p_phone: action.patient.phone || null,
+        p_sex: action.patient.sex || null,
       });
       fail(error);
       return data;

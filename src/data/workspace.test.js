@@ -218,6 +218,8 @@ test("registers patient profiles with compact profile details", async () => {
       p_patient_code: null,
       p_location: "Abuja",
       p_avatar_style: "initials",
+      p_phone: null,
+      p_sex: null,
     },
   }]);
 });

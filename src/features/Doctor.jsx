@@ -29,7 +29,8 @@ function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = f
 
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
-  return (<button className="cs" onClick={open}><div className="cs-head"><Avatar name={o.patient} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
+  const patient = s.patients.find((item) => item.id === o.patientId);
+  return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
 function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
   const [f, setF] = useState({ name: "", age: "", location: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
@@ -186,6 +187,8 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [location, setLocation] = useState("");
+  const [phone, setPhone] = useState("");
+  const [sex, setSex] = useState("");
   const [patientCode, setPatientCode] = useState("");
   const [saving, setSaving] = useState(false);
   const save = async (event) => {
@@ -195,7 +198,7 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
     try {
       const patient = await dispatch({
         type: "patient+",
-        patient: { displayName: name.trim(), age, location: location.trim(), patientCode: patientCode.trim() },
+        patient: { displayName: name.trim(), age, location: location.trim(), phone: phone.trim(), sex, patientCode: patientCode.trim(), avatarStyle: sex || "initials" },
       });
       if (patient && patient !== true) onCreated(patient);
     } finally {
@@ -208,6 +211,8 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
       <div className="patient-create-fields">
         <Field label="Patient name"><input className="in" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
         <Field label="Location"><input className="in" autoComplete="address-level2" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="City or area" /></Field>
+        <Field label="Phone number (optional)"><input className="in" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} placeholder="+234 ..." /></Field>
+        <fieldset className="patient-sex-toggle"><legend>Sex (optional)</legend><div><button type="button" aria-pressed={sex === "male"} onClick={() => { setSex("male"); }}>Male</button><button type="button" aria-pressed={sex === "female"} onClick={() => { setSex("female"); }}>Female</button></div></fieldset>
         <Field label="Age"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional" /></Field>
       </div>
       <details className="patient-link-existing">
@@ -226,6 +231,8 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
   const [location, setLocation] = useState(patient.location || "");
+  const [phone, setPhone] = useState(patient.phone || "");
+  const [sex, setSex] = useState(patient.sex || "");
   const [avatarStyle, setAvatarStyle] = useState(patient.avatarStyle || "initials");
   const [avatarFile, setAvatarFile] = useState(null);
   const [clearAvatar, setClearAvatar] = useState(false);
@@ -263,6 +270,8 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
           displayName: name.trim(),
           age,
           location: location.trim(),
+          phone: phone.trim(),
+          sex,
           avatarStyle,
           avatarPath: patient.avatarPath,
           avatarFile,
@@ -342,6 +351,8 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
               </button>
             ))}
           </fieldset>
+          <fieldset className="patient-sex-toggle"><legend>Sex (optional)</legend><div><button type="button" aria-pressed={sex === "male"} onClick={() => { setSex("male"); if (window.confirm("Update this patient's avatar to Male?")) { setAvatarStyle("male"); setAvatarFile(null); setClearAvatar(true); } }}>Male</button><button type="button" aria-pressed={sex === "female"} onClick={() => { setSex("female"); if (window.confirm("Update this patient's avatar to Female?")) { setAvatarStyle("female"); setAvatarFile(null); setClearAvatar(true); } }}>Female</button></div></fieldset>
+          <Field label="Phone number (optional)"><input className="in" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} placeholder="+234 ..." /></Field>
           <Field label="Patient name"><input className="in" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
           <div className="patient-settings-row">
             <Field label="Age"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional" /></Field>
@@ -600,7 +611,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
         {reqs.map((o) => (
           <article key={o.id} className="workflow-request-card">
             <div className="workflow-request-main">
-              <div className="workflow-request-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
+              <div className="workflow-request-person"><PatientAvatar patient={s.patients.find((item) => item.id === o.patientId) || { displayName: o.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
               <p className="workflow-request-tests">{o.tests.join(", ")}</p>
               <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
             </div>
@@ -617,7 +628,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
         {s.rx.map((r) => (
           <article key={r.id} className="workflow-prescription-card">
             <div className="workflow-prescription-main">
-              <div className="workflow-prescription-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
+              <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
               <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
               {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
               <AttachmentList attachments={r.attachments} />

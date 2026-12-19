@@ -1433,10 +1433,13 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 ? <div className="admin-empty"><strong>All caught up</strong><span>There are no doctor applications waiting for review.</span></div>
                 : applications.map((application) => <article className="admin-application" key={application.id}>
                   <div className="admin-application-info">
-                    <strong>{application.display_name || "Doctor applicant"}</strong>
-                    <span>{application.contact_email || "No email provided"}</span>
-                    <span>MDCN registration: <b>{application.license_number || "Not added yet · optional at this stage"}</b></span>
-                    <small>Submitted {new Date(application.created_at).toLocaleDateString()}</small>
+                    <div className="admin-application-person">
+                      <span className="admin-application-avatar" aria-hidden="true">{(application.display_name || "D").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
+                      <div><span className="admin-eyebrow">DOCTOR APPLICANT</span><strong>{application.display_name || "Doctor applicant"}</strong></div>
+                    </div>
+                    <div className="admin-application-email"><span>Email</span><b>{application.contact_email || "No email provided"}</b></div>
+                    <div className="admin-application-registration"><span>MDCN registration</span><b className={application.license_number ? "verified" : "optional"}>{application.license_number || "Not added · optional at this stage"}</b></div>
+                    <div className="admin-application-date"><span>Submitted</span><time dateTime={application.created_at}>{new Date(application.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</time></div>
                   </div>
                   <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "A registration number is not required to keep the application on file." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Complete review" : "Registration optional"}</button>
                 </article>)}

@@ -625,7 +625,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     try {
       const { data: currentContext, error: contextError } = await client.rpc("admin_get_context");
       if (contextError) {
-        setLoadError(getAdminOperationError(contextError, "Could not verify administrator access."));
+        setLoadError("");
         return;
       }
       if (currentContext?.mfa_required) {
@@ -645,7 +645,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
       }
       setContext((current) => areAdminContextsEqual(current, currentContext) ? current : currentContext);
     } catch (caught) {
-      setLoadError(getAdminOperationError(caught, "Could not verify administrator access."));
+      setLoadError("");
     }
   }, [client, onSignOut, user]);
 
@@ -664,7 +664,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
     const requestController = new AbortController();
     const requestTimeout = window.setTimeout(
       () => requestController.abort(new Error("Dashboard refresh timed out. Check your connection and try again.")),
-      20000,
+      45000,
     );
     setLoading(true);
     setLoadError("");
@@ -745,7 +745,12 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         ? current
         : availableTiers[0]?.id || "");
     } catch (caught) {
-      setLoadError(getAdminOperationError(caught, "Could not load administrator dashboard data."));
+      const details = [caught?.message, caught?.details, caught?.hint].filter(Boolean).join(" ");
+      if (/failed to fetch|networkerror|load failed|dashboard refresh timed out/i.test(details)) {
+        setLoadError("");
+      } else {
+        setLoadError(getAdminOperationError(caught, "Could not load administrator dashboard data."));
+      }
     } finally {
       window.clearTimeout(requestTimeout);
       setLoading(false);
@@ -1437,9 +1442,11 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                       <span className="admin-application-avatar" aria-hidden="true">{(application.display_name || "D").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
                       <div><span className="admin-eyebrow">DOCTOR APPLICANT</span><strong>{application.display_name || "Doctor applicant"}</strong></div>
                     </div>
-                    <div className="admin-application-email"><span>Email</span><b>{application.contact_email || "No email provided"}</b></div>
-                    <div className="admin-application-registration"><span>MDCN registration</span><b className={application.license_number ? "verified" : "optional"}>{application.license_number || "Not added · optional at this stage"}</b></div>
-                    <div className="admin-application-date"><span>Submitted</span><time dateTime={application.created_at}>{new Date(application.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</time></div>
+                    <div className="admin-application-details">
+                      <div className="admin-application-email"><span>Email</span><b>{application.contact_email || "No email provided"}</b></div>
+                      <div className="admin-application-registration"><span>MDCN registration</span><b className={application.license_number ? "verified" : "optional"}>{application.license_number || "Not added · optional at this stage"}</b></div>
+                      <div className="admin-application-date"><span>Submitted</span><time dateTime={application.created_at}>{new Date(application.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</time></div>
+                    </div>
                   </div>
                   <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "A registration number is not required to keep the application on file." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Complete review" : "Registration optional"}</button>
                 </article>)}

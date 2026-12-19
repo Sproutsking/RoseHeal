@@ -213,6 +213,24 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   const [query, setQuery] = useState("");
   const conversations = sourceConversations.filter((r) => `${r.patient} ${r.context || r.items?.map((item) => item.drug).join(" ") || ""}`.toLowerCase().includes(query.toLowerCase()));
   const partner = cur?.partnerName || (me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor");
+  const storageKey = `carelink.messages.last.${me}`;
+  const restoredSelectionRef = useRef(false);
+  useEffect(() => {
+    if (restoredSelectionRef.current) return;
+    restoredSelectionRef.current = true;
+    if (!sel && window.innerWidth < 1024) {
+      const remembered = window.localStorage.getItem(storageKey);
+      if (remembered && sourceConversations.some((item) => item.id === remembered)) setSel(remembered);
+    }
+  }, [sel, setSel, sourceConversations, storageKey]);
+  const selectConversation = (id) => {
+    window.localStorage.setItem(storageKey, id);
+    setSel(id);
+  };
+  const closeConversation = () => {
+    restoredSelectionRef.current = true;
+    setSel(null);
+  };
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
@@ -220,7 +238,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
         <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
-            <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => setSel(r.id)}>
+            <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => selectConversation(r.id)}>
               <Avatar name={r.patient} />              <span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text) : r.context || "Start a conversation"}</small><span className="thread-drug">{r.context || (r.items?.length ? `${r.items.length} prescribed ${r.items.length === 1 ? "medicine" : "medicines"}` : "Secure conversation")}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
             </button>); })}
           {conversations.length === 0 && <div className="empty thread-empty">{sourceConversations.length ? "No conversations match that search." : "Conversations start when a care-team account is available."}</div>}
@@ -228,7 +246,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
       </aside>
       <section className="cv" aria-label={cur ? `Conversation with ${cur.patient}` : "Conversation"}>
         {cur ? (<>
-          <div className="cvh"><button className="ic back" onClick={() => setSel(null)} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
+          <div className="cvh"><button className="ic back" onClick={closeConversation} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
           {cur.items?.length > 0 && <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((item) => item.drug).join(", ")}</b><span className="muted">{cur.items.map((item) => item.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>}
           <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} />
         </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}

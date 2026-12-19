@@ -7,7 +7,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
-  const [sel, setSel] = useState(() => s.conversations?.[0]?.id ?? null);
+  const [sel, setSel] = useState(null);
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
     busyRef.current.add(key);

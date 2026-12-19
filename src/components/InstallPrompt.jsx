@@ -101,7 +101,7 @@ export default function InstallPrompt() {
   }, []);
 
   useEffect(() => {
-    if (dismissedUntil <= Date.now()) return undefined;
+    if (dismissedUntil <= Date.now() || dismissedUntil === Number.MAX_SAFE_INTEGER) return undefined;
     const timer = window.setTimeout(() => setDismissedUntil(0), dismissedUntil - Date.now());
     return () => window.clearTimeout(timer);
   }, [dismissedUntil]);
@@ -111,6 +111,7 @@ export default function InstallPrompt() {
   }
 
   function neverAskAgain() {
+    setSessionDismissed(true);
     setDismissedUntil(Number.MAX_SAFE_INTEGER);
     try {
       window.localStorage.setItem(dismissalKey, String(Number.MAX_SAFE_INTEGER));
@@ -120,6 +121,7 @@ export default function InstallPrompt() {
   }
 
   function dismiss() {
+    setSessionDismissed(true);
     const until = Date.now() + DISMISSAL_PERIOD_MS;
     setDismissedUntil(until);
     try {

@@ -46,7 +46,7 @@ export function getInstallApp(pathname = "/", search = "") {
   if (path === "/partners" && role === "lab") return INSTALL_APPS.lab;
   if (path === "/partners" && role === "pharmacy") return INSTALL_APPS.pharmacy;
   if (path === "/partners") return INSTALL_APPS.partner;
-  return INSTALL_APPS.public;
+  return null;
 }
 
 export function getManualInstallPlatform({

@@ -34,13 +34,18 @@
                 ? { manifest: "/pharmacy.webmanifest", name: "RoseHeal Pharmacy" }
                 : path === "/partners"
                   ? { manifest: "/partner.webmanifest", name: "RoseHeal Partners" }
-                  : { manifest: "/site.webmanifest", name: "RoseHeal" };
-        const manifestLink = document.createElement("link");
-        manifestLink.rel = "manifest";
-        manifestLink.href = entry.manifest;
-        document.head.append(manifestLink);
-        document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", entry.name);
-        document.title = entry.name;
+                  : null;
+        if (entry) {
+          const manifestLink = document.createElement("link");
+          manifestLink.rel = "manifest";
+          manifestLink.href = entry.manifest;
+          document.head.append(manifestLink);
+          document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", entry.name);
+          document.title = entry.name;
+        } else {
+          document.querySelector('meta[name="mobile-web-app-capable"]')?.remove();
+          document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.remove();
+        }
       })();
     </script>
     <style>

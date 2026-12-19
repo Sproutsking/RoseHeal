@@ -29,7 +29,7 @@ function getTheme() {
 
 export default function InstallPrompt() {
   const [app, setApp] = useState(() => getInstallApp(window.location.pathname, window.location.search));
-  const dismissalKey = `${DISMISSAL_KEY}.${app.key}`;
+  const dismissalKey = app ? `${DISMISSAL_KEY}.${app.key}` : `${DISMISSAL_KEY}.public`;
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => isStandaloneMode(
     window.matchMedia?.("(display-mode: standalone)").matches ?? false,
@@ -57,8 +57,9 @@ export default function InstallPrompt() {
 
   useEffect(() => {
     setDeferredPrompt(null);
-    setDismissedUntil(readDismissal(dismissalKey));
-  }, [dismissalKey]);
+    setSessionDismissed(false);
+    setDismissedUntil(app ? readDismissal(dismissalKey) : 0);
+  }, [app, dismissalKey]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setReady(true), MANUAL_PROMPT_DELAY_MS);
@@ -67,6 +68,7 @@ export default function InstallPrompt() {
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event) => {
+      if (!app) return;
       event.preventDefault();
       setDeferredPrompt(event);
       setReady(true);
@@ -98,7 +100,7 @@ export default function InstallPrompt() {
       window.removeEventListener("roseheal:theme-change", handleThemeChange);
       mediaQuery?.removeEventListener?.("change", handleDisplayModeChange);
     };
-  }, []);
+  }, [app]);
 
   useEffect(() => {
     if (dismissedUntil <= Date.now() || dismissedUntil === Number.MAX_SAFE_INTEGER) return undefined;
@@ -151,7 +153,8 @@ export default function InstallPrompt() {
     }
   }
 
-  const shouldShow = ready
+  const shouldShow = app
+    && ready
     && !installed
     && !sessionDismissed
     && dismissedUntil <= Date.now()

@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
-import { now, P, ROLES, RX_STATUS, STEPS } from "../data/config.js";
+import { now, P, ROLES, RX_STATUS, STATUS, STEPS } from "../data/config.js";
 
 const messageText = (value) => typeof value === "string" ? value : "Message content unavailable";
 const messageDayLabel = (value) => {
@@ -19,6 +19,42 @@ const messageDayLabel = (value) => {
 export const Icon = ({ n, s = 20 }) => (<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>);
 export function ThemeToggle({ theme, setTheme, className = "" }) {
   return <button type="button" className={`ic theme-toggle ${className}`.trim()} onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}><Icon n={theme === "light" ? "moon" : "sun"} /></button>;
+}
+export function NetworkStatusBanner({ offline }) {
+  return offline ? <div className="network-status-banner" role="status" aria-live="polite">
+    <span className="network-status-indicator" aria-hidden="true" />
+    <b>Connection lost</b>
+    <span>Your updates may not save. We’ll reconnect automatically.</span>
+  </div> : null;
+}
+export function FeedbackDialog({ feedback, onClose }) {
+  useEffect(() => {
+    if (!feedback || feedback.type === "success") return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [feedback, onClose]);
+  if (!feedback) return null;
+  if (feedback.type === "success") return <div className="success-toast" role="status" aria-live="polite">
+    <span className="success-toast-icon"><Icon n="check" s={17} /></span>
+    <span><b>{feedback.title}</b><small>{feedback.message}</small></span>
+    <button type="button" className="success-toast-close" aria-label="Dismiss confirmation" onClick={onClose}>×</button>
+  </div>;
+  return <div className="feedback-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="feedback-dialog" role="alertdialog" aria-modal="true" aria-labelledby="feedback-dialog-title" aria-describedby="feedback-dialog-message">
+      <span className="feedback-dialog-icon"><Icon n="x" s={20} /></span>
+      <h2 className="serif" id="feedback-dialog-title">{feedback.title}</h2>
+      <p id="feedback-dialog-message">{feedback.message}</p>
+      <button type="button" className="btn wide" autoFocus onClick={onClose}>Okay</button>
+    </section>
+  </div>;
 }
 
 export const AuthIcon = ({ provider }) => {
@@ -59,9 +95,34 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
 };
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
+export function WorkflowTimeline({ events = [], onMessage }) {
+  if (!events.length) return null;
+  return (
+    <ol className="workflow-timeline" aria-label="Request activity">
+      {events.map((event) => {
+        const statusLabel = STATUS[event.status] || RX_STATUS[event.status] || event.status;
+        const heading = event.event_type === "baseline"
+          ? "Tracking started"
+          : event.event_type === "request_created" || event.event_type === "prescription_created"
+            ? "Request created"
+            : `Status: ${statusLabel}`;
+        const date = new Date(event.created_at);
+        const dateLabel = Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+        return <li key={event.id}>
+          <span className="workflow-timeline-marker" aria-hidden="true" />
+          <div className="workflow-timeline-copy"><b>{heading}</b><time dateTime={event.created_at}>{dateLabel}</time>{event.detail && <p>{event.detail}</p>}</div>
+          {onMessage && event.event_type !== "baseline" && <button type="button" className="workflow-timeline-message" aria-label={`Message the care team about ${statusLabel}`} onClick={() => onMessage(event)}><Icon n="chat" s={16} /></button>}
+        </li>;
+      })}
+    </ol>
+  );
+}
 export function Sheet({ title, onClose, children, className = "" }) {
   const titleId = useId();
   const [portalTarget, setPortalTarget] = useState(null);
+  const [dragY, setDragY] = useState(0);
+  const dragStart = useRef(null);
+  const dragOffset = useRef(0);
   useEffect(() => {
     setPortalTarget(document.querySelector(".cl[data-theme]") || document.body);
   }, []);
@@ -78,10 +139,25 @@ export function Sheet({ title, onClose, children, className = "" }) {
     };
   }, [onClose]);
   if (!portalTarget) return null;
+  const startDrag = (event) => {
+    dragStart.current = event.touches[0]?.clientY ?? null;
+  };
+  const moveDrag = (event) => {
+    if (dragStart.current === null) return;
+    dragOffset.current = Math.max(0, event.touches[0].clientY - dragStart.current);
+    setDragY(dragOffset.current);
+  };
+  const endDrag = () => {
+    if (dragOffset.current > 110) onClose();
+    dragStart.current = null;
+    dragOffset.current = 0;
+    setDragY(0);
+  };
   return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className={`sheet${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <aside className={`sheet${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ "--sheet-drag-y": `${dragY}px` }}>
+        <div className="sheet-drag-handle" onTouchStart={startDrag} onTouchMove={moveDrag} onTouchEnd={endDrag} onTouchCancel={endDrag} aria-hidden="true"><i /></div>
         <div className="sh">
           <button type="button" className="ic sheet-back" onClick={onClose} aria-label="Back"><Icon n="back" /></button>
           <h2 className="serif" id={titleId}>{title}</h2>

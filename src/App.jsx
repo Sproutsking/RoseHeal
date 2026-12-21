@@ -16,7 +16,7 @@ import { shouldPreserveAccountOnError, shouldReloadAccount } from "./lib/authSes
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getWorkspaceSessionKey } from "./lib/workspaceSession.js";
 import { getSupabaseClient } from "./lib/supabase.js";
-import { Icon, ThemeToggle } from "./components/ui.jsx";
+import { FeedbackDialog, Icon, NetworkStatusBanner, ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
@@ -108,8 +108,9 @@ export default function App() {
     return currentPath === "/doctors" ? "doctor" : null;
   });
   const [step, setStep] = useState(() => (
-    currentPath === "/partners"
-    && ["lab", "pharmacy"].includes(new URLSearchParams(window.location.search).get("role"))
+    currentPath === "/doctors"
+    || (currentPath === "/partners"
+      && ["lab", "pharmacy"].includes(new URLSearchParams(window.location.search).get("role")))
       ? "auth"
       : "role"
   ));
@@ -129,7 +130,6 @@ export default function App() {
       return currentPath === "/" ? "dark" : "light";
     }
   });
-  const [id, setId] = useState("");
   const [doctorReferralCode] = useState(() => new URLSearchParams(window.location.search).get("ref"));
   const [error, setError] = useState("");
   const [accountCheckError, setAccountCheckError] = useState(false);
@@ -146,6 +146,8 @@ export default function App() {
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [networkOffline, setNetworkOffline] = useState(() => !navigator.onLine);
+  const [feedback, setFeedback] = useState(null);
   const [badges, setBadges] = useState({});
   const [sec, setSec] = useState("home");
   const [pendingError, setPendingError] = useState("");
@@ -156,6 +158,7 @@ export default function App() {
   const accountWorkspaceKeyRef = useRef(null);
   const lastForegroundRefreshRef = useRef(0);
   const sessionUserRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
   const workspaceUserId = sessionUser?.id;
   const workspaceRole = profile?.role;
   const workspaceOrganizationId = profile?.organization_id;
@@ -172,6 +175,19 @@ export default function App() {
     };
   }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
   const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
+
+  useEffect(() => {
+    const markOnline = () => setNetworkOffline(false);
+    const markOffline = () => setNetworkOffline(true);
+    window.addEventListener("online", markOnline);
+    window.addEventListener("offline", markOffline);
+    return () => {
+      window.removeEventListener("online", markOnline);
+      window.removeEventListener("offline", markOffline);
+    };
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(feedbackTimerRef.current), []);
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(window.location.pathname.replace(/\/+$/, "") || "/");
@@ -277,10 +293,21 @@ export default function App() {
         return;
       }
 
-      const { data: currentProfile, error: profileError } = await client.rpc("my_portal_profile", {
+      let { data: currentProfile, error: profileError } = await client.rpc("my_portal_profile", {
         p_role: role,
       });
       if (profileError) throw profileError;
+
+      if (!currentProfile && role === "doctor" && isDoctorEntry) {
+        const { error: registrationError } = await client.rpc("register_doctor_skip_license", {
+          p_referral_code: doctorReferralCode,
+        });
+        if (registrationError) throw registrationError;
+        const registeredProfile = await client.rpc("my_portal_profile", { p_role: "doctor" });
+        if (registeredProfile.error) throw registeredProfile.error;
+        currentProfile = registeredProfile.data;
+        if (!currentProfile) throw new Error("Your doctor workspace could not be created. Please try again.");
+      }
 
       if (!currentProfile) {
         workspaceRequestRef.current += 1;
@@ -288,26 +315,17 @@ export default function App() {
         accountWorkspaceKeyRef.current = null;
         setWorkspace(EMPTY_WORKSPACE);
         setWorkspaceLoading(false);
-        if (role !== "doctor" || !isDoctorEntry) {
-          if (role === "lab" || role === "pharmacy") {
-            const { data: accessRequest, error: accessRequestError } = await client.rpc("partner_access_request_status", {
-              p_role: role,
-            });
-            if (accessRequestError) throw accessRequestError;
-            setPartnerAccessRequestStatus(accessRequest?.status || null);
-          }
-          setSessionUser(authUser);
-          setProfile(null);
-          setRole(role);
-          setPartnerAccountProvisioning(true);
-          setStep("auth");
-          setError("");
-          return;
+        if (role === "lab" || role === "pharmacy") {
+          const { data: accessRequest, error: accessRequestError } = await client.rpc("partner_access_request_status", {
+            p_role: role,
+          });
+          if (accessRequestError) throw accessRequestError;
+          setPartnerAccessRequestStatus(accessRequest?.status || null);
         }
         setSessionUser(authUser);
         setProfile(null);
-        setRole("doctor");
-        setStep("id");
+        setRole(role);
+        setPartnerAccountProvisioning(true);
         setError("");
         return;
       }
@@ -362,7 +380,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [client, currentPath, isAdminRoute, isDoctorEntry, role]);
+  }, [client, currentPath, doctorReferralCode, isAdminRoute, isDoctorEntry, role]);
 
   const requestPartnerAccess = async () => {
     if (role !== "lab" && role !== "pharmacy") return;
@@ -457,10 +475,10 @@ export default function App() {
     if (!client || !workspaceIdentity || !currentWorkspaceKey) return undefined;
     let active = true;
     const tables = workspaceIdentity.role === "doctor"
-      ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
+      ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "care_workflow_events", "partner_conversations", "partner_messages"]
       : workspaceIdentity.role === "lab"
-        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "partner_conversations", "partner_messages"]
-        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "partner_conversations", "partner_messages"];
+        ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "care_workflow_events", "partner_conversations", "partner_messages"]
+        : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "care_workflow_events", "partner_conversations", "partner_messages"];
     const channel = client.channel(`workspace:${workspaceIdentity.userId}`);
     for (const table of tables) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
@@ -531,7 +549,6 @@ export default function App() {
     accountWorkspaceKeyRef.current = null;
     setRole(null);
     setStep("role");
-    setId("");
     setWorkspace(EMPTY_WORKSPACE);
     setWorkspaceLoading(false);
     setWorkspaceError("");
@@ -556,79 +573,6 @@ export default function App() {
     setError("");
     sessionStorage.setItem("carelink.requested_role", item.key);
     setStep("auth");
-  };
-
-  const submitDoctorRegistration = async (event) => {
-    event.preventDefault();
-    if (!sessionUser?.id || !sessionUser.email) {
-      setError("Sign in with a verified email before submitting your registration.");
-      return;
-    }
-    if (!sessionUser.email_confirmed_at && !sessionUser.confirmed_at) {
-      setError("Verify your email with a one-time code before submitting your registration.");
-      return;
-    }
-    if (!id.trim()) {
-      setError("Enter your MDCN registration number.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const { error: registerError } = await client.rpc("register_doctor", {
-        p_license_number: id.trim().toUpperCase(),
-        p_referral_code: doctorReferralCode,
-      });
-      if (registerError) throw registerError;
-      const { data: createdProfile, error: profileError } = await client.rpc("my_portal_profile", {
-        p_role: "doctor",
-      });
-      if (profileError) throw profileError;
-      if (!createdProfile) throw new Error("Your doctor application was submitted, but your profile could not be loaded.");
-      setProfile(createdProfile);
-      setRole("doctor");
-      setStep("pending");
-      setPendingError("");
-      sessionStorage.removeItem("carelink.requested_role");
-    } catch (caught) {
-      setError(getErrorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const skipDoctorRegistration = async () => {
-    if (!sessionUser?.id || !sessionUser.email) {
-      setError("Sign in with a verified email before continuing.");
-      return;
-    }
-    if (!sessionUser.email_confirmed_at && !sessionUser.confirmed_at) {
-      setError("Verify your email with a one-time code before continuing.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const { error: registerError } = await client.rpc("register_doctor_skip_license", {
-        p_referral_code: doctorReferralCode,
-      });
-      if (registerError) throw registerError;
-      const { data: createdProfile, error: profileError } = await client.rpc("my_portal_profile", {
-        p_role: "doctor",
-      });
-      if (profileError) throw profileError;
-      if (!createdProfile) throw new Error("Your profile could not be loaded.");
-      setProfile(createdProfile);
-      setRole("doctor");
-      setStep("pending");
-      setPendingError("");
-      setId("");
-      sessionStorage.removeItem("carelink.requested_role");
-    } catch (caught) {
-      setError(getErrorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
   };
 
   const signIn = async (provider) => {
@@ -667,50 +611,6 @@ export default function App() {
       }
     } catch (authError) {
       setError(getErrorMessage(authError));
-      setBusy(false);
-    }
-  };
-
-  const sendDoctorCode = async (email) => {
-    if (!client) return false;
-    setBusy(true);
-    setError("");
-    sessionStorage.setItem("carelink.requested_role", "doctor");
-    try {
-      const returnPath = authReturnPathForRole("doctor", doctorReferralCode);
-      rememberAuthReturnPath(returnPath);
-      const { error: sendError } = await client.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}${returnPath}`,
-        },
-      });
-      if (sendError) throw sendError;
-      return true;
-    } catch (caught) {
-      setError(getErrorMessage(caught));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verifyDoctorCode = async (email, token) => {
-    if (!client) return;
-    setBusy(true);
-    setError("");
-    sessionStorage.setItem("carelink.requested_role", "doctor");
-    try {
-      const { error: verifyError } = await client.auth.verifyOtp({
-        email,
-        token,
-        type: "email",
-      });
-      if (verifyError) throw verifyError;
-    } catch (caught) {
-      setError(getErrorMessage(caught));
-    } finally {
       setBusy(false);
     }
   };
@@ -769,6 +669,8 @@ export default function App() {
   const dispatch = async (action) => {
     setWorkspaceError("");
     setActionError("");
+    setFeedback(null);
+    window.clearTimeout(feedbackTimerRef.current);
     try {
       const result = await persistAction(client, action, {
         role: profile.role,
@@ -776,12 +678,24 @@ export default function App() {
         organizationId: profile.organization_id,
       });
       if (action.type !== "partner:availability") scheduleWorkspaceRefresh();
+      if (action.type !== "partner:availability") {
+        const messages = {
+          "order+": ["Lab request sent", "The laboratory has received the request."],
+          "rx+": ["Prescription sent", "The pharmacy has received the prescription."],
+          "stock:import": ["Catalogue updated", "Medicine entries are ready for doctors to search."],
+          "order:review": [action.accept ? "Request accepted" : "Request declined", action.accept ? "The doctor will see the updated status." : "The decline reason is recorded for the doctor."],
+          "order~": ["Lab request updated", "The doctor will see the latest progress."],
+          "rx~": ["Prescription updated", "The doctor will see the latest progress."],
+        };
+        const [title, message] = messages[action.type] || ["Changes saved", "Your update has been recorded."];
+        setFeedback({ type: "success", title, message });
+        feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 3200);
+      }
       return result ?? true;
     } catch (caught) {
       if (action.type !== "partner:availability") scheduleWorkspaceRefresh(0);
       const message = getErrorMessage(caught);
-      setWorkspaceError(message);
-      setActionError(message);
+      setFeedback({ type: "error", title: "Couldn’t complete that action", message });
       return false;
     }
   };
@@ -882,6 +796,8 @@ export default function App() {
                   : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
           </>}
         </Shell>
+        <NetworkStatusBanner offline={networkOffline} />
+        <FeedbackDialog feedback={feedback} onClose={() => setFeedback(null)} />
       </div>
     );
   }
@@ -892,22 +808,15 @@ export default function App() {
         step={step}
         role={ROLES.find((item) => item.key === role)}
         allowedRoles={allowedRoles}
-        id={id}
         error={error}
         checking={busy}
         theme={theme}
         setTheme={setTheme}
         onSelectRole={selectRole}
-        onChangeId={(value) => { setId(value); setError(""); }}
-        onSubmitId={submitDoctorRegistration}
-        onSkipId={skipDoctorRegistration}
-        onBackToRoles={() => { setRole(null); setStep("role"); setId(""); setError(""); }}
+        onBackToRoles={() => { setRole(null); setStep("role"); setError(""); }}
         onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}
         onSignIn={signIn}
         onPasswordSignIn={signInWithPassword}
-        onSendDoctorCode={sendDoctorCode}
-        onVerifyDoctorCode={verifyDoctorCode}
-        onSignOut={signOut}
       />
     </div>
   );

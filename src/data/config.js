@@ -1,5 +1,5 @@
 export const ROLES = [
-  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", idLabel: "MDCN registration number", hint: "e.g. MDCN registration number", name: "Doctor", icon: "steth", image: "/asset/clinician-using-phone.png", imageAlt: "Doctor in a white coat using a smartphone" },
+  { key: "doctor", label: "Doctor", line: "Your virtual hospital.", name: "Doctor", icon: "steth", image: "/asset/clinician-using-phone.png", imageAlt: "Doctor in a white coat using a smartphone" },
   { key: "lab", label: "Lab", line: "Fastgate Diagnostic Laboratory", name: "Fastgate Diagnostic Laboratory", icon: "flask", image: "/asset/laboratory-scientist.jpg", imageAlt: "Laboratory scientist working at a lab bench" },
   { key: "pharmacy", label: "Pharmacy", line: "Albany Pharmacy", name: "Albany Pharmacy", icon: "pill", image: "/asset/pharmacy.jpg", imageAlt: "Pharmacist handling medication in a pharmacy" },
 ];
@@ -50,7 +50,7 @@ export const AUTH = ["Google", "Apple", "Microsoft"];
 
 export const STEPS = ["Requested", "At lab", "Processing", "Results", "Prescribed", "Dispensed"];
 export const STATUS = { sent: "Awaiting lab review", accepted: "Accepted by lab", rejected: "Declined by lab", verified: "Patient verified", processing: "Processing", ready: "Results ready" };
-export const RX_STATUS = { sent: "Sent", accepted: "Accepted", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed" };
+export const RX_STATUS = { sent: "New request", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed" };
 export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const rand = (set, n) => {
   if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random number generation is unavailable.");

@@ -5,33 +5,20 @@ import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
 export default function AuthFlow({
   step,
   role,
-  id,
   error,
   checking,
   theme,
   setTheme,
   onSelectRole,
-  onChangeId,
   onBackToRoles,
   onUseDifferentId,
   onSignIn,
   onPasswordSignIn,
   allowedRoles = ROLES,
-  onSendDoctorCode,
-  onVerifyDoctorCode,
-  onSubmitId,
-  onSkipId,
-  onSignOut,
 }) {
   const [passwordMode, setPasswordMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [doctorEmail, setDoctorEmail] = useState("");
-  const [doctorCode, setDoctorCode] = useState("");
-  const [doctorCodeSent, setDoctorCodeSent] = useState(false);
-  const sendDoctorCode = async () => {
-    if (await onSendDoctorCode(doctorEmail.trim())) setDoctorCodeSent(true);
-  };
   return (
     <div className="entry">
       <div className="wrap">
@@ -50,39 +37,12 @@ export default function AuthFlow({
             {error && <p role="alert" className="st warn auth-error">{error}</p>}
           </>
         )}
-        {step === "id" && role && (
-          <div className="solo"><div className="gate">
-            <div className="gtop"><button className="btn signout-button" onClick={onSignOut}><Icon n="logout" s={17} />Sign out</button><div className="dots" aria-label="Step 2 of 2"><i className="on" /><i className="on" /></div></div>
-            <span className="pill lg"><Icon n={role.icon} s={16} />{role.label} mode</span>
-            <h2 className="serif">Complete your registration</h2>
-            <form className="idf" onSubmit={onSubmitId}>
-              <label className="field"><span className="lbl">{role.idLabel}</span><input className="in idin" autoFocus placeholder={role.hint} aria-label={role.idLabel} value={id} onChange={(event) => onChangeId(event.target.value)} /></label>
-              {error && <p role="alert" className="st warn" style={{ margin: 0, justifySelf: "center" }}>{error}</p>}
-              <button type="submit" className="btn wide" disabled={!id.trim() || checking}>{checking ? "Submitting…" : "Submit MDCN number"}</button>
-            </form>
-            <div className="skip-registration">
-              <span className="skip-registration-divider">or</span>
-              <button type="button" className="btn line wide" disabled={checking} onClick={onSkipId}>
-                {checking ? "Please wait…" : "Skip for now"}
-              </button>
-            </div>
-          </div></div>
-        )}
         {step === "auth" && role && (
           <div className="solo"><div className="gate">
-            <div className="gtop"><button className="ghost" onClick={role.key === "doctor" ? onBackToRoles : onUseDifferentId}>Back</button><div className="dots" aria-label="Step 1 of 2"><i className="on" /><i /></div></div>
+            <div className="gtop"><button className="ghost" onClick={role.key === "doctor" ? onBackToRoles : onUseDifferentId}>Back</button><div className="dots" aria-label="Sign-in step"><i className="on" /></div></div>
             <span className="pill lg"><Icon n="shield" s={16} />{role.key === "doctor" ? "Doctor registration" : "Partner account"}</span>
-            <h2 className="serif">{role.key === "doctor" ? "Verify your email first" : "Sign in to your partner account"}</h2>
-            {role.key === "doctor" && (
-              <>
-                <form className="auth-password" onSubmit={(event) => { event.preventDefault(); doctorCodeSent ? onVerifyDoctorCode(doctorEmail.trim(), doctorCode) : sendDoctorCode(); }}>
-                  <label className="field"><span className="lbl">Email address</span><input className="in" type="email" autoComplete="email" required readOnly={doctorCodeSent} value={doctorEmail} onChange={(event) => setDoctorEmail(event.target.value)} /></label>
-                  {doctorCodeSent && <label className="field"><span className="lbl">Email verification code</span><input className="in" inputMode="numeric" autoComplete="one-time-code" required value={doctorCode} onChange={(event) => setDoctorCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label>}
-                  <button className="btn wide" type="submit" disabled={checking || !doctorEmail.trim() || (doctorCodeSent && doctorCode.length !== 6)}>{checking ? "Please wait…" : doctorCodeSent ? "Verify email and continue" : "Email me a verification code"}</button>
-                </form>
-                {doctorCodeSent && <div><button type="button" className="lnk" disabled={checking} onClick={sendDoctorCode}>Resend code</button><button type="button" className="lnk" disabled={checking} onClick={() => { setDoctorCodeSent(false); setDoctorCode(""); }}>Change email</button></div>}
-              </>
-            )}
+            <h2 className="serif">{role.key === "doctor" ? "Sign in or create your doctor account" : "Sign in to your partner account"}</h2>
+            {role.key === "doctor" && <p className="note">Your doctor workspace opens as soon as you sign in. MDCN registration is optional and can be added later.</p>}
             {passwordMode
               ? <form className="auth auth-password" onSubmit={(event) => { event.preventDefault(); onPasswordSignIn(email.trim(), password); }}>
                 <label className="field"><span className="lbl">Account email</span><input className="in" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>

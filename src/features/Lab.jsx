@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
   const [sel, setSel] = useState(null);
+  const [queueTab, setQueueTab] = useState("new");
+  const [chatError, setChatError] = useState("");
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
     busyRef.current.add(key);
@@ -21,6 +23,16 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
   };
   const by = (st) => s.orders.filter((o) => o.status === st);
   const open = by("sent").length + by("accepted").length + by("verified").length + by("processing").length;
+  const messageDoctor = () => {
+    const conversation = s.conversations?.find((item) => item.partnerRole === "doctor");
+    if (!conversation) {
+      setChatError("The doctor conversation is not available yet. Try again after the request refreshes.");
+      return;
+    }
+    setChatError("");
+    setSel(conversation.id);
+    setSec("msgs");
+  };
   useEffect(() => setBadges({ queue: open }), [open]);
   const verify = async (e) => {
     e.preventDefault();
@@ -36,10 +48,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
     if (saved) { setErr(""); setOk(true); setC({ o: "", p: "" }); }
   };
   const release = async (o) => {
-    const results = o.tests.map((test) => ({ t: test, v: vals[o.id + test]?.trim() || "" }));
+    const results = o.tests.length
+      ? o.tests.map((test) => ({ t: test, v: vals[o.id + test]?.trim() || "" }))
+      : (manualResults[o.id] || []).map((item) => ({ t: item.test.trim(), v: item.value.trim() }));
     const amount = Number(spend[o.id]);
-    if (results.some((result) => !result.v)) {
-      setResultErr("Enter a result for every requested test.");
+    if (!results.length || results.some((result) => !result.t || !result.v)) {
+      setResultErr(o.tests.length ? "Enter a result for every requested test." : "Enter at least one test name and result from the attached request.");
       return;
     }
     if (!Number.isInteger(amount) || amount <= 0) {
@@ -51,9 +65,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
   };
   const Card = ({ o, children }) => (<article className="lab-workflow-card">
     <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
-    <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.join(", ")}</p></div>
+    <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} />
+    <WorkflowTimeline events={o.timeline} onMessage={messageDoctor} />
+    {chatError && <p className="attachment-error" role="alert">{chatError}</p>}
+    <div className="acts"><button type="button" className="btn sm line" onClick={messageDoctor}>Message doctor</button></div>
     {children}
   </article>);
   const entO = s.orders.find((o) => o.id === ent);
@@ -116,13 +133,37 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
         </form>
         {ok && <p className="lab-verification-success" role="status"><Icon n="check" s={16} />Patient verified. The request is in the lab queue.</p>}
       </div>)}
-      {sec === "queue" && (<div className="board lab-queue-board">
-        <div className="col lab-incoming-col"><h3>New requests <span>{by("sent").length}</span></h3>{by("sent").map((o) => (<Card key={o.id} o={o}><div className="lab-request-review"><label className="field"><span className="lbl">Decline reason</span><input className="in" maxLength={500} value={declineReasons[o.id] || ""} onChange={(event) => setDeclineReasons((current) => ({ ...current, [o.id]: event.target.value }))} placeholder="Required only when declining" /></label><div className="acts"><button className="btn sm line" disabled={!declineReasons[o.id]?.trim() || busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: false, reason: declineReasons[o.id] })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Decline"}</button><button className="btn sm" disabled={busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: true })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Accept request"}</button></div></div></Card>))}{!by("sent").length && <div className="empty">New doctor requests appear here.</div>}</div>
-        <div className="col"><h3>Accepted · verify patient <span>{by("accepted").length}</span></h3>{by("accepted").map((o) => <Card key={o.id} o={o}><p className="note">Request accepted. Verify the patient codes when they arrive.</p></Card>)}{!by("accepted").length && <div className="empty">Accepted requests waiting for patient verification.</div>}</div>
-        <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>
-        <div className="col"><h3>Processing <span>{by("processing").length}</span></h3>{by("processing").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div></Card>))}{!by("processing").length && <div className="empty">Nothing running.</div>}</div>
-        <div className="col"><h3>Released <span>{by("ready").length}</span></h3>{by("ready").map((o) => (<Card key={o.id} o={o}><span className="st ok">Sent to doctor</span></Card>))}{!by("ready").length && <div className="empty">Released results show here.</div>}</div>
-      </div>)}
+      {sec === "queue" && (<section className="lab-queue">
+        <div className="workflow-tabs" role="tablist" aria-label="Lab request status">
+          {[
+            { key: "new", label: "New requests", short: "New", statuses: ["sent"] },
+            { key: "accepted", label: "Accepted", short: "Accepted", statuses: ["accepted"] },
+            { key: "start", label: "Ready to start", short: "Start", statuses: ["verified"] },
+            { key: "processing", label: "Processing", short: "Running", statuses: ["processing"] },
+            { key: "released", label: "Released", short: "Ready", statuses: ["ready"] },
+            { key: "declined", label: "Declined", short: "Declined", statuses: ["rejected"] },
+          ].map((tab) => {
+            const count = tab.statuses.reduce((sum, status) => sum + by(status).length, 0);
+            return <button type="button" role="tab" aria-selected={queueTab === tab.key} key={tab.key} onClick={() => setQueueTab(tab.key)}>
+              <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span><span className="workflow-tab-count">{count}</span>
+            </button>;
+          })}
+        </div>
+        <div className="lab-queue-list">
+          {s.orders.filter((order) => {
+            const statuses = { new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], declined: ["rejected"] }[queueTab];
+            return statuses.includes(order.status);
+          }).map((o) => <Card key={o.id} o={o}>
+            {o.status === "sent" && <div className="lab-request-review"><label className="field"><span className="lbl">Decline reason</span><input className="in" maxLength={500} value={declineReasons[o.id] || ""} onChange={(event) => setDeclineReasons((current) => ({ ...current, [o.id]: event.target.value }))} placeholder="Required only when declining" /></label><div className="acts"><button className="btn sm line" disabled={!declineReasons[o.id]?.trim() || busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: false, reason: declineReasons[o.id] })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Decline"}</button><button className="btn sm" disabled={busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: true })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Accept request"}</button></div></div>}
+            {o.status === "accepted" && <p className="note">Request accepted. Verify the patient codes when they arrive.</p>}
+            {o.status === "verified" && <div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div>}
+            {o.status === "processing" && <div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div>}
+            {o.status === "ready" && <span className="st ok">Sent to doctor</span>}
+            {o.status === "rejected" && <p className="note">Declined: {o.rejectionReason || "No reason provided."}</p>}
+          </Card>)}
+          {!s.orders.some((order) => ({ new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], declined: ["rejected"] }[queueTab].includes(order.status))) && <div className="empty">No requests in this stage.</div>}
+        </div>
+      </section>)}
       {sec === "results" && (<>
         <div className="ph"><div className="srch"><Icon n="search" /><input className="in" placeholder="Search results" aria-label="Search results" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
         {results.map((o) => (<article key={o.id} className="lr result-card"><div className="result-head"><div><span className="eyebrow">PATIENT RESULT</span><b>{o.patient}</b></div><span className="code">{o.orderCode}</span></div><div className="res">{o.results.map((r) => <Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>)}</div></article>))}
@@ -182,11 +223,17 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
             </div>
             <section className="workflow-section">
               <div className="workflow-section-heading"><span className="eyebrow">RESULTS</span><b>Enter each requested test</b><small>Results will be shared securely with the ordering doctor.</small></div>
-              {entO.tests.map((test) => (
+              {entO.tests.length ? entO.tests.map((test) => (
                 <Field key={test} label={test}>
                   <input className="in" placeholder="Result and unit" value={vals[entO.id + test] || ""} onChange={(event) => setVals({ ...vals, [entO.id + test]: event.target.value })} />
                 </Field>
-              ))}
+              )) : <div className="manual-lab-results">
+                {(manualResults[entO.id] || [{ test: "", value: "" }]).map((result, index) => <div className="manual-lab-result-row" key={index}>
+                  <Field label={`Test ${index + 1}`}><input className="in" value={result.test} onChange={(event) => setManualResults((current) => ({ ...current, [entO.id]: (current[entO.id] || [{ test: "", value: "" }]).map((item, row) => row === index ? { ...item, test: event.target.value } : item) }))} /></Field>
+                  <Field label="Result and unit"><input className="in" value={result.value} onChange={(event) => setManualResults((current) => ({ ...current, [entO.id]: (current[entO.id] || [{ test: "", value: "" }]).map((item, row) => row === index ? { ...item, value: event.target.value } : item) }))} /></Field>
+                </div>)}
+                <button type="button" className="btn sm line" onClick={() => setManualResults((current) => ({ ...current, [entO.id]: [...(current[entO.id] || [{ test: "", value: "" }]), { test: "", value: "" }] }))}>Add test result</button>
+              </div>}
             </section>
             <section className="workflow-section">
               <div className="workflow-section-heading"><b>Patient spend</b><small>Used to calculate the configured doctor earning.</small></div>

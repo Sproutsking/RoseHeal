@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
 function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = false }) {
@@ -32,9 +32,19 @@ function CaseRow({ o, s, open }) {
   const patient = s.patients.find((item) => item.id === o.patientId);
   return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
 }
-function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
-  const [f, setF] = useState({ name: "", age: "", location: "", patientCode: "", notes: "", tests: [], attachments: [], urgent: false });
-  const [selectedPatient, setSelectedPatient] = useState(null);
+function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPatientId = "" }) {
+  const initialPatient = s.patients.find((patient) => patient.id === initialPatientId) || null;
+  const [f, setF] = useState(() => ({
+    name: initialPatient?.displayName || "",
+    age: initialPatient?.age || "",
+    location: initialPatient?.location || "",
+    patientCode: initialPatient?.patientCode || "",
+    notes: "",
+    tests: [],
+    attachments: [],
+    urgent: false,
+  }));
+  const [selectedPatient, setSelectedPatient] = useState(initialPatient);
   const [patientQuery, setPatientQuery] = useState("");
   const [testDraft, setTestDraft] = useState("");
   const [testError, setTestError] = useState("");
@@ -73,6 +83,10 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
   const send = async (e) => {
     e.preventDefault();
     if (sending) return;
+    if ((!selectedPatient && !f.name.trim()) || !ageValid || (!f.tests.length && !f.attachments.length)) {
+      setTestError(!f.tests.length && !f.attachments.length ? "Add a test or attach the handwritten request before sending." : "");
+      return;
+    }
     setSending(true);
     try {
       if (!await dispatch({ type: "partner:availability", role: "lab" })) return;
@@ -101,7 +115,9 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
         patient: patient.displayName,
         age: patient.age,
         tests: f.tests,
-        notes: f.notes,
+        notes: f.tests.length
+          ? f.notes
+          : [f.notes.trim(), "Please review the attached handwritten request and confirm the requested tests."].filter(Boolean).join("\n\n"),
         attachments: f.attachments,
         urgent: f.urgent,
         status: "sent",
@@ -175,15 +191,16 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError }) {
           <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
           <ToggleRow className="urgent-toggle" label="Mark urgent" checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} />
         </section>
+        {!f.tests.length && f.attachments.length > 0 && <p className="note">The lab will review the attached handwritten request and enter the tests before processing.</p>}
         {!ageValid && <p className="attachment-error" role="alert">Age must be between 0 and 130.</p>}
         {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
-        <div className="acts workflow-actions"><button type="button" onClick={onClose} className="btn line">Cancel</button><button type="button" onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || !f.tests.length || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
+        <div className="acts workflow-actions"><button type="button" onClick={onClose} className="btn line">Cancel</button><button type="button" onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || (!f.tests.length && !f.attachments.length) || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
       </div>
     </Sheet>
   );
 }
 
-function NewPatient({ dispatch, onClose, onCreated, actionError }) {
+function NewPatient({ s, dispatch, onClose, onCreated, onExisting, actionError }) {
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [location, setLocation] = useState("");
@@ -191,6 +208,7 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
   const [sex, setSex] = useState("");
   const [patientCode, setPatientCode] = useState("");
   const [saving, setSaving] = useState(false);
+  const existingPatient = s.patients.find((patient) => patient.patientCode === patientCode.trim().toUpperCase());
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
@@ -212,12 +230,26 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
         <Field label="Patient name"><input className="in" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} /></Field>
         <Field label="Location"><input className="in" autoComplete="address-level2" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="City or area" /></Field>
         <Field label="Phone number (optional)"><input className="in" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={24} placeholder="+234 ..." /></Field>
-        <fieldset className="patient-sex-toggle"><legend>Sex (optional)</legend><div><button type="button" aria-pressed={sex === "male"} onClick={() => { setSex("male"); }}>Male</button><button type="button" aria-pressed={sex === "female"} onClick={() => { setSex("female"); }}>Female</button></div></fieldset>
         <Field label="Age"><input className="in" type="number" inputMode="numeric" min="0" max="130" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional" /></Field>
+        <fieldset className="patient-sex-toggle"><legend>Sex (optional)</legend><div><button type="button" aria-pressed={sex === "male"} onClick={() => { setSex("male"); }}>Male</button><button type="button" aria-pressed={sex === "female"} onClick={() => { setSex("female"); }}>Female</button></div></fieldset>
       </div>
       <details className="patient-link-existing">
-        <summary>Link an existing RoseHeal card</summary>
-        <Field label="RoseHeal patient card ID"><input className="in" value={patientCode} onChange={(event) => setPatientCode(event.target.value.toUpperCase())} placeholder="RH-0000000000000000" /></Field>
+        <summary>Use an existing RoseHeal card</summary>
+        <Field label="RoseHeal patient card ID"><input className="in" value={patientCode} onChange={(event) => {
+          const value = event.target.value.toUpperCase();
+          setPatientCode(value);
+          const match = s.patients.find((item) => item.patientCode === value.trim());
+          if (match) {
+            setName(match.displayName);
+            setAge(match.age);
+            setLocation(match.location);
+            setPhone(match.phone);
+            setSex(match.sex);
+          }
+        }} placeholder="RH-0000000000000000" /></Field>
+        {existingPatient
+          ? <div className="selected-patient"><span><b>{existingPatient.displayName}</b><small>Already in your private patient registry</small></span><button type="button" className="lnk" onClick={() => onExisting(existingPatient)}>Open profile</button></div>
+          : <p className="note">A valid card links this doctor's profile to the shared patient identity. It does not expose another doctor's records.</p>}
       </details>
       <div className="patient-create-actions">
         <button type="button" className="btn line" onClick={onClose}>Cancel</button>
@@ -227,7 +259,7 @@ function NewPatient({ dispatch, onClose, onCreated, actionError }) {
   </Sheet>;
 }
 
-function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, actionError }) {
+function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, actionError, onNewLab, onNewPrescription, onMessage }) {
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
   const [location, setLocation] = useState(patient.location || "");
@@ -364,20 +396,24 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
         </form>
       </section>}
       {tab === "health" && <section id="patient-panel-health" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-health">
-        <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>Lab cases and prescriptions linked to this patient.</p></div>
+        <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>Lab cases and prescriptions linked to this patient.</p><div className="acts"><button type="button" className="btn sm" onClick={() => onNewLab(patient.id)}>New lab request</button><button type="button" className="btn sm line" onClick={() => onNewPrescription(patient.id)}>New prescription</button></div></div>
         {timelineEntries.length === 0 && <div className="empty">No health records are linked to this profile yet.</div>}
         {timelineEntries.map((entry) => entry.kind === "case" ? (
           <article className="patient-timeline-item" key={`case-${entry.id}`}>
             <div className="patient-timeline-date"><b>{new Date(entry.createdAt).toLocaleDateString()}</b><span className={`st${entry.order.status === "ready" ? " ok" : ""}`}>{STATUS[entry.order.status]}</span></div>
-            <b>{entry.order.tests.join(", ")}</b>
+            <b>{entry.order.tests.length ? entry.order.tests.join(", ") : "Handwritten request attached"}</b>
             {entry.order.notes && <p>{entry.order.notes}</p>}
             {entry.order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
             <AttachmentList attachments={entry.order.attachments} />
+            <WorkflowTimeline events={entry.order.timeline} onMessage={() => onMessage("lab")} />
             {relatedHealth(entry.order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
               <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
-              {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+              {prescription.items.length
+                ? prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)
+                : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
               {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
               <AttachmentList attachments={prescription.attachments} />
+              <WorkflowTimeline events={prescription.timeline} onMessage={() => onMessage("pharmacy")} />
             </div>)}
           </article>
         ) : (
@@ -385,9 +421,12 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
             <div className="patient-timeline-date"><b>{new Date(entry.createdAt).toLocaleDateString()}</b><span className="st">{RX_STATUS[entry.prescription.status]}</span></div>
             <div className="patient-timeline-rx">
               <span className="eyebrow">PRESCRIPTION</span>
-              {entry.prescription.items.map((item, index) => <div key={`${entry.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+              {entry.prescription.items.length
+                ? entry.prescription.items.map((item, index) => <div key={`${entry.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)
+                : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
               {entry.prescription.note && <p>{entry.prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {entry.prescription.note}</p>}
               <AttachmentList attachments={entry.prescription.attachments} />
+              <WorkflowTimeline events={entry.prescription.timeline} onMessage={() => onMessage("pharmacy")} />
             </div>
           </article>
         ))}
@@ -396,18 +435,20 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
   </Sheet>;
 }
 const DOSE_OPTIONS = [
-  { label: "Once daily", detail: "1 dose every 24 hours" },
-  { label: "Twice daily", detail: "Every 12 hours" },
-  { label: "Three times daily", detail: "Every 8 hours" },
-  { label: "Four times daily", detail: "Every 6 hours" },
-  { label: "Every 6 hours", detail: "Around the clock" },
-  { label: "Every 8 hours", detail: "Three doses in 24 hours" },
-  { label: "Every 12 hours", detail: "Two doses in 24 hours" },
-  { label: "As needed", detail: "Use when symptoms occur" },
-  { label: "Nightly", detail: "At bedtime" },
-  { label: "Before meals", detail: "Oral route" },
-  { label: "After meals", detail: "Oral route" },
-  { label: "Topical once daily", detail: "Apply to affected area" },
+  { label: "Oral (PO), once daily (OD)", detail: "Every 24 hours" },
+  { label: "Oral (PO), twice daily (BD)", detail: "Every 12 hours" },
+  { label: "Oral (PO), three times daily (TDS)", detail: "Every 8 hours" },
+  { label: "Oral (PO), four times daily (QDS)", detail: "Every 6 hours" },
+  { label: "Oral (PO), every 6 hours (q6h)", detail: "Around the clock" },
+  { label: "Oral (PO), every 8 hours (q8h)", detail: "Three doses in 24 hours" },
+  { label: "Oral (PO), every 12 hours (q12h)", detail: "Two doses in 24 hours" },
+  { label: "Oral (PO), as needed (PRN)", detail: "Specify maximum frequency and indication" },
+  { label: "Oral (PO), nightly", detail: "At bedtime" },
+  { label: "Oral (PO), before meals (AC)", detail: "Specify meal timing" },
+  { label: "Oral (PO), after meals (PC)", detail: "Specify meal timing" },
+  { label: "Topical, once daily", detail: "Specify application site" },
+  { label: "Intramuscular (IM)", detail: "Specify dose and frequency" },
+  { label: "Intravenous (IV)", detail: "Specify dose, rate, and frequency" },
 ];
 
 function MedicinePicker({ stock, value, onChange }) {
@@ -442,29 +483,35 @@ function DirectionPicker({ value, onChange }) {
   const matches = DOSE_OPTIONS.filter((item) => `${item.label} ${item.detail}`.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 6);
   return (
     <div className="direction-picker">
-      <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); }} placeholder="Type dose, route or frequency" />
-      {open && value && <div className="direction-picker-options" role="listbox">
+      <div className="direction-picker-control">
+        <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); }} placeholder="Type dose, route or frequency" />
+        <button type="button" className="direction-picker-toggle" aria-label="Browse dose, route and frequency options" aria-expanded={open} onClick={() => setOpen((current) => !current)}>⌄</button>
+      </div>
+      {open && <div className="direction-picker-options" role="listbox">
         {matches.map((item) => <button type="button" role="option" key={item.label} onClick={() => { onChange(item.label); setOpen(false); }}><b>{item.label}</b><small>{item.detail}</small></button>)}
+        {matches.length === 0 && <div className="medicine-picker-empty">No matching templates. Keep typing to enter a custom direction.</div>}
       </div>}
     </div>
   );
 }
 
-function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
+function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose, onSent, actionError }) {
   const initialOrder = s.orders.find((order) => order.id === orderId);
-  const [patientId, setPatientId] = useState(initialOrder?.patientId || "");
+  const [patientId, setPatientId] = useState(initialOrder?.patientId || initialPatientId);
   const [caseId, setCaseId] = useState(initialOrder?.patientId ? initialOrder.caseId : "");
   const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
   const patient = s.patients.find((item) => item.id === patientId);
   const patientCases = s.orders.filter((order) => order.patientId === patientId);
   const selectedCase = patientCases.find((order) => order.caseId === caseId);
+  const completeItems = items.every((item) => item.drug.trim() && item.how.trim());
+  const attachmentOnly = attachments.length > 0 && items.every((item) => !item.drug.trim() && !item.how.trim());
   const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
     e.preventDefault();
-    if (sending || !patient || !items.every((item) => item.drug.trim() && item.how.trim())) return;
+    if (sending || !patient || (!completeItems && !attachmentOnly)) return;
     setSending(true);
     try {
-      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
+      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items: attachmentOnly ? [] : items, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
     } finally {
       setSending(false);
     }
@@ -498,11 +545,11 @@ function NewRx({ s, orderId, dispatch, onClose, onSent, actionError }) {
           <button type="button" className="btn sm line prescription-add" onClick={() => setItems([...items, { drug: "", how: "" }])}>Add another medicine</button>
         </section>
         <section className="workflow-section">
-          <div className="workflow-section-heading"><b>Supporting files</b><small>Add a relevant document if needed.</small></div>
+          <div className="workflow-section-heading"><b>Supporting files</b><small>Attach a prescription photo or document. You can submit it without retyping the medicines.</small></div>
           <AttachmentPicker attachments={attachments} onChange={setAttachments} />
         </section>
         {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
-        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!patient || !items.every((i) => i.drug.trim() && i.how.trim()) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
+        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!patient || (!completeItems && !attachmentOnly) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
       </div>
     </Sheet>
   );
@@ -515,10 +562,11 @@ function CaseSheet({ o, s, onClose, prescribe, chat }) {
       <div className="acts"><span className="code">{o.orderCode}</span><span className="code">{o.patientCode}</span></div>
       <Journey n={stageOf(o, s)} />
       <h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Tests</h2>
-      {o.results ? <div className="res">{o.results.map((r) => (<><span key={r.t}>{r.t}</span><b key={r.t + "v"}>{r.v}</b></>))}</div> : <p className="muted">{o.tests.join(", ")}. {STATUS[o.status]}.</p>}
+      {o.results ? <div className="res">{o.results.map((r) => (<Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>))}</div> : <p className="muted">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
       <AttachmentList attachments={o.attachments} />
-      {rx.length > 0 && <><h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Prescribed</h2>{rx.map((r) => (<div key={r.id} className="lr"><div>{r.items.map((i, k) => (<div key={k}><b>{i.drug}</b><div className="muted">{i.how}</div></div>))}<AttachmentList attachments={r.attachments} /></div><span className="st">{RX_STATUS[r.status]}</span></div>))}</>}
+      <WorkflowTimeline events={o.timeline} onMessage={() => chat(o.id, "lab")} />
+      {rx.length > 0 && <><h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Prescribed</h2>{rx.map((r) => (<div key={r.id} className="lr"><div>{r.items.length ? r.items.map((i, k) => (<div key={k}><b>{i.drug}</b><div className="muted">{i.how}</div></div>)) : <p className="note">Handwritten prescription attached.</p>}<AttachmentList attachments={r.attachments} /><WorkflowTimeline events={r.timeline} onMessage={() => chat(r.id, "pharmacy")} /></div><span className="st">{RX_STATUS[r.status]}</span></div>))}</>}
       <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id)}>Open chat</button>}</div>
     </Sheet>
   );
@@ -538,7 +586,12 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
       setApproving(new Set(approvalLocks.current));
     }
   };
-  const chat = (id) => { setSheet(null); setSel(id); setSec("msgs"); };
+  const chat = (id, partnerRole = "pharmacy") => {
+    const conversation = s.conversations?.find((item) => item.partnerRole === partnerRole);
+    setSheet(null);
+    setSel(conversation?.id || id);
+    setSec("msgs");
+  };
   const patients = s.patients || [];
   const legacyCases = s.orders.filter((order) => !order.patientId);
   const matchingRegistry = patients.filter((patient) => `${patient.displayName} ${patient.patientCode} ${patient.location}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -606,13 +659,13 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
         </section>}
       </>)}
       {sec === "requests" && (<>
-        <div className="ph request-toolbar"><div className="seg">{[["all", "All"], ["active", "In progress"], ["ready", "Results back"]].map(([k, l]) => (<button key={k} aria-pressed={flt === k} onClick={() => setFlt(k)}>{l}</button>))}</div><button className="btn request-toolbar-action" onClick={() => setSheet({ k: "new" })}>New request</button></div>
+        <div className="ph request-toolbar"><div className="seg">{[["all", "All"], ["active", "In progress"], ["ready", "Results back"]].map(([k, l]) => (<button key={k} aria-pressed={flt === k} onClick={() => setFlt(k)}>{l}</button>))}</div><button className="btn request-toolbar-action" onClick={() => setSheet({ k: "new" })}><span className="request-action-full">New request</span><span className="request-action-short">New</span></button></div>
         {reqs.length === 0 && <div className="empty">Nothing here yet.</div>}
         {reqs.map((o) => (
           <article key={o.id} className="workflow-request-card">
             <div className="workflow-request-main">
               <div className="workflow-request-person"><PatientAvatar patient={s.patients.find((item) => item.id === o.patientId) || { displayName: o.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
-              <p className="workflow-request-tests">{o.tests.join(", ")}</p>
+              <p className="workflow-request-tests">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}</p>
               <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
             </div>
             <div className="workflow-request-side">
@@ -629,23 +682,26 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
           <article key={r.id} className="workflow-prescription-card">
             <div className="workflow-prescription-main">
               <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
-              <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
+              {r.items.length
+                ? <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
+                : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
               {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
               <AttachmentList attachments={r.attachments} />
+              <WorkflowTimeline events={r.timeline} onMessage={() => chat(r.id, "pharmacy")} />
             </div>
             <div className="workflow-prescription-side">
               <span className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span>
               {r.status === "substitute" && <button className="btn sm" disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}
-              <button className="btn sm line" onClick={() => chat(r.id)}>Chat pharmacy</button>
+              <button className="btn sm line" onClick={() => chat(r.id, "pharmacy")}>Chat pharmacy</button>
             </div>
           </article>
         ))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
-      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} />}
-      {sheet?.k === "patient-new" && <NewPatient dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} actionError={actionError} />}
-      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} />}
-      {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
+      {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} initialPatientId={sheet.patientId} />}
+      {sheet?.k === "patient-new" && <NewPatient s={s} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} onExisting={(patient) => setSheet({ k: "patient", id: patient.id })} actionError={actionError} />}
+      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId) => setSheet({ k: "rx", patientId })} onMessage={(partnerRole) => chat("", partnerRole)} />}
+      {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} patientId={sheet.patientId} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
     </>
   );

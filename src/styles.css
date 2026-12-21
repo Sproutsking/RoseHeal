@@ -4066,3 +4066,73 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .request-toolbar,.prescription-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:12px}.request-toolbar .seg{width:min(420px,100%)}.request-toolbar-action,.prescription-toolbar-action{min-width:132px}.section-toolbar-title{color:var(--ink2);font-size:13px;font-weight:700}.workflow-request-card,.workflow-prescription-card,.lab-workflow-card,.pharmacy-workflow-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;margin-bottom:10px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 8px 22px -20px rgba(27,38,74,.45)}.workflow-request-main,.workflow-prescription-main{min-width:0}.workflow-request-person,.workflow-prescription-person,.lab-workflow-person,.pharmacy-workflow-person{display:flex;align-items:center;gap:10px}.workflow-request-person>div,.workflow-prescription-person>div,.lab-workflow-person>div,.pharmacy-workflow-person>div{display:grid;gap:2px;min-width:0}.workflow-request-person b,.workflow-prescription-person b,.lab-workflow-person b,.pharmacy-workflow-person b{font-size:15px}.workflow-request-person .eyebrow,.workflow-prescription-person .eyebrow,.lab-workflow-person .eyebrow,.pharmacy-workflow-person .eyebrow{margin:0}.workflow-request-tests{margin:11px 0 9px;color:var(--ink);font-size:13px}.workflow-request-codes{display:flex;gap:8px;flex-wrap:wrap}.workflow-request-codes>span{display:grid;gap:3px}.workflow-request-codes small{color:var(--ink2);font-size:9px;font-weight:700;text-transform:uppercase}.workflow-request-codes .code{min-width:118px}.workflow-request-side,.workflow-prescription-side{display:grid;justify-items:end;gap:8px;min-width:132px}.workflow-request-statuses{display:flex;justify-content:flex-end;gap:6px}.workflow-request-card .st,.workflow-prescription-card .st,.lab-workflow-card .st,.pharmacy-workflow-card .st{margin:0}.workflow-prescription-person small,.pharmacy-workflow-person small{color:var(--ink2);font-size:11px}.workflow-medicine-list,.pharmacy-medicine-list{display:grid;gap:6px;margin-top:10px}.workflow-medicine-list>div,.pharmacy-medicine-list>div{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}.workflow-medicine-list>div>span,.pharmacy-medicine-list>div>span{color:var(--ink2);font-size:10px;font-weight:800}.workflow-medicine-list b,.workflow-medicine-list small,.pharmacy-medicine-list b,.pharmacy-medicine-list small{display:block}.workflow-medicine-list small,.pharmacy-medicine-list small{margin-top:2px;color:var(--ink2);font-size:12px}.workflow-prescription-note{margin:8px 0 0;color:var(--ink2);font-size:12px}.lab-workflow-card-head,.pharmacy-workflow-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.lab-workflow-card-head{grid-column:1/-1}.lab-workflow-card .lab-workflow-tests{grid-column:1/-1}.lab-workflow-card{grid-template-columns:minmax(0,1fr)}.lab-workflow-tests{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}.lab-workflow-tests p{margin:5px 0 0;font-size:13px}.lab-workflow-card .cd-note{grid-column:1/-1}.lab-workflow-card .acts{grid-column:1/-1}.pharmacy-workflow-card{grid-template-columns:minmax(0,1fr)}.pharmacy-workflow-card .rx-actions{margin-top:12px}.pharmacy-workflow-card .note{margin:8px 0 0}
 @media(max-width:760px){.request-toolbar,.prescription-toolbar{grid-template-columns:minmax(0,1fr) auto}.workflow-request-card,.workflow-prescription-card{grid-template-columns:minmax(0,1fr);gap:12px}.workflow-request-side,.workflow-prescription-side{grid-template-columns:1fr auto;justify-items:start;align-items:center;width:100%;min-width:0}.workflow-request-statuses{justify-content:flex-start}.workflow-request-codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-request-codes .code{min-width:0}.workflow-medicine-list{max-height:none}.request-toolbar .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.request-toolbar-action,.prescription-toolbar-action{min-width:112px;padding-inline:12px}.lab-workflow-card,.pharmacy-workflow-card{padding:14px}.lab-workflow-card-head,.pharmacy-workflow-head{align-items:flex-start}}
 @media(max-width:520px){.request-toolbar{grid-template-columns:minmax(0,1fr) 112px}.request-toolbar .seg{min-width:0}.request-toolbar .seg button{padding-inline:7px;font-size:11px}.workflow-request-codes{grid-template-columns:1fr}.workflow-request-card,.workflow-prescription-card{padding:14px}.workflow-request-side,.workflow-prescription-side{grid-template-columns:1fr}.workflow-request-side>.btn,.workflow-prescription-side>.btn{width:100%}.prescription-toolbar-action{min-width:128px}}
+
+.bd{display:grid;place-items:center;box-sizing:border-box;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-nav button em{min-width:24px;height:24px;padding:0 6px;border:1px solid color-mix(in srgb,#fff 58%,transparent);background:linear-gradient(145deg,#fff1ce,#ffd98d);color:#67420c;box-shadow:0 4px 12px -6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.9);font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
+.admin-nav button[aria-current=page] em{background:linear-gradient(145deg,#fff8e7,#ffe1a3);color:#573506}
+.workflow-tabs{display:flex;gap:6px;max-width:100%;margin:0 0 14px;padding:5px;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--bg2);scrollbar-width:thin}
+.workflow-tabs>button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;flex:1 0 auto;padding:7px 12px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--ink2);font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer;transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
+.workflow-tabs>button[aria-selected=true]{border-color:color-mix(in srgb,var(--v) 24%,var(--line));background:var(--card);color:var(--ink);box-shadow:0 3px 10px -8px var(--ink)}
+.workflow-tab-short{display:none}
+.workflow-tab-count{display:grid;place-items:center;box-sizing:border-box;min-width:23px;height:23px;padding:0 5px;border:1px solid color-mix(in srgb,var(--v) 18%,transparent);border-radius:99px;background:color-mix(in srgb,var(--v) 9%,var(--card));color:var(--v);font-size:11px;font-variant-numeric:tabular-nums;line-height:1}
+.workflow-tabs>button[aria-selected=true] .workflow-tab-count{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 3px 8px -5px var(--v)}
+.lab-queue-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lab-queue-list>.empty{grid-column:1/-1}
+.workflow-timeline{display:grid;gap:0;list-style:none;margin:12px 0;padding:0 0 0 5px}
+.workflow-timeline li{position:relative;display:grid;grid-template-columns:14px minmax(0,1fr) 34px;gap:9px;min-width:0;padding:0 0 13px}
+.workflow-timeline li:not(:last-child)::after{position:absolute;top:13px;bottom:0;left:5px;width:1px;background:var(--line2);content:""}
+.workflow-timeline-marker{position:relative;z-index:1;width:11px;height:11px;margin-top:3px;border:2px solid var(--v);border-radius:50%;background:var(--card);box-shadow:0 0 0 3px var(--tint)}
+.workflow-timeline-copy{display:grid;gap:2px;min-width:0}
+.workflow-timeline-copy b{font-size:12px}
+.workflow-timeline-copy time,.workflow-timeline-copy p{margin:0;color:var(--ink2);font-size:11px;line-height:1.4}
+.workflow-timeline-message{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--v);cursor:pointer}
+.workflow-timeline-message:hover{border-color:var(--v);background:var(--tint)}
+.direction-picker-control{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:6px}
+.direction-picker-toggle{display:grid;place-items:center;width:42px;min-height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--v);font-size:20px;cursor:pointer}
+.direction-picker-toggle:hover{border-color:var(--v);background:var(--tint)}
+.sheet-drag-handle{display:none}
+.patient-sex-toggle>div{gap:5px}
+.patient-sex-toggle button{min-height:36px;padding:5px 8px;font-size:13px}
+@media(min-width:640px){.workflow-tab-label{display:inline}}
+@media(max-width:900px){.workflow-tab-label{display:none}.workflow-tab-short{display:inline}.workflow-tabs{gap:4px;padding:4px}.workflow-tabs>button{gap:6px;padding:7px 9px;font-size:12px}}
+@media(max-width:639px){
+  .cl .page:has(>.m2){padding:0}
+  .cl .m2{position:fixed;inset:0;z-index:130;display:grid;grid-template-columns:minmax(0,1fr);width:100%;height:100dvh;min-height:0;margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);border:0;border-radius:0;background:var(--bg)}
+  .cl .m2 .tl{min-width:0;min-height:0}
+  .cl .m2.open .tl{display:none}
+  .cl .m2.open .cv{position:absolute;inset:0;z-index:1;display:flex;width:100%;height:100%;min-height:0;padding-top:0;border:0;border-radius:0}
+  .cl .m2.open .cvh{padding-top:12px}
+  .cl .sheet{top:auto;right:0;bottom:0;left:0;width:100%;height:min(94dvh,calc(100dvh - env(safe-area-inset-top)));max-height:calc(100dvh - env(safe-area-inset-top));padding:0 0 env(safe-area-inset-bottom);overflow:hidden;border:1px solid var(--line2);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:0 -18px 48px -26px rgba(0,0,0,.55);transform:translateY(var(--sheet-drag-y,0px));transition:transform .2s ease;animation:sheet-rise .28s cubic-bezier(.2,.8,.2,1)}
+  .cl .sheet-drag-handle{display:grid;place-items:center;height:25px;flex:none;touch-action:none}
+  .cl .sheet-drag-handle i{width:38px;height:4px;border-radius:999px;background:var(--line2)}
+  .cl .sheet .sh{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;min-height:54px;margin:0;padding:0 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .cl .sheet .sh h2{justify-self:center;max-width:100%;overflow:hidden;font-size:19px;text-align:center;text-overflow:ellipsis;white-space:nowrap}
+  .cl .sheet .sheet-back,.cl .sheet .sheet-close{display:grid;width:38px;height:38px}
+  .cl .sheet-content{min-height:0;height:calc(100% - 79px);padding:14px 16px calc(22px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+  .cl .workflow-tabs{position:sticky;top:0;z-index:2;margin-inline:-2px;border-radius:13px}
+  .cl .workflow-tabs>button{min-height:40px;padding-inline:8px}
+  .cl .lab-queue-list{grid-template-columns:minmax(0,1fr)}
+  .cl .workflow-timeline li{grid-template-columns:14px minmax(0,1fr) 34px}
+}
+@keyframes sheet-rise{from{transform:translateY(32px);opacity:.7}to{transform:translateY(var(--sheet-drag-y,0px));opacity:1}}
+.network-status-banner{position:fixed;top:0;left:0;right:0;z-index:300;display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 16px;background:#1a2030;color:#fff;font-size:13px;text-align:center;box-shadow:0 6px 20px -12px rgba(0,0,0,.7)}
+.network-status-banner b{font-weight:750}
+.network-status-banner>span:last-child{color:#e4e9f4}
+.network-status-indicator{width:8px;height:8px;flex:none;border-radius:50%;background:#ffbb59;box-shadow:0 0 0 4px rgba(255,187,89,.18)}
+.feedback-scrim{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:rgba(9,12,24,.58);backdrop-filter:blur(5px);animation:feedback-fade-in .16s ease-out}
+.feedback-dialog{display:grid;justify-items:center;gap:11px;width:min(420px,100%);padding:26px;border:1px solid var(--line2);border-radius:24px;background:var(--card);color:var(--ink);text-align:center;box-shadow:0 26px 80px -30px rgba(0,0,0,.65)}
+.feedback-dialog-icon{display:grid;place-items:center;width:48px;height:48px;border:1px solid color-mix(in srgb,var(--bad) 24%,transparent);border-radius:16px;background:color-mix(in srgb,var(--bad) 10%,var(--card));color:var(--bad)}
+.feedback-dialog h2{margin:0;font-size:26px;line-height:1.12}
+.feedback-dialog p{margin:0 0 5px;color:var(--ink2);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.success-toast{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:390;display:grid;grid-template-columns:34px minmax(0,1fr) 28px;align-items:center;gap:10px;width:min(410px,calc(100vw - 32px));padding:12px;border:1px solid color-mix(in srgb,var(--ok) 30%,var(--line2));border-radius:17px;background:var(--card);color:var(--ink);box-shadow:0 18px 48px -24px rgba(0,0,0,.52);animation:feedback-toast-in .2s ease-out}
+.success-toast-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--okbg);color:var(--ok)}
+.success-toast>span:nth-child(2){display:grid;gap:1px;min-width:0}
+.success-toast b{font-size:13px}.success-toast small{color:var(--ink2);font-size:11px;line-height:1.35}
+.success-toast-close{width:28px;height:28px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font-size:21px;line-height:1;cursor:pointer}
+.success-toast-close:hover{background:var(--bg2);color:var(--ink)}
+@keyframes feedback-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes feedback-toast-in{from{transform:translateY(8px);opacity:0}to{transform:translateY(0);opacity:1}}
+@media(max-width:639px){.network-status-banner{align-items:flex-start;flex-direction:column;gap:2px;padding:8px 14px 8px 30px;text-align:left}.network-status-indicator{position:absolute;left:14px;top:14px}.success-toast{right:12px;bottom:calc(82px + env(safe-area-inset-bottom));width:calc(100vw - 24px)}.feedback-dialog{padding:22px;border-radius:20px}}
+.request-action-short{display:none}
+@media(max-width:520px){.request-action-full{display:none}.request-action-short{display:inline}.request-toolbar-action{min-width:76px;padding-inline:12px;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){.cl *, .cl *::before, .cl *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

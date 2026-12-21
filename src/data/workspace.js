@@ -193,7 +193,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult] = await Promise.all([
+  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult, workflowEventResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -215,9 +215,9 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       ])
       : Promise.resolve(null),
     role === "pharmacy"
-      ? client.from("pharmacy_stock").select("*").eq("organization_id", organizationId).order("drug")
+      ? client.from("pharmacy_stock").select("*").eq("organization_id", organizationId).order("drug").order("strength")
       : role === "doctor"
-        ? client.from("pharmacy_stock").select("*").order("drug")
+        ? client.from("pharmacy_stock").select("*").eq("active", true).order("drug").order("strength")
         : Promise.resolve({ data: [], error: null }),
     role === "lab"
       ? client.from("lab_catalogue").select("*").eq("organization_id", organizationId).order("test_name")
@@ -226,10 +226,13 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         : Promise.resolve({ data: [], error: null }),
     role === "doctor"
       ? client.from("doctor_patients")
-        .select("id, doctor_id, patient_identity_id, display_name, patient_age, location, avatar_style, avatar_path, created_at, updated_at, patient_identities(patient_code)")
+        .select("id, doctor_id, patient_identity_id, display_name, patient_age, location, phone, sex, avatar_style, avatar_path, created_at, updated_at, patient_identities(patient_code)")
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
     conversationQuery,
+    client.from("care_workflow_events")
+      .select("id, lab_request_id, prescription_id, event_type, status, detail, actor_id, created_at")
+      .order("created_at", { ascending: true }),
   ]);
   fail(caseResult.error);
   fail(prescriptionResult.error);
@@ -237,6 +240,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   fail(catalogueResult.error);
   fail(patientResult.error);
   fail(conversationResult.error);
+  fail(workflowEventResult.error);
   if (pharmacyResult) {
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
@@ -260,6 +264,13 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
   const rx = [];
+  const labEvents = new Map();
+  const prescriptionEvents = new Map();
+  for (const event of workflowEventResult.data || []) {
+    const map = event.lab_request_id ? labEvents : prescriptionEvents;
+    const key = event.lab_request_id || event.prescription_id;
+    map.set(key, [...(map.get(key) || []), event]);
+  }
   const conversations = (conversationResult.data || []).map((conversation) => {
     const organization = conversation.organization || {};
     const counterpart = conversation.counterpart || {};
@@ -299,6 +310,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         interim: prescription.interim,
         status: prescription.status,
         note: prescription.note,
+        timeline: prescriptionEvents.get(prescription.id) || [],
         chat: mapMessages(prescription.messages, userId, role),
         attachmentRecords: prescription.attachments || [],
       };
@@ -311,6 +323,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     if (request) {
       const patient = patientById.get(item.doctor_patient_id);
       const requestSecret = firstRelated(request.lab_request_secrets);
+      const results = request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || [];
       const order = {
         id: request.id,
         caseId: item.id,
@@ -326,7 +339,8 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         urgent: item.urgent,
         status: request.status,
         rejectionReason: request.rejection_reason || "",
-        results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
+        results: results.length ? results : null,
+        timeline: labEvents.get(request.id) || [],
         attachmentRecords: item.attachments || [],
         at: shortTime(request.created_at),
       };
@@ -348,6 +362,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       interim: prescription.interim,
       status: prescription.status,
       note: prescription.note,
+      timeline: prescriptionEvents.get(prescription.id) || [],
       chat: mapMessages(prescription.messages, userId, role),
       attachmentRecords: prescription.attachments || [],
     };
@@ -580,8 +595,8 @@ export async function persistAction(client, action, { role, userId, organization
         fail(error);
         return;
       }
-      const { error } = await client.rpc("adjust_pharmacy_stock", {
-        drug_name: action.drug,
+      const { error } = await client.rpc("adjust_pharmacy_stock_item", {
+        p_stock_id: action.id,
         quantity_delta: action.d,
       });
       fail(error);
@@ -594,8 +609,23 @@ export async function persistAction(client, action, { role, userId, organization
         strength: action.strength || "",
         price_ngn: Number(action.price) || 0,
         active: action.active !== false,
-        quantity: 0,
-      }, { onConflict: "organization_id,drug" });
+      }, { onConflict: "organization_id,drug,strength" });
+      fail(error);
+      return;
+    }
+    case "stock:import": {
+      if (role !== "pharmacy") throw new Error("Only a pharmacy can update its medicine catalogue");
+      if (!Array.isArray(action.items) || action.items.length === 0) throw new Error("Choose a CSV with at least one medicine.");
+      const rows = action.items.map((item) => ({
+        organization_id: organizationId,
+        drug: item.drug,
+        strength: item.strength || "",
+        price_ngn: Number(item.price) || 0,
+        active: true,
+      }));
+      const { error } = await client.from("pharmacy_stock").upsert(rows, {
+        onConflict: "organization_id,drug,strength",
+      });
       fail(error);
       return;
     }

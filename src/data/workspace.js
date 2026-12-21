@@ -325,6 +325,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         notes: item.clinical_notes,
         urgent: item.urgent,
         status: request.status,
+        rejectionReason: request.rejection_reason || "",
         results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
         attachmentRecords: item.attachments || [],
         at: shortTime(request.created_at),
@@ -461,6 +462,15 @@ export async function persistAction(client, action, { role, userId, organization
       const { error } = await client.rpc("verify_lab_request", {
         request_code: action.requestCode,
         patient_code: action.patientCode,
+      });
+      fail(error);
+      return;
+    }
+    case "order:review": {
+      const { error } = await client.rpc("review_lab_request", {
+        p_request_id: action.id,
+        p_accept: action.accept,
+        p_reason: action.reason || null,
       });
       fail(error);
       return;

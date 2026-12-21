@@ -5,7 +5,7 @@ import { AttachmentList } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({});
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
   const [sel, setSel] = useState(null);
   const runAction = async (key, action) => {
@@ -20,7 +20,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
     }
   };
   const by = (st) => s.orders.filter((o) => o.status === st);
-  const open = by("verified").length + by("processing").length;
+  const open = by("sent").length + by("accepted").length + by("verified").length + by("processing").length;
   useEffect(() => setBadges({ queue: open }), [open]);
   const verify = async (e) => {
     e.preventDefault();
@@ -116,7 +116,9 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
         </form>
         {ok && <p className="lab-verification-success" role="status"><Icon n="check" s={16} />Patient verified. The request is in the lab queue.</p>}
       </div>)}
-      {sec === "queue" && (<div className="board">
+      {sec === "queue" && (<div className="board lab-queue-board">
+        <div className="col lab-incoming-col"><h3>New requests <span>{by("sent").length}</span></h3>{by("sent").map((o) => (<Card key={o.id} o={o}><div className="lab-request-review"><label className="field"><span className="lbl">Decline reason</span><input className="in" maxLength={500} value={declineReasons[o.id] || ""} onChange={(event) => setDeclineReasons((current) => ({ ...current, [o.id]: event.target.value }))} placeholder="Required only when declining" /></label><div className="acts"><button className="btn sm line" disabled={!declineReasons[o.id]?.trim() || busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: false, reason: declineReasons[o.id] })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Decline"}</button><button className="btn sm" disabled={busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: true })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Accept request"}</button></div></div></Card>))}{!by("sent").length && <div className="empty">New doctor requests appear here.</div>}</div>
+        <div className="col"><h3>Accepted · verify patient <span>{by("accepted").length}</span></h3>{by("accepted").map((o) => <Card key={o.id} o={o}><p className="note">Request accepted. Verify the patient codes when they arrive.</p></Card>)}{!by("accepted").length && <div className="empty">Accepted requests waiting for patient verification.</div>}</div>
         <div className="col"><h3>Ready to start <span>{by("verified").length}</span></h3>{by("verified").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div></Card>))}{!by("verified").length && <div className="empty">Verify a request to fill this.</div>}</div>
         <div className="col"><h3>Processing <span>{by("processing").length}</span></h3>{by("processing").map((o) => (<Card key={o.id} o={o}><div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div></Card>))}{!by("processing").length && <div className="empty">Nothing running.</div>}</div>
         <div className="col"><h3>Released <span>{by("ready").length}</span></h3>{by("ready").map((o) => (<Card key={o.id} o={o}><span className="st ok">Sent to doctor</span></Card>))}{!by("ready").length && <div className="empty">Released results show here.</div>}</div>

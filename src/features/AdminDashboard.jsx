@@ -942,7 +942,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         pending_doctors: Math.max(0, current.pending_doctors - 1),
         active_doctors: current.active_doctors + 1,
       }));
-      setNotice("Doctor verification completed. Access will unlock for that account.");
+      setNotice("Doctor access approved. MDCN details remain optional and can be verified separately.");
     } catch (caught) {
       setLoadError(caught.message || "Doctor approval failed.");
     } finally {
@@ -1313,6 +1313,8 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => { setTab(item); setNavigationOpen(false); }}>
                 <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
                 <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Doctor review" : item === "team" ? "Team & roles" : item === "partner-access" ? "Partners" : item === "support" ? "Support" : item === "doctor-operations" ? "Earnings" : item === "profile" ? "My profile" : "Settings"}</span>
+                {item === "applications" && applications.length > 0 && <em aria-label={`${applications.length} doctor reviews pending`}>{applications.length > 99 ? "99+" : applications.length}</em>}
+                {item === "partner-access" && partnerAccessRequests.length > 0 && <em aria-label={`${partnerAccessRequests.length} partner requests pending`}>{partnerAccessRequests.length > 99 ? "99+" : partnerAccessRequests.length}</em>}
               </button>
             ))}
           </nav>
@@ -1425,7 +1427,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                 {(summary?.partner_sites || []).map((partner) => <div className="admin-partner-row" key={partner.name}><div><b>{partner.name}</b><small>{partner.role === "lab" ? "Diagnostic laboratory" : "Pharmacy"}</small></div><span className={`tier-chip ${partner.active ? "tier-reviewer" : "tier-viewer"}`}>{partner.active ? "Active" : "Inactive"}</span></div>)}
               </section>
               {context.can_review_doctors && <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">REVIEW QUEUE</span><h2>Applications needing attention</h2></div><button className="lnk" onClick={() => setTab("applications")}>View queue</button></div>
-                {applications.slice(0, 3).map((application) => <div className="admin-compact-row" key={application.id}><div><b>{application.display_name || "Doctor applicant"}</b><small>{application.contact_email} · MDCN {application.license_number || "not submitted"}</small></div><button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "The applicant must submit an MDCN number before approval." : undefined} onClick={() => approve(application.id)}>Approve</button></div>)}
+                {applications.slice(0, 3).map((application) => <div className="admin-compact-row" key={application.id}><div><b>{application.display_name || "Doctor applicant"}</b><small>{application.contact_email} · MDCN {application.license_number || "not submitted · optional"}</small></div><button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>Approve access</button></div>)}
                 {!applications.length && <p className="admin-muted">No doctor applications are waiting for review.</p>}
               </section>}
             </>}
@@ -1448,7 +1450,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                       <div className="admin-application-date"><span>Submitted</span><time dateTime={application.created_at}>{new Date(application.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</time></div>
                     </div>
                   </div>
-                  <button className="btn sm" disabled={Boolean(busyId) || !application.license_number} title={!application.license_number ? "A registration number is not required to keep the application on file." : undefined} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : application.license_number ? "Complete review" : "Registration optional"}</button>
+                  <button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : "Approve access"}</button>
                 </article>)}
               {context.can_manage_team && <>
                 <div className="admin-panel-heading admin-doctor-account-heading"><div><span className="admin-eyebrow">DOCTOR ACCOUNT MANAGEMENT</span><h2>Manage existing doctors</h2><p>Suspend doctors or remove doctor access while preserving their shared sign-in and other portal memberships.</p></div></div>

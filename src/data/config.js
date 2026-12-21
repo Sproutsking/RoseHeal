@@ -49,8 +49,8 @@ export const P = {
 export const AUTH = ["Google", "Apple", "Microsoft"];
 
 export const STEPS = ["Requested", "At lab", "Processing", "Results", "Prescribed", "Dispensed"];
-export const STATUS = { sent: "Waiting for patient at lab", verified: "Verified", processing: "Processing", ready: "Results ready" };
-export const RX_STATUS = { sent: "Sent", accepted: "Accepted", substitute: "Substitute proposed", dispensed: "Dispensed" };
+export const STATUS = { sent: "Awaiting lab review", accepted: "Accepted by lab", rejected: "Declined by lab", verified: "Patient verified", processing: "Processing", ready: "Results ready" };
+export const RX_STATUS = { sent: "Sent", accepted: "Accepted", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed" };
 export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const rand = (set, n) => {
   if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random number generation is unavailable.");

@@ -68,7 +68,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           ].map((tab) => {
             const count = s.rx.filter((request) => request.status === tab.status).length;
             return <button type="button" role="tab" aria-selected={incomingTab === tab.key} key={tab.key} onClick={() => setIncomingTab(tab.key)}>
-              <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span><span className="workflow-tab-count">{count}</span>
+              <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span>{count > 0 && <span className="workflow-tab-count">{count > 99 ? "99+" : count}</span>}
             </button>;
           })}
         </div>

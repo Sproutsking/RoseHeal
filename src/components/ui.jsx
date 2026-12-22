@@ -95,7 +95,7 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
 };
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
 export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
-export function WorkflowTimeline({ events = [], onMessage }) {
+export function WorkflowTimeline({ events = [], onMessage, onAddLab, onAddPrescription }) {
   if (!events.length) return null;
   return (
     <ol className="workflow-timeline" aria-label="Request activity">
@@ -109,9 +109,15 @@ export function WorkflowTimeline({ events = [], onMessage }) {
         const date = new Date(event.created_at);
         const dateLabel = Number.isNaN(date.getTime()) ? "Time unavailable" : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
         return <li key={event.id}>
-          <span className="workflow-timeline-marker" aria-hidden="true" />
+          <details className="workflow-timeline-actions">
+            <summary className="workflow-timeline-marker" aria-label={`Actions for ${statusLabel}`} />
+            <div className="workflow-timeline-menu" aria-label={`Actions for ${statusLabel}`}>
+              {onAddLab && <button type="button" aria-label="Create a lab request" title="New lab request" onClick={() => onAddLab(event)}><Icon n="flask" s={16} /></button>}
+              {onAddPrescription && <button type="button" aria-label="Create a prescription" title="New prescription" onClick={() => onAddPrescription(event)}><Icon n="pill" s={16} /></button>}
+              {onMessage && <button type="button" aria-label="Comment on this update" title="Comment" onClick={() => onMessage(event)}><Icon n="chat" s={16} /></button>}
+            </div>
+          </details>
           <div className="workflow-timeline-copy"><b>{heading}</b><time dateTime={event.created_at}>{dateLabel}</time>{event.detail && <p>{event.detail}</p>}</div>
-          {onMessage && event.event_type !== "baseline" && <button type="button" className="workflow-timeline-message" aria-label={`Message the care team about ${statusLabel}`} onClick={() => onMessage(event)}><Icon n="chat" s={16} /></button>}
         </li>;
       })}
     </ol>
@@ -294,7 +300,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   useEffect(() => {
     if (restoredSelectionRef.current) return;
     restoredSelectionRef.current = true;
-    if (!sel && window.innerWidth < 1024) {
+    if (sel === null && window.innerWidth < 1024) {
       const remembered = window.localStorage.getItem(storageKey);
       if (remembered && sourceConversations.some((item) => item.id === remembered)) setSel(remembered);
     }

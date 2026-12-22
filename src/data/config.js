@@ -67,4 +67,9 @@ export const rand = (set, n) => {
 };
 export const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const naira = (n) => "₦" + Number(n || 0).toLocaleString();
-export const stageOf = (o, s) => { const r = s.rx.filter((x) => x.orderId === o.id); return r.some((x) => x.status === "dispensed") ? 5 : r.length ? 4 : { sent: 0, verified: 1, processing: 2, ready: 3 }[o.status]; };
+export const stageOf = (o, s) => {
+  const prescriptions = s.rx.filter((item) => item.orderId === o.id);
+  if (prescriptions.some((item) => item.status === "dispensed")) return 5;
+  if (prescriptions.some((item) => ["sent", "accepted", "processing", "substitute"].includes(item.status))) return 4;
+  return { sent: 0, accepted: 1, rejected: 0, verified: 1, processing: 2, ready: 3 }[o.status] ?? 0;
+};

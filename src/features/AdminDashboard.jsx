@@ -1447,7 +1447,6 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                     <div className="admin-application-details">
                       <div className="admin-application-email"><span>Email</span><b>{application.contact_email || "No email provided"}</b></div>
                       <div className="admin-application-registration"><span>MDCN registration</span><b className={application.license_number ? "verified" : "optional"}>{application.license_number || "Not added · optional at this stage"}</b></div>
-                      <div className="admin-application-date"><span>Submitted</span><time dateTime={application.created_at}>{new Date(application.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</time></div>
                     </div>
                   </div>
                   <button className="btn sm" disabled={Boolean(busyId)} onClick={() => approve(application.id)}>{busyId === application.id ? "Updating…" : "Mark review complete"}</button>

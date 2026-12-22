@@ -29,7 +29,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
       : sec === "dashboard"
         ? "Dashboard"
         : items.find((i) => i.k === sec)?.l;
-  const badge = (k) => (badges[k] > 0 ? <em className="bd">{badges[k]}</em> : null);
+  const badge = (k) => (Number(badges[k]) > 0 ? <em className="bd">{badges[k] > 99 ? "99+" : badges[k]}</em> : null);
   const labels = (i) => (<span className="t"><span className="full">{i.l}</span><span className="short">{i.m}</span></span>);
   const go = (k) => { setSec(k); setMenu(false); };
   const toggleProfileMenu = () => {

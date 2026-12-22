@@ -291,6 +291,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       patient: partnerName,
       partnerName,
       partnerRole,
+      partnerOrganizationId: role === "doctor" ? organization.id || null : null,
       context: isSupport ? "RoseHeal support" : isPartnerPair ? `${partnerName} care team` : role === "doctor" ? `${organization.name} care team` : "Doctor care conversation",
       dispatchType: "partner-chat",
       chat: mapMessages(conversation.partner_messages, userId, role, partnerRole),
@@ -327,6 +328,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const order = {
         id: request.id,
         caseId: item.id,
+        labOrganizationId: request.lab_organization_id || null,
         patientId: item.doctor_patient_id || null,
         patientCardCode: patient?.patientCode || "",
         orderCode: request.request_code,
@@ -355,6 +357,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     const rxItem = {
       id: prescription.id,
       orderId: orders.find((order) => order.caseId === prescription.case_id)?.id || null,
+      pharmacyOrganizationId: prescription.pharmacy_organization_id || null,
       patientId,
       patient: patientById.get(patientId)?.displayName || item?.patient_name || "Patient",
       createdAt: prescription.created_at,

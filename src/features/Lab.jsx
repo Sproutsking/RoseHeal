@@ -145,7 +145,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
           ].map((tab) => {
             const count = tab.statuses.reduce((sum, status) => sum + by(status).length, 0);
             return <button type="button" role="tab" aria-selected={queueTab === tab.key} key={tab.key} onClick={() => setQueueTab(tab.key)}>
-              <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span><span className="workflow-tab-count">{count}</span>
+              <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span>{count > 0 && <span className="workflow-tab-count">{count > 99 ? "99+" : count}</span>}
             </button>;
           })}
         </div>

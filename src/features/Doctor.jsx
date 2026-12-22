@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
@@ -47,15 +47,10 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
   const [selectedPatient, setSelectedPatient] = useState(initialPatient);
   const [patientQuery, setPatientQuery] = useState("");
   const [testDraft, setTestDraft] = useState("");
+  const [testPickerOpen, setTestPickerOpen] = useState(false);
   const [testError, setTestError] = useState("");
   const [made, setMade] = useState(null);
   const [sending, setSending] = useState(false);
-  const toggleTest = (test) => setF((current) => ({
-    ...current,
-    tests: current.tests.some((item) => item.toLowerCase() === test.toLowerCase())
-      ? current.tests.filter((item) => item.toLowerCase() !== test.toLowerCase())
-      : [...current.tests, test],
-  }));
   const addTest = (value = testDraft) => {
     const test = value.trim().replace(/\s+/g, " ");
     if (!test) return;
@@ -66,10 +61,19 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
     setF((current) => ({ ...current, tests: [...current.tests, test] }));
     setTestDraft("");
     setTestError("");
+    setTestPickerOpen(false);
   };
+  const removeTest = (test) => setF((current) => ({
+    ...current,
+    tests: current.tests.filter((item) => item.toLowerCase() !== test.toLowerCase()),
+  }));
   const matchingPatients = patientQuery.trim()
     ? s.patients.filter((patient) => `${patient.displayName} ${patient.patientCode}`.toLowerCase().includes(patientQuery.trim().toLowerCase())).slice(0, 5)
     : [];
+  const matchingTests = s.catalogue.filter((item) => item.test.toLowerCase().includes(testDraft.trim().toLowerCase()));
+  if (testDraft.trim()) matchingTests.sort((a, b) => Number(b.test.toLowerCase() === testDraft.trim().toLowerCase()) - Number(a.test.toLowerCase() === testDraft.trim().toLowerCase()));
+  const visibleTests = matchingTests.slice(0, 60);
+  const exactCatalogueTest = matchingTests.some((item) => item.test.toLowerCase() === testDraft.trim().toLowerCase());
   const ageValid = !f.age || (Number(f.age) >= 0 && Number(f.age) <= 130);
   const choosePatient = (patient) => {
     setSelectedPatient(patient);
@@ -147,42 +151,53 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
             <Field label="Existing RoseHeal card ID (optional)"><input className="in" autoComplete="off" value={f.patientCode} onChange={(event) => setF({ ...f, patientCode: event.target.value.toUpperCase() })} placeholder="RH-0000000000000000" /></Field>
           </div>}
         <section className="workflow-section">
-          <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>What test is needed?</b><small>Type any test name. The laboratory will confirm availability.</small></div>
+          <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>Select tests for this request</b><small>Search the laboratory catalogue or browse available tests. You can add a custom test if it is not listed.</small></div>
           <div className="lab-test-entry">
             <Field label="Test name">
               <div className="lab-test-picker">
-                <input
-                  className="in"
-                  name="lab-test-entry"
-                  autoComplete="off"
-                  maxLength={120}
-                  value={testDraft}
-                  onChange={(event) => { setTestDraft(event.target.value); setTestError(""); }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      addTest();
-                    }
-                  }}
-                  placeholder="Search or enter a test"
-                />
-                {testDraft.trim() && <div className="lab-test-options" role="listbox">
-                  {s.catalogue.filter((item) => item.test.toLowerCase().includes(testDraft.trim().toLowerCase())).slice(0, 7).map((item) => <button type="button" role="option" key={item.id} onClick={() => addTest(item.test)}><b>{item.test}</b><small>{item.hrs} hr turnaround · {item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</small></button>)}
+                <div className="lab-test-picker-control">
+                  <input
+                    className="in"
+                    name="lab-test-entry"
+                    autoComplete="off"
+                    maxLength={120}
+                    value={testDraft}
+                    aria-expanded={testPickerOpen}
+                    aria-controls="lab-test-options"
+                    onFocus={() => setTestPickerOpen(true)}
+                    onChange={(event) => { setTestDraft(event.target.value); setTestError(""); setTestPickerOpen(true); }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && testDraft.trim()) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        addTest(matchingTests.find((item) => item.test.toLowerCase() === testDraft.trim().toLowerCase())?.test || matchingTests[0]?.test || testDraft);
+                      }
+                    }}
+                    placeholder="Search by test name"
+                  />
+                  <button type="button" className="lab-test-browse" aria-label="Browse laboratory test catalogue" aria-expanded={testPickerOpen} onClick={() => setTestPickerOpen((open) => !open)}>Browse <span aria-hidden="true">⌄</span></button>
+                </div>
+                {testPickerOpen && <div className="lab-test-options" id="lab-test-options" role="listbox" aria-label="Laboratory test catalogue">
+                  <div className="lab-test-options-heading"><b>{testDraft.trim() ? "Matching tests" : "Available tests"}</b><span>{matchingTests.length}</span></div>
+                  {visibleTests.map((item) => {
+                    const selected = f.tests.some((test) => test.toLowerCase() === item.test.toLowerCase());
+                    return <button type="button" role="option" key={item.id} aria-selected={selected} disabled={selected} onClick={() => addTest(item.test)}>
+                      <span><b>{item.test}</b><small>{item.hrs} hr turnaround · {item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</small></span>
+                      <span className="lab-test-option-action">{selected ? "Added" : "Add"}</span>
+                    </button>;
+                  })}
+                  {matchingTests.length > visibleTests.length && <p className="medicine-picker-empty">Showing the first {visibleTests.length} tests. Type more to narrow the catalogue.</p>}
+                  {!matchingTests.length && !testDraft.trim() && <p className="medicine-picker-empty">No lab tests have been published to your catalogue yet.</p>}
+                  {testDraft.trim() && !exactCatalogueTest && <button type="button" className="lab-test-custom" role="option" onClick={() => addTest(testDraft)}>
+                    <span><b>Use “{testDraft.trim()}” as a custom test</b><small>The lab will confirm availability and details.</small></span><span className="lab-test-option-action">Add</span>
+                  </button>}
                 </div>}
               </div>
             </Field>
-            <button type="button" className="btn line" disabled={!testDraft.trim()} onClick={() => addTest()}>Add test</button>
           </div>
           {testError && <p className="attachment-error" role="alert">{testError}</p>}
           {f.tests.length > 0 && <div className="lab-request-selected-tests" role="list" aria-label="Tests in this request">
-            {f.tests.map((test) => <span className="lab-request-test" role="listitem" key={test}>{test}<button type="button" aria-label={`Remove ${test}`} onClick={() => toggleTest(test)}>&times;</button></span>)}
-          </div>}
-          {s.catalogue.length > 0 && <div className="lab-test-suggestions">
-            <small>Quick add from the lab catalogue</small>
-            <div className="chips">{s.catalogue.map(({ test }) => (
-              <button type="button" key={test} className="chip" aria-pressed={f.tests.some((item) => item.toLowerCase() === test.toLowerCase())} onClick={() => toggleTest(test)}>{test}</button>
-            ))}</div>
+            {f.tests.map((test) => <span className="lab-request-test" role="listitem" key={test}>{test}<button type="button" aria-label={`Remove ${test}`} onClick={() => removeTest(test)}>&times;</button></span>)}
           </div>}
         </section>
         <section className="workflow-section">
@@ -446,62 +461,120 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
     </div>
   </Sheet>;
 }
-const DOSE_OPTIONS = [
-  { label: "Oral (PO), once daily (OD)", detail: "Every 24 hours" },
-  { label: "Oral (PO), twice daily (BD)", detail: "Every 12 hours" },
-  { label: "Oral (PO), three times daily (TDS)", detail: "Every 8 hours" },
-  { label: "Oral (PO), four times daily (QDS)", detail: "Every 6 hours" },
-  { label: "Oral (PO), every 6 hours (q6h)", detail: "Around the clock" },
-  { label: "Oral (PO), every 8 hours (q8h)", detail: "Three doses in 24 hours" },
-  { label: "Oral (PO), every 12 hours (q12h)", detail: "Two doses in 24 hours" },
-  { label: "Oral (PO), as needed (PRN)", detail: "Specify maximum frequency and indication" },
-  { label: "Oral (PO), nightly", detail: "At bedtime" },
-  { label: "Oral (PO), before meals (AC)", detail: "Specify meal timing" },
-  { label: "Oral (PO), after meals (PC)", detail: "Specify meal timing" },
-  { label: "Topical, once daily", detail: "Specify application site" },
-  { label: "Intramuscular (IM)", detail: "Specify dose and frequency" },
-  { label: "Intravenous (IV)", detail: "Specify dose, rate, and frequency" },
+const DOSE_FORMATS = [
+  "1 tablet", "½ tablet", "2 tablets", "1 capsule", "5 mL", "10 mL",
+  "1 sachet", "1 puff", "2 puffs", "1 drop", "2 drops",
+  "Apply a thin layer", "1 patch", "1 suppository", "1 vial",
+];
+const ROUTES = [
+  "Oral (PO)", "Sublingual (SL)", "Buccal", "Feeding tube (NG/PEG)",
+  "Topical", "Transdermal", "Inhaled", "Intramuscular (IM)",
+  "Intravenous (IV)", "Subcutaneous (SC)", "Rectal", "Vaginal",
+  "Ophthalmic", "Otic", "Intranasal",
+];
+const FREQUENCIES = [
+  { label: "Once daily (OD)", detail: "Every 24 hours" },
+  { label: "Twice daily (BD)", detail: "Every 12 hours" },
+  { label: "Three times daily (TDS)", detail: "Every 8 hours" },
+  { label: "Four times daily (QDS)", detail: "Every 6 hours" },
+  { label: "Every 4 hours (q4h)", detail: "Around the clock" },
+  { label: "Every 6 hours (q6h)", detail: "Around the clock" },
+  { label: "Every 8 hours (q8h)", detail: "Three doses in 24 hours" },
+  { label: "Every 12 hours (q12h)", detail: "Two doses in 24 hours" },
+  { label: "At bedtime (HS)", detail: "Once nightly" },
+  { label: "Before meals (AC)", detail: "Specify meal timing if needed" },
+  { label: "After meals (PC)", detail: "Specify meal timing if needed" },
+  { label: "As needed (PRN)", detail: "Add indication and maximum frequency" },
+  { label: "Once now (STAT)", detail: "Single immediate dose" },
+  { label: "Every other day", detail: "Every 48 hours" },
+  { label: "Once weekly", detail: "Every 7 days" },
 ];
 
-function MedicinePicker({ stock, value, onChange }) {
+function SearchableDirectionPicker({ label, value, options, onChange, placeholder }) {
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
-  const showPrices = localStorage.getItem("roseheal.showMedicinePrices") !== "false";
-  const matches = stock.filter((item) => `${item.drug} ${item.strength}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, expanded ? 200 : 8);
+  const inputId = useId();
+  const listId = useId();
+  const matches = options.filter((option) => {
+    const text = typeof option === "string" ? option : `${option.label} ${option.detail}`;
+    return text.toLowerCase().includes(query.trim().toLowerCase());
+  });
   return (
-    <div className={`medicine-picker ${expanded ? "expanded" : ""}`}>
-      {expanded && <button type="button" className="medicine-picker-backdrop" aria-label="Close full-screen medicine catalogue" onClick={() => setExpanded(false)} />}
-      <div className="medicine-picker-control">
-        <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} placeholder="Search medicine or strength" />
-        <button type="button" className="medicine-picker-expand" aria-label="Expand medicine catalogue" onClick={() => { setExpanded(true); setOpen(true); }}>⛶</button>
+    <div className="direction-picker">
+      <label className="direction-picker-label" htmlFor={inputId}>{label}</label>
+      <div className="direction-picker-control">
+        <input id={inputId} name={label.toLowerCase()} className="in" value={value} aria-expanded={open} aria-controls={listId} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => {
+          if (event.key === "Enter" && open && matches.length) {
+            event.preventDefault();
+            event.stopPropagation();
+            const first = matches[0];
+            onChange(typeof first === "string" ? first : first.label);
+            setQuery("");
+            setOpen(false);
+          }
+        }} placeholder={placeholder} />
+        <button type="button" className="direction-picker-toggle" aria-label={`Browse ${label.toLowerCase()} options`} aria-expanded={open} onClick={() => setOpen((current) => !current)}>⌄</button>
       </div>
-      {open && <div className="medicine-picker-menu" role="listbox">
-        <div className="medicine-picker-head"><span>{expanded ? "Medicine catalogue" : "Available medicines"}</span><small>{matches.length} match{matches.length === 1 ? "" : "es"}</small></div>
-        <div className="medicine-picker-options">
-          {matches.map((item) => {
-            const label = [item.drug, item.strength].filter(Boolean).join(" · ");
-            return <button type="button" role="option" key={item.id} aria-selected={value === label} onClick={() => { onChange(label); setOpen(false); setExpanded(false); }}><span><b>{item.drug}</b>{item.strength && <small>{item.strength}</small>}</span>{showPrices ? <strong>{item.price ? `₦${Number(item.price).toLocaleString()} ` : "--"}</strong> : <strong>--</strong>}</button>;
-          })}
-          {matches.length === 0 && <div className="medicine-picker-empty">No catalogue match. You can still enter a medicine manually.</div>}
-        </div>
+      {open && <div className="direction-picker-options" id={listId} role="listbox" aria-label={`${label} options`}>
+        {matches.map((option) => {
+          const entry = typeof option === "string" ? { label: option } : option;
+          return <button type="button" role="option" key={entry.label} aria-selected={value === entry.label} onClick={() => { onChange(entry.label); setQuery(""); setOpen(false); }}><b>{entry.label}</b>{entry.detail && <small>{entry.detail}</small>}</button>;
+        })}
+        {!matches.length && <div className="medicine-picker-empty">No match. Keep typing to enter a custom {label.toLowerCase()}.</div>}
       </div>}
     </div>
   );
 }
 
-function DirectionPicker({ value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const matches = DOSE_OPTIONS.filter((item) => `${item.label} ${item.detail}`.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 6);
+function DirectionPicker({ item, onChange }) {
+  const summary = [item.dose, item.route, item.frequency, item.note].filter(Boolean).join(" · ");
   return (
-    <div className="direction-picker">
-      <div className="direction-picker-control">
-        <input className="in" value={value} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setOpen(true); }} placeholder="Type dose, route or frequency" />
-        <button type="button" className="direction-picker-toggle" aria-label="Browse dose, route and frequency options" aria-expanded={open} onClick={() => setOpen((current) => !current)}>⌄</button>
+    <div className="prescription-directions">
+      <div className="direction-builder">
+        <SearchableDirectionPicker label="Dose" value={item.dose} options={DOSE_FORMATS} onChange={(value) => onChange("dose", value)} placeholder="Enter clinician-directed dose" />
+        <Field label="Route"><select className="in" value={item.route} onChange={(event) => onChange("route", event.target.value)}><option value="">Choose route</option>{ROUTES.map((route) => <option key={route} value={route}>{route}</option>)}</select></Field>
+        <SearchableDirectionPicker label="Frequency" value={item.frequency} options={FREQUENCIES} onChange={(value) => onChange("frequency", value)} placeholder="Search or choose frequency" />
       </div>
-      {open && <div className="direction-picker-options" role="listbox">
-        {matches.map((item) => <button type="button" role="option" key={item.label} onClick={() => { onChange(item.label); setOpen(false); }}><b>{item.label}</b><small>{item.detail}</small></button>)}
-        {matches.length === 0 && <div className="medicine-picker-empty">No matching templates. Keep typing to enter a custom direction.</div>}
+      <Field label="Additional instructions (optional)"><input className="in" value={item.note} onChange={(event) => onChange("note", event.target.value)} placeholder="For example: take with food" /></Field>
+      <p className="direction-preview">{summary || "Dose, route and frequency will appear here"}</p>
+    </div>
+  );
+}
+
+function MedicinePicker({ stock, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const listId = useId();
+  const showPrices = localStorage.getItem("roseheal.showMedicinePrices") !== "false";
+  const filteredStock = stock.filter((item) => `${item.drug} ${item.strength}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = expanded ? filteredStock : filteredStock.slice(0, 60);
+  return (
+    <div className={`medicine-picker ${expanded ? "expanded" : ""}`}>
+      {expanded && <button type="button" className="medicine-picker-backdrop" aria-label="Close full-screen medicine catalogue" onClick={() => setExpanded(false)} />}
+      <div className="medicine-picker-control">
+        <input className="in" name="medicine-picker" value={value} aria-expanded={open} aria-controls={listId} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => {
+          if (event.key === "Enter" && open && matches.length) {
+            event.preventDefault();
+            event.stopPropagation();
+            const item = matches[0];
+            onChange([item.drug, item.strength].filter(Boolean).join(" · "));
+            setOpen(false);
+            setExpanded(false);
+          }
+        }} placeholder="Search medicine or strength" />
+        <button type="button" className="medicine-picker-expand" aria-label="Browse full medicine catalogue" aria-controls={listId} onClick={() => { setQuery(""); setExpanded(true); setOpen(true); }}>Browse</button>
+      </div>
+      {open && <div className="medicine-picker-menu" id={listId} role="listbox" aria-label="Pharmacy medicine catalogue">
+        <div className="medicine-picker-head"><span>{expanded ? "Medicine catalogue" : "Available medicines"}</span><small>{filteredStock.length} match{filteredStock.length === 1 ? "" : "es"}</small></div>
+        <div className="medicine-picker-options">
+          {matches.map((item) => {
+            const label = [item.drug, item.strength].filter(Boolean).join(" · ");
+            return <button type="button" role="option" key={item.id} aria-selected={value === label} onClick={() => { onChange(label); setQuery(""); setOpen(false); setExpanded(false); }}><span><b>{item.drug}</b>{item.strength && <small>{item.strength}</small>}</span>{showPrices && <strong>{item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</strong>}</button>;
+          })}
+          {!expanded && filteredStock.length > matches.length && <div className="medicine-picker-empty">Showing the first {matches.length}. Search to narrow the list or browse the full catalogue.</div>}
+          {matches.length === 0 && <div className="medicine-picker-empty">{stock.length ? "No catalogue match. You can still enter a medicine manually." : "Your pharmacy has not added catalogue items yet. You can enter a medicine manually."}</div>}
+        </div>
       </div>}
     </div>
   );
@@ -511,26 +584,30 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
   const initialOrder = s.orders.find((order) => order.id === orderId);
   const [patientId, setPatientId] = useState(initialOrder?.patientId || initialPatientId);
   const [caseId, setCaseId] = useState(initialOrder?.patientId ? initialOrder.caseId : "");
-  const [items, setItems] = useState([{ drug: "", how: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
+  const [items, setItems] = useState([{ drug: "", dose: "", route: "", frequency: "", note: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
   const patient = s.patients.find((item) => item.id === patientId);
   const patientCases = s.orders.filter((order) => order.patientId === patientId);
   const selectedCase = patientCases.find((order) => order.caseId === caseId);
-  const completeItems = items.every((item) => item.drug.trim() && item.how.trim());
-  const attachmentOnly = attachments.length > 0 && items.every((item) => !item.drug.trim() && !item.how.trim());
+  const completeItems = items.every((item) => item.drug.trim() && item.dose.trim() && item.route && item.frequency.trim());
+  const attachmentOnly = attachments.length > 0 && items.every((item) => !item.drug.trim() && !item.dose.trim() && !item.route && !item.frequency.trim() && !item.note.trim());
   const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
     e.preventDefault();
     if (sending || !patient || (!completeItems && !attachmentOnly)) return;
     setSending(true);
     try {
-      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items: attachmentOnly ? [] : items, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
+      const prescriptionItems = items.map((item) => ({
+        drug: item.drug.trim(),
+        how: [item.dose.trim(), item.route, item.frequency.trim(), item.note.trim()].filter(Boolean).join(" · "),
+      }));
+      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items: attachmentOnly ? [] : prescriptionItems, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
     } finally {
       setSending(false);
     }
   };
   return (
     <Sheet title="New prescription" onClose={onClose} className="prescription-sheet">
-      <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") (go)(e); }}>
+      <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && !["medicine-picker", "dose", "frequency"].includes(e.target.name)) (go)(e); }}>
         <section className="workflow-section">
           <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION</span><b>Choose patient</b><small>A lab case is optional.</small></div>
           <Field label="Patient"><select className="in" value={patientId} onChange={(event) => { setPatientId(event.target.value); setCaseId(""); }}>
@@ -545,16 +622,16 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
           {selectedCase && selectedCase.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
         </section>
         <section className="workflow-section">
-          <div className="workflow-section-heading"><b>Medication</b><small>Add each medicine with clear instructions.</small></div>
+          <div className="workflow-section-heading"><b>Medication</b><small>Search or browse the pharmacy catalogue. Enter the clinician-selected dose, route and frequency; suggestions are formats, not dosing advice.</small></div>
           <div className="prescription-items">{items.map((it, i) => (
             <div className="prescription-item" key={i}>
               <span className="prescription-item-number">{String(i + 1).padStart(2, "0")}</span>
               <Field label="Medicine and strength"><MedicinePicker stock={s.stock || []} value={it.drug} onChange={(value) => set(i, "drug", value)} /></Field>
-              <Field label="Dose, route and frequency"><DirectionPicker value={it.how} onChange={(value) => set(i, "how", value)} /></Field>
+              <div className="prescription-instructions"><span className="prescription-instructions-label">Dose, route and frequency</span><DirectionPicker item={it} onChange={(key, value) => set(i, key, value)} /></div>
               {items.length > 1 && <button type="button" className="lnk prescription-remove" onClick={() => setItems((current) => current.filter((_, index) => index !== i))}>Remove</button>}
             </div>
           ))}</div>
-          <button type="button" className="btn sm line prescription-add" onClick={() => setItems([...items, { drug: "", how: "" }])}>Add another medicine</button>
+          <button type="button" className="btn sm line prescription-add" onClick={() => setItems([...items, { drug: "", dose: "", route: "", frequency: "", note: "" }])}>Add another medicine</button>
         </section>
         <section className="workflow-section">
           <div className="workflow-section-heading"><b>Supporting files</b><small>Attach a prescription photo or document. You can submit it without retyping the medicines.</small></div>

@@ -3209,12 +3209,17 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   font-size:12px;
   line-height:1.45;
 }
-.lab-test-entry{
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  align-items:end;
-  gap:10px;
-}
+.lab-test-entry{display:block}
+.lab-test-picker-control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+.lab-test-browse{display:flex;align-items:center;justify-content:center;gap:8px;min-width:86px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--ink);font-size:12px;font-weight:650;cursor:pointer}
+.lab-test-browse:hover{border-color:var(--v);background:var(--tint)}
+.lab-test-options{max-height:min(340px,48vh);padding:7px}
+.lab-test-options-heading{position:sticky;top:-7px;z-index:1;display:flex;justify-content:space-between;padding:8px;background:var(--card);color:var(--ink2);font-size:11px}
+.lab-test-options-heading span,.lab-test-option-action{color:var(--v);font-size:11px;font-weight:700}
+.lab-test-options>button{min-height:50px}
+.lab-test-options>button:disabled{opacity:.6;cursor:default}
+.lab-test-options .lab-test-custom{margin-top:5px;border-top:1px solid var(--line);border-bottom:0}
+.lab-test-options .lab-test-option-action{flex:none;padding:5px 8px;border-radius:99px;background:var(--tint)}
 .lab-request-selected-tests{
   display:flex;
   flex-wrap:wrap;
@@ -4087,9 +4092,20 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .workflow-timeline-copy time,.workflow-timeline-copy p{margin:0;color:var(--ink2);font-size:11px;line-height:1.4}
 .workflow-timeline-message{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--v);cursor:pointer}
 .workflow-timeline-message:hover{border-color:var(--v);background:var(--tint)}
+.medicine-picker-control{grid-template-columns:minmax(0,1fr) auto}
+.medicine-picker-expand{width:auto;min-width:74px;padding:0 10px;font-size:12px;font-weight:650}
+.direction-builder{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.15fr);align-items:end;gap:10px}
+.direction-picker-label,.prescription-instructions-label{display:block;margin-bottom:6px;color:var(--ink2);font-size:11px;font-weight:700}
 .direction-picker-control{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:6px}
 .direction-picker-toggle{display:grid;place-items:center;width:42px;min-height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--v);font-size:20px;cursor:pointer}
 .direction-picker-toggle:hover{border-color:var(--v);background:var(--tint)}
+.prescription-directions{display:grid;gap:10px}
+.direction-preview{margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink2);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.direction-picker-options{max-height:280px;overflow:auto}
+.direction-picker-options>button[aria-selected=true]{background:var(--tint);color:var(--v)}
+.direction-picker-options>button:focus-visible,.lab-test-options>button:focus-visible,.medicine-picker-options>button:focus-visible{outline:2px solid var(--v);outline-offset:-2px}
+@media(max-width:820px){.direction-builder{grid-template-columns:repeat(2,minmax(0,1fr))}.direction-builder>.direction-picker:last-child{grid-column:1/-1}}
+@media(max-width:639px){.direction-builder{grid-template-columns:minmax(0,1fr)}.direction-builder>.direction-picker:last-child{grid-column:auto}.lab-test-picker-control{grid-template-columns:minmax(0,1fr) auto}.lab-test-browse{min-width:72px;padding-inline:8px}.prescription-instructions{min-width:0}}
 .sheet-drag-handle{display:none}
 .patient-sex-toggle>div{gap:5px}
 .patient-sex-toggle button{min-height:36px;padding:5px 8px;font-size:13px}

@@ -94,7 +94,14 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
   );
 };
 export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
-export const Journey = ({ n }) => (<div className="jr" style={{ "--p": n / 5 }}>{STEPS.map((x, i) => (<div key={x} className={"js" + (i < n ? " done" : "") + (i === n ? " cur" : "")}><i /><span>{x}</span></div>))}</div>);
+export const Journey = ({ n, steps = STEPS }) => {
+  const count = steps.length;
+  const stage = Math.max(0, Math.min(n, count - 1));
+  const progress = count > 1 ? stage / (count - 1) * (100 - 100 / count) : 0;
+  return <div className="jr" style={{ "--steps": count, "--step-inset": `${50 / count}%`, "--progress-width": `${progress}%` }}>
+    {steps.map((step, index) => <div key={step} className={"js" + (index < stage ? " done" : "") + (index === stage ? " cur" : "")}><i /><span>{step}</span></div>)}
+  </div>;
+};
 export function WorkflowTimeline({ events = [], onMessage, onAddLab, onAddPrescription }) {
   if (!events.length) return null;
   return (
@@ -175,8 +182,84 @@ export function Sheet({ title, onClose, children, className = "" }) {
     portalTarget,
   );
 }
+export function MessageActionable({ own = false, text, onReply, onEdit, onDelete, className = "", children }) {
+  const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const rowRef = useRef(null);
+  const holdRef = useRef(null);
+  const feedbackRef = useRef(null);
+  const clearHold = () => {
+    if (holdRef.current) window.clearTimeout(holdRef.current);
+    holdRef.current = null;
+  };
+  useEffect(() => () => {
+    clearHold();
+    if (feedbackRef.current) window.clearTimeout(feedbackRef.current);
+  }, []);
+  useEffect(() => {
+    if (!open) return undefined;
+    const dismiss = (event) => {
+      if (!rowRef.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+      await navigator.clipboard.writeText(text);
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Could not copy message");
+    }
+    if (feedbackRef.current) window.clearTimeout(feedbackRef.current);
+    feedbackRef.current = window.setTimeout(() => setFeedback(""), 1800);
+  };
+  const run = (action) => {
+    setOpen(false);
+    action?.();
+  };
+  return (
+    <div
+      ref={rowRef}
+      className={`message-row${own ? " own" : ""}${className ? ` ${className}` : ""}`}
+      onTouchStart={(event) => {
+        if (event.target.closest(".message-action-wrap")) return;
+        clearHold();
+        holdRef.current = window.setTimeout(() => setOpen(true), 520);
+      }}
+      onTouchMove={clearHold}
+      onTouchEnd={clearHold}
+      onTouchCancel={clearHold}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setOpen(true);
+      }}
+    >
+      {children}
+      <div className={`message-action-wrap${open ? " open" : ""}`}>
+        <button type="button" className="message-action-trigger" aria-label="Message actions" title="Message actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((current) => !current)}><Icon n="more" s={18} /></button>
+        {open && <div className="message-action-menu" role="menu" aria-label="Message actions">
+          {onReply && <button type="button" role="menuitem" onClick={() => run(() => onReply())}>Reply</button>}
+          <button type="button" role="menuitem" onClick={copy}>Copy text</button>
+          {onEdit && <button type="button" role="menuitem" onClick={() => run(() => onEdit())}>Edit message</button>}
+          {onDelete && <button type="button" role="menuitem" className="message-action-delete" onClick={() => run(() => onDelete())}>Delete message</button>}
+          {feedback && <span className="message-action-feedback" role="status">{feedback}</span>}
+        </div>}
+      </div>
+    </div>
+  );
+}
+
 export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner" }) {
-  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editText, setEditText] = useState(""); const [actionError, setActionError] = useState(""); const end = useRef(null);
+  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editText, setEditText] = useState(""); const [replyTo, setReplyTo] = useState(null); const [actionError, setActionError] = useState(""); const end = useRef(null); const composer = useRef(null);
   const serverMessages = rx.chat.map((message) => messageOverrides[message.id] ? { ...message, ...messageOverrides[message.id] } : message).filter((message) => !deletedIds.has(message.id));
   const combinedMessages = [...new Map([...serverMessages, ...optimisticMessages].map((message) => [message.id, message])).values()];
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [combinedMessages.length, rx.id]);
@@ -185,12 +268,19 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     setMessageOverrides({});
     setDeletedIds(new Set());
     setEditingId(null);
+    setReplyTo(null);
     setActionError("");
   }, [rx.id]);
   const go = async (e) => {
     e.preventDefault();
-    const text = t.trim();
+    const replyText = replyTo ? messageText(replyTo.text) : "";
+    const quote = replyTo ? `↪ ${replyTo.from === me ? "You" : partnerLabel}: ${replyText.slice(0, 360)}${replyText.length > 360 ? "…" : ""}\n\n` : "";
+    const text = `${quote}${t.trim()}`;
     if (!text || sending) return;
+    if (text.length > 4000) {
+      setActionError("Shorten the reply before sending.");
+      return;
+    }
     setSending(true);
     setActionError("");
     if (dispatchType !== "partner-chat") {
@@ -198,6 +288,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
         const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } });
         if (!result) throw new Error("The message could not be sent.");
         setT("");
+        setReplyTo(null);
       } catch (caught) {
         setActionError(caught.message || "The message could not be sent.");
       } finally {
@@ -215,6 +306,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
       setOptimisticMessages((current) => current.map((message) => message.id === tempId
         ? { ...message, id: typeof result === "string" ? result : tempId, pending: false }
         : message));
+      setReplyTo(null);
     } catch (caught) {
       setOptimisticMessages((current) => current.filter((message) => message.id !== tempId));
       setActionError(caught.message || "The message could not be sent.");
@@ -263,27 +355,32 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
           return (
             <Fragment key={m.id || `${m.createdAt || m.at}-${i}`}>
               {day !== previousDay && <div className="date-divider"><span>{day}</span></div>}
-              <div className={"msg" + (m.from === me ? " me" : "")}>
-                {editingId === m.id ? (
-                  <div className="message-edit">
-                    <input className="in" value={editText} onChange={(event) => setEditText(event.target.value)} aria-label="Edit message" />
-                    <button type="button" className="btn sm" disabled={!editText.trim()} onClick={() => saveEdit(m.id)}>Save</button>
-                    <button type="button" className="lnk" onClick={() => setEditingId(null)}>Cancel</button>
-                  </div>
-                ) : <span className="msg-body">{messageText(m.text)}</span>}
-                <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
-                {dispatchType === "partner-chat" && m.from === me && editingId !== m.id && (
-                  <div className="message-actions"><button type="button" onClick={() => { setEditingId(m.id); setEditText(m.text); }}>Edit</button><button type="button" onClick={() => deleteMessage(m.id)}>Delete</button></div>
-                )}
-              </div>
+              <MessageActionable
+                own={m.from === me}
+                text={messageText(m.text)}
+                onReply={() => { setReplyTo(m); composer.current?.focus(); }}
+                onEdit={dispatchType === "partner-chat" && m.from === me ? () => { setEditingId(m.id); setEditText(m.text); } : undefined}
+                onDelete={dispatchType === "partner-chat" && m.from === me ? () => deleteMessage(m.id) : undefined}
+              >
+                <div className={"msg" + (m.from === me ? " me" : "")}>
+                  {editingId === m.id ? (
+                    <div className="message-edit">
+                      <input className="in" value={editText} onChange={(event) => setEditText(event.target.value)} aria-label="Edit message" />
+                      <div className="message-edit-actions"><button type="button" className="btn sm" disabled={!editText.trim()} onClick={() => saveEdit(m.id)}>Save</button><button type="button" className="btn sm line" onClick={() => setEditingId(null)}>Cancel</button></div>
+                    </div>
+                  ) : <span className="msg-body">{messageText(m.text)}</span>}
+                  <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
+                </div>
+              </MessageActionable>
             </Fragment>
           );
         })}
         <div ref={end} />
       </div>
       {actionError && <p className="chat-action-error" role="alert">{actionError}</p>}
+      {replyTo && <div className="chat-reply-context"><span><b>Replying to {replyTo.from === me ? "your message" : partnerLabel}</b><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>×</button></span><p>{messageText(replyTo.text)}</p></div>}
       <form className="chat-compose" onSubmit={go}>
-        <input className="in" value={t} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
+        <input ref={composer} className="in" value={t} maxLength={replyTo ? 3600 : 4000} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
         <button type="submit" className="btn send-btn" disabled={!t.trim() || sending} aria-label="Send message"><Icon n="send" s={18} /><span>{sending ? "Sending…" : "Send"}</span></button>
       </form>
     </div>
@@ -295,24 +392,9 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   const [query, setQuery] = useState("");
   const conversations = sourceConversations.filter((r) => `${r.patient} ${r.context || r.items?.map((item) => item.drug).join(" ") || ""}`.toLowerCase().includes(query.toLowerCase()));
   const partner = cur?.partnerName || (me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor");
-  const storageKey = `carelink.messages.last.${me}`;
-  const restoredSelectionRef = useRef(false);
-  useEffect(() => {
-    if (restoredSelectionRef.current) return;
-    restoredSelectionRef.current = true;
-    if (sel === null && window.innerWidth < 1024) {
-      const remembered = window.localStorage.getItem(storageKey);
-      if (remembered && sourceConversations.some((item) => item.id === remembered)) setSel(remembered);
-    }
-  }, [sel, setSel, sourceConversations, storageKey]);
-  const selectConversation = (id) => {
-    window.localStorage.setItem(storageKey, id);
-    setSel(id);
-  };
-  const closeConversation = () => {
-    restoredSelectionRef.current = true;
-    setSel(null);
-  };
+  const partnerRoleLabel = cur?.partnerRole === "lab" ? "Laboratory" : cur?.partnerRole === "pharmacy" ? "Pharmacy" : cur?.partnerRole === "support" ? "RoseHeal Support" : "Doctor";
+  const selectConversation = (id) => setSel(id);
+  const closeConversation = () => setSel(null);
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
@@ -328,7 +410,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
       </aside>
       <section className="cv" aria-label={cur ? `Conversation with ${cur.patient}` : "Conversation"}>
         {cur ? (<>
-          <div className="cvh"><button className="ic back" onClick={closeConversation} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.patient} /><div className="contact-heading"><b>{cur.patient}</b><div className="muted">Care team · {partner}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
+          <div className="cvh"><button className="ic back" onClick={closeConversation} aria-label="Back to conversations"><Icon n="back" /></button><Avatar name={cur.partnerName || cur.patient} /><div className="contact-heading"><b>{cur.partnerName || cur.patient}</b><div className="muted">Care team · {partnerRoleLabel}</div></div>{cur.status && <span className={"st" + (cur.status === "dispensed" ? " ok" : cur.status === "substitute" ? " warn" : "")}>{RX_STATUS[cur.status]}</span>}</div>
           {cur.items?.length > 0 && <div className="rx-context"><span className="context-icon"><Icon n="pill" s={18} /></span><div className="context-copy"><span className="eyebrow">PRESCRIPTION CONTEXT</span><b>{cur.items.map((item) => item.drug).join(", ")}</b><span className="muted">{cur.items.map((item) => item.how).join(" · ")}</span></div><span className="context-link">{cur.interim ? "Interim" : "Care plan"}</span></div>}
           <Chat rx={cur} me={me} dispatch={dispatch} dispatchType={cur.dispatchType || "chat"} partnerLabel={cur.partnerName || partner} />
         </>) : (<div className="blank"><span className="ibx"><Icon n="chat" s={26} /></span><b>Choose a conversation</b><span className="muted">Patient and prescription updates will appear here.</span></div>)}

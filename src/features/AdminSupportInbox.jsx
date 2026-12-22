@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "../components/ui.jsx";
+import { Icon, MessageActionable } from "../components/ui.jsx";
 
 function roleLabel(role) {
   if (role === "doctor") return "Doctor";
@@ -46,6 +46,7 @@ export default function AdminSupportInbox({ client, user }) {
   const [conversationError, setConversationError] = useState("");
   const [realtimeError, setRealtimeError] = useState("");
   const selectedIdRef = useRef(null);
+  const replyInputRef = useRef(null);
   const messageEndRef = useRef(null);
 
   const loadThreads = useCallback(async (silent = false) => {
@@ -263,15 +264,36 @@ export default function AdminSupportInbox({ client, user }) {
               {messagesLoading && !messages.length
                 ? <p className="admin-support-empty">Loading messages…</p>
                 : messages.map((message) => (
-                  <article key={message.message_id} className={`admin-support-message${message.is_admin ? " from-admin" : ""}`}>
-                    <span className="admin-support-message-sender">
-                      {message.is_admin
+                  <MessageActionable
+                    key={message.message_id}
+                    own={message.is_admin}
+                    text={message.body}
+                    className="admin-support-message-row"
+                    onReply={() => {
+                      const sender = message.is_admin
                         ? message.sender_id === user?.id ? "You" : `RoseHeal Support · ${message.sender_name}`
-                        : message.sender_name}
-                    </span>
-                    <p>{message.body}</p>
-                    <time>{formatMessageTime(message.created_at)}</time>
-                  </article>
+                        : message.sender_name;
+                      const quoted = String(message.body || "");
+                      const excerpt = `${quoted.slice(0, 360)}${quoted.length > 360 ? "…" : ""}`;
+                      const reply = `↪ ${sender}: ${excerpt}\n`;
+                      setDraft((current) => {
+                        const existing = current.trim();
+                        const separator = existing ? "\n\n" : "";
+                        return `${existing}${separator}${reply.slice(0, Math.max(0, 4000 - existing.length - separator.length))}`;
+                      });
+                      replyInputRef.current?.focus();
+                    }}
+                  >
+                    <article className={`admin-support-message${message.is_admin ? " from-admin" : ""}`}>
+                      <span className="admin-support-message-sender">
+                        {message.is_admin
+                          ? message.sender_id === user?.id ? "You" : `RoseHeal Support · ${message.sender_name}`
+                          : message.sender_name}
+                      </span>
+                      <p>{message.body}</p>
+                      <time>{formatMessageTime(message.created_at)}</time>
+                    </article>
+                  </MessageActionable>
                 ))}
               {!messagesLoading && !messages.length && <p className="admin-support-empty">Start the conversation with a reply.</p>}
               <div ref={messageEndRef} />
@@ -280,6 +302,7 @@ export default function AdminSupportInbox({ client, user }) {
             <form className="admin-support-reply" onSubmit={sendReply}>
               <label className="sr-only" htmlFor="admin-support-reply">Write a reply</label>
               <textarea
+                ref={replyInputRef}
                 id="admin-support-reply"
                 value={draft}
                 maxLength={4000}

@@ -210,13 +210,49 @@ textarea.in{resize:vertical;min-height:80px}.lbl{display:block;font-size:14px;fo
 .premium-toggle.compact>span{width:16px;height:16px}
 .premium-toggle.compact.on>span{transform:translateX(16px)}
 .premium-toggle:disabled{opacity:.55;cursor:not-allowed}
-.message-edit{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.message-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
 .message-edit .in{min-height:34px;padding:7px 9px}
 .message-edit .btn{min-height:34px;padding:7px 10px}
-.message-edit .lnk{margin:0;padding:6px}
-.message-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
-.message-actions button{border:0;background:transparent;color:color-mix(in srgb,var(--ink2) 82%,transparent);font-size:10px;font-weight:650;cursor:pointer}
-.message-actions button:hover{color:var(--v)}
+.message-edit-actions{display:flex;justify-content:flex-end;gap:6px}
+.message-row{position:relative;display:flex;align-items:flex-start;gap:6px;width:100%;min-width:0;user-select:text}
+.message-row.own{justify-content:flex-end}
+.message-action-wrap{position:relative;z-index:5;order:1;flex:none;width:30px;height:30px;margin-top:5px;opacity:0;visibility:hidden;transition:opacity .14s,visibility .14s}
+.message-row.own .message-action-wrap{order:-1}
+.message-row:hover .message-action-wrap,.message-row:focus-within .message-action-wrap,.message-action-wrap.open{opacity:1;visibility:visible}
+.message-action-trigger{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid var(--line,var(--admin-line,#ddd));border-radius:10px;background:var(--card,var(--admin-card,#fff));color:var(--ink,var(--admin-ink,#333));box-shadow:0 4px 12px -8px rgba(0,0,0,.4);cursor:pointer}
+.message-action-trigger:hover,.message-action-trigger[aria-expanded=true]{border-color:color-mix(in srgb,var(--v,var(--admin-violet,#765ce9)) 35%,var(--line,var(--admin-line,#ddd)));color:var(--v,var(--admin-violet,#765ce9))}
+.message-action-menu{position:absolute;top:50%;right:auto;left:calc(100% + 6px);display:grid;min-width:148px;padding:5px;border:1px solid var(--line,var(--admin-line,#ddd));border-radius:12px;background:var(--card,var(--admin-card,#fff));box-shadow:0 14px 34px -18px rgba(0,0,0,.55);transform:translateY(-50%)}
+.message-row.own .message-action-menu{right:calc(100% + 6px);left:auto}
+.message-action-menu button{width:100%;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink,var(--admin-ink,#333));font:inherit;font-size:12px;text-align:left;white-space:nowrap;cursor:pointer}
+.message-action-menu button:hover{background:var(--bg2,var(--admin-canvas,#f5f6fb))}
+.message-action-menu button.message-action-delete{color:var(--bad,#d6465e)}
+.message-action-feedback{padding:6px 10px;border-top:1px solid var(--line,var(--admin-line,#ddd));color:var(--ink2,var(--admin-muted,#666));font-size:11px}
+.message-row .msg{max-width:min(78%,520px)}
+.message-row .msg-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.message-row .msg.me{margin-left:auto}
+.chat-reply-context{display:grid;gap:4px;padding:8px 14px;border-top:1px solid var(--line);background:var(--bg2)}
+.chat-reply-context>span{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--v);font-size:11px}
+.chat-reply-context>span button{width:25px;height:25px;border:0;border-radius:8px;background:transparent;color:var(--ink2);font-size:20px;line-height:1;cursor:pointer}
+.chat-reply-context p{display:-webkit-box;overflow:hidden;margin:0;color:var(--ink2);font-size:11px;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.chat-compose{display:flex;align-items:center;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.chat-compose .in{min-width:0;min-height:40px}
+.chat-compose .send-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 12px;flex:none}
+.admin-support-message-row{gap:6px}
+.admin-support-message-row .message-action-trigger{border-color:var(--admin-line);background:var(--admin-card);color:var(--admin-ink)}
+.admin-support-message-row .message-action-trigger:hover,.admin-support-message-row .message-action-trigger[aria-expanded=true]{border-color:color-mix(in srgb,var(--admin-violet) 38%,var(--admin-line));color:var(--admin-violet)}
+.admin-support-message-row .message-action-menu{border-color:var(--admin-line);background:var(--admin-card)}
+.admin-support-message-row .message-action-menu button{color:var(--admin-ink)}
+.admin-support-message-row .message-action-menu button:hover{background:var(--admin-canvas)}
+.admin-support-message-row .message-action-feedback{border-color:var(--admin-line);color:var(--admin-muted)}
+.admin-support-message-row .admin-support-message{max-width:min(82%,620px)}
+.admin-support-message-row.own .admin-support-message{margin-left:auto}
+.admin-support-message-row .admin-support-message.from-admin{align-self:auto}
+@media(hover:hover){
+  .message-row:hover .message-action-wrap,.message-action-wrap:focus-within{opacity:1;visibility:visible}
+}
+@media(hover:none){
+  .message-action-wrap{opacity:.7;visibility:visible}
+}
 .chat-action-error{margin:0;padding:8px 12px;border-top:1px solid color-mix(in srgb,var(--bad) 24%,transparent);background:color-mix(in srgb,var(--bad) 7%,var(--card));color:var(--bad);font-size:11px}
 .urgent-toggle{margin-top:16px;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
 .menu button{display:flex;align-items:center;gap:12px;background:none;border:0;text-align:left;padding:12px 14px;border-radius:10px;cursor:pointer}.menu .out{color:var(--bad)}.menu .out:hover{background:color-mix(in srgb,var(--bad) 12%,transparent)}.mh{display:flex;gap:12px;align-items:center;padding:10px 12px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}.mh small{display:block;color:var(--ink2);font-size:12px}.menu button:hover{background:var(--tint)}.ov{position:fixed;inset:0;z-index:35}
@@ -235,8 +271,8 @@ h2.sec{font-size:24px;margin:36px 0 14px}
 .lr{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:16px 20px}
 .cs{display:block;width:100%;text-align:left;padding:18px 20px 22px;cursor:pointer}.cs:hover{border-color:var(--v);box-shadow:0 0 0 4px var(--tint)}.cs:hover .nm{color:var(--v)}
 .cs-head{display:flex;align-items:flex-start;gap:14px}.cs-info{flex:1;min-width:0}.nm{font-weight:600;transition:color .15s}.cs-age{display:block;margin-top:1px}.cs-tests{display:block;margin-top:6px;overflow-wrap:anywhere}.cs-status{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.cs-status .st{margin:0}
-.jr{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:18px}
-.jr:before,.jr:after{content:"";position:absolute;top:5.5px;left:calc(100% / 12);height:3px;border-radius:3px}.jr:before{right:calc(100% / 12);background:var(--line2)}.jr:after{width:calc((100% - 100% / 6) * var(--p));background:var(--grad)}
+.jr{position:relative;display:grid;grid-template-columns:repeat(var(--steps),minmax(0,1fr));margin-top:18px}
+.jr:before,.jr:after{content:"";position:absolute;top:5.5px;left:var(--step-inset);height:3px;border-radius:3px}.jr:before{right:var(--step-inset);background:var(--line2)}.jr:after{width:var(--progress-width);background:var(--grad)}
 .js{display:grid;justify-items:center;gap:7px;font-size:12px;color:var(--ink2);position:relative;z-index:1;white-space:nowrap}
 .js i{width:14px;height:14px;border-radius:50%;background:var(--card);border:2px solid var(--line2)}.js.done i{background:var(--v);border-color:var(--v)}
 .js.cur i{border-color:var(--v);box-shadow:0 0 0 5px color-mix(in srgb,var(--v) 22%,transparent)}.js.cur{color:var(--ink);font-weight:600}
@@ -4066,6 +4102,62 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .admin-support-reply .btn{width:100%}
 }
 .admin-app[data-theme=dark] .admin-support-avatar.role-lab{color:#69ddc0}
+.workflow-tab-count{transform:translate(2px,-4px)}
+.patient-timeline-rx{gap:7px;padding:10px;border-radius:11px}
+.patient-timeline-branch{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px!important}
+.patient-timeline-branch .eyebrow{grid-column:1/-1;color:var(--v)!important;font-size:9px!important;letter-spacing:.08em}
+.patient-timeline-branch>b{font-size:12px}
+.patient-timeline-branch>.st{grid-column:2;grid-row:2;white-space:nowrap}
+.patient-timeline-rx>.jr{margin-top:8px}
+.patient-timeline-rx>.jr .js{font-size:10px}
+.patient-timeline-rx>.workflow-timeline{margin-top:2px}
+.admin-support-heading{padding:14px 16px}
+.admin-support-inbox{border-radius:16px}
+.admin-support-reply{gap:7px;padding:10px 12px}
+.admin-support-reply textarea{min-height:54px;padding:8px 10px}
+.admin-support-reply-footer{align-items:center}
+.admin-support-reply-footer small{max-width:48ch}
+.admin-support-reply .btn{min-height:36px;padding:7px 11px}
+.admin-support-message-row{flex:none}
+.message-action-trigger:focus-visible,.message-action-menu button:focus-visible,.chat-reply-context button:focus-visible{outline:2px solid var(--v,var(--admin-violet,#765ce9));outline-offset:2px}
+.cl .chat-compose{gap:8px;padding:9px 12px max(9px,env(safe-area-inset-bottom))}
+.cl .chat-compose .in{min-height:42px}
+.cl .chat-compose .send-btn{min-height:40px;padding:6px 11px}
+@media(max-width:1023px){
+  .cl .page:has(>.m2){padding:0}
+  .cl .m2{position:fixed;inset:0;z-index:550;display:grid;grid-template-columns:minmax(0,1fr);width:100%;height:100dvh;min-height:0;margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:hidden;border:0;border-radius:0;background:var(--bg)}
+  .cl .m2 .tl{display:flex;min-width:0;min-height:0;height:100%;flex-direction:column;border-right:0}
+  .cl .m2 .thread-list{flex:1;min-height:0;overflow:auto}
+  .cl .m2:not(.open) .cv{display:none}
+  .cl .m2.open .tl{display:none}
+  .cl .m2.open .cv{position:absolute;inset:0;z-index:1;display:flex;width:100%;height:100%;min-height:0;padding:0;overflow:hidden;border:0;border-radius:0}
+  .cl .m2.open .cvh{position:sticky;top:0;z-index:2;flex:none;padding-top:max(12px,env(safe-area-inset-top))}
+  .cl .m2.open .back{display:grid}
+  .cl .m2.open .msgs{flex:1;min-height:0;overflow-y:auto}
+  .cl .m2.open .chat-compose{flex:none;padding-bottom:max(9px,env(safe-area-inset-bottom))}
+  .admin-support-inbox{display:block;height:calc(100dvh - 220px);min-height:380px;max-height:none}
+  .admin-support-inbox:not(.has-selection) .admin-support-conversation{display:none}
+  .admin-support-inbox.has-selection{position:fixed;inset:0;z-index:550;width:100%;height:100dvh;min-height:0;margin:0;border:0;border-radius:0}
+  .admin-support-inbox.has-selection .admin-support-threads{display:none}
+  .admin-support-inbox.has-selection .admin-support-conversation{display:flex;width:100%;height:100%;padding-top:env(safe-area-inset-top)}
+  .admin-support-inbox.has-selection .admin-support-back{display:grid}
+  .admin-support-reply{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}
+@media(max-width:639px){
+  .cl .chat-compose .send-btn{width:42px;padding:6px}
+  .cl .chat-compose .send-btn>span{display:none}
+  .admin-support-heading{gap:10px}
+  .admin-support-inbox:not(.has-selection){height:calc(100dvh - 270px)}
+  .admin-support-message-row .admin-support-message{max-width:min(76vw,620px)}
+  .patient-timeline-branch{grid-template-columns:minmax(0,1fr)}
+  .patient-timeline-branch>.st{grid-column:1;grid-row:auto;justify-self:start}
+}
+@media(hover:none){
+  .message-action-wrap{opacity:.68;visibility:visible}
+}
+@media(prefers-reduced-motion:reduce){
+  .message-action-wrap{transition:none}
+}
 .admin-app[data-theme=dark] .admin-support-avatar.role-pharmacy{color:#ffd184}
 
 .request-toolbar,.prescription-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:12px}.request-toolbar .seg{width:min(420px,100%)}.request-toolbar-action,.prescription-toolbar-action{min-width:132px}.section-toolbar-title{color:var(--ink2);font-size:13px;font-weight:700}.workflow-request-card,.workflow-prescription-card,.lab-workflow-card,.pharmacy-workflow-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;margin-bottom:10px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 8px 22px -20px rgba(27,38,74,.45)}.workflow-request-main,.workflow-prescription-main{min-width:0}.workflow-request-person,.workflow-prescription-person,.lab-workflow-person,.pharmacy-workflow-person{display:flex;align-items:center;gap:10px}.workflow-request-person>div,.workflow-prescription-person>div,.lab-workflow-person>div,.pharmacy-workflow-person>div{display:grid;gap:2px;min-width:0}.workflow-request-person b,.workflow-prescription-person b,.lab-workflow-person b,.pharmacy-workflow-person b{font-size:15px}.workflow-request-person .eyebrow,.workflow-prescription-person .eyebrow,.lab-workflow-person .eyebrow,.pharmacy-workflow-person .eyebrow{margin:0}.workflow-request-tests{margin:11px 0 9px;color:var(--ink);font-size:13px}.workflow-request-codes{display:flex;gap:8px;flex-wrap:wrap}.workflow-request-codes>span{display:grid;gap:3px}.workflow-request-codes small{color:var(--ink2);font-size:9px;font-weight:700;text-transform:uppercase}.workflow-request-codes .code{min-width:118px}.workflow-request-side,.workflow-prescription-side{display:grid;justify-items:end;gap:8px;min-width:132px}.workflow-request-statuses{display:flex;justify-content:flex-end;gap:6px}.workflow-request-card .st,.workflow-prescription-card .st,.lab-workflow-card .st,.pharmacy-workflow-card .st{margin:0}.workflow-prescription-person small,.pharmacy-workflow-person small{color:var(--ink2);font-size:11px}.workflow-medicine-list,.pharmacy-medicine-list{display:grid;gap:6px;margin-top:10px}.workflow-medicine-list>div,.pharmacy-medicine-list>div{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:start;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}.workflow-medicine-list>div>span,.pharmacy-medicine-list>div>span{color:var(--ink2);font-size:10px;font-weight:800}.workflow-medicine-list b,.workflow-medicine-list small,.pharmacy-medicine-list b,.pharmacy-medicine-list small{display:block}.workflow-medicine-list small,.pharmacy-medicine-list small{margin-top:2px;color:var(--ink2);font-size:12px}.workflow-prescription-note{margin:8px 0 0;color:var(--ink2);font-size:12px}.lab-workflow-card-head,.pharmacy-workflow-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.lab-workflow-card-head{grid-column:1/-1}.lab-workflow-card .lab-workflow-tests{grid-column:1/-1}.lab-workflow-card{grid-template-columns:minmax(0,1fr)}.lab-workflow-tests{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}.lab-workflow-tests p{margin:5px 0 0;font-size:13px}.lab-workflow-card .cd-note{grid-column:1/-1}.lab-workflow-card .acts{grid-column:1/-1}.pharmacy-workflow-card{grid-template-columns:minmax(0,1fr)}.pharmacy-workflow-card .rx-actions{margin-top:12px}.pharmacy-workflow-card .note{margin:8px 0 0}

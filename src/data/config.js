@@ -44,11 +44,13 @@ export const P = {
   chart: "M4 20V10M10 20V4M16 20v-7M22 20V7",
   user: "M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8", swap: "M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7", logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9", plus: "M12 5v14M5 12h14", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-5-5", back: "M15 5l-7 7 7 7", x: "M6 6l12 12M18 6L6 18", send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
   steth: "M6 3v6a4 4 0 0 0 8 0V3M10 13v2a5 5 0 0 0 10 0v-1M20 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4", shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 
 export const AUTH = ["Google", "Apple", "Microsoft"];
 
-export const STEPS = ["Requested", "At lab", "Processing", "Results", "Prescribed", "Dispensed"];
+export const STEPS = ["Requested", "Accepted", "Processing", "Results ready"];
+export const RX_STEPS = ["New request", "Accepted", "In progress", "Dispensed"];
 export const STATUS = { sent: "Awaiting lab review", accepted: "Accepted by lab", rejected: "Declined by lab", verified: "Patient verified", processing: "Processing", ready: "Results ready" };
 export const RX_STATUS = { sent: "New request", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed" };
 export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -67,9 +69,7 @@ export const rand = (set, n) => {
 };
 export const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const naira = (n) => "₦" + Number(n || 0).toLocaleString();
-export const stageOf = (o, s) => {
-  const prescriptions = s.rx.filter((item) => item.orderId === o.id);
-  if (prescriptions.some((item) => item.status === "dispensed")) return 5;
-  if (prescriptions.some((item) => ["sent", "accepted", "processing", "substitute"].includes(item.status))) return 4;
+export const stageOf = (o) => {
   return { sent: 0, accepted: 1, rejected: 0, verified: 1, processing: 2, ready: 3 }[o.status] ?? 0;
 };
+export const rxStageOf = (status) => ({ sent: 0, accepted: 1, processing: 2, substitute: 2, rejected: 1, dispensed: 3 })[status] ?? 0;

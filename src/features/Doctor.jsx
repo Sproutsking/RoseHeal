@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ALNUM, now, rand, RX_STATUS, STATUS, STEPS, stageOf } from "../data/config.js";
+import { ALNUM, now, rand, RX_STATUS, RX_STEPS, STATUS, STEPS, rxStageOf, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
@@ -30,7 +30,7 @@ function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = f
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   const patient = s.patients.find((item) => item.id === o.patientId);
-  return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{STEPS[n]}</span></div><Journey n={n} /></button>);
+  return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{o.status === "rejected" ? STATUS[o.status] : STEPS[n]}</span></div>{o.status !== "rejected" && <Journey n={n} />}</button>);
 }
 function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPatientId = "" }) {
   const initialPatient = s.patients.find((patient) => patient.id === initialPatientId) || null;
@@ -421,19 +421,20 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
               <i className="patient-timeline-chevron" aria-hidden="true" />
             </summary>
             <div className="patient-timeline-details">
-              <Journey n={stageOf(entry.order, workspace)} />
+              {entry.order.status !== "rejected" && <Journey n={stageOf(entry.order, workspace)} />}
               {entry.order.notes && <p>{entry.order.notes}</p>}
               {entry.order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
               <AttachmentList attachments={entry.order.attachments} />
-              <WorkflowTimeline events={entry.order.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id)} onMessage={() => onMessage("lab", entry.order.labOrganizationId)} />
+              <WorkflowTimeline events={entry.order.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, entry.order.id)} onMessage={() => onMessage("lab", entry.order.labOrganizationId)} />
               {relatedHealth(entry.order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
-                <span className="eyebrow">PRESCRIPTION · {RX_STATUS[prescription.status]}</span>
+                <div className="patient-timeline-branch"><span className="eyebrow">LINKED PRESCRIPTION</span><b>{prescription.interim ? "Started while lab results were pending" : "Started from this care history"}</b><span className={"st" + (prescription.status === "dispensed" ? " ok" : "")}>{RX_STATUS[prescription.status]}</span></div>
+                {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
                 {prescription.items.length
                   ? prescription.items.map((item, itemIndex) => <div key={`${prescription.id}-${itemIndex}`}><b>{item.drug}</b><span>{item.how}</span></div>)
                   : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
                 {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
                 <AttachmentList attachments={prescription.attachments} />
-                <WorkflowTimeline events={prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id)} onMessage={() => onMessage("pharmacy", prescription.pharmacyOrganizationId)} />
+                <WorkflowTimeline events={prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, prescription.orderId)} onMessage={() => onMessage("pharmacy", prescription.pharmacyOrganizationId)} />
               </div>)}
             </div>
           </details>
@@ -447,12 +448,13 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
             <div className="patient-timeline-details">
               <div className="patient-timeline-rx">
                 <span className="eyebrow">PRESCRIPTION</span>
+                {entry.prescription.status !== "rejected" && <Journey n={rxStageOf(entry.prescription.status)} steps={RX_STEPS} />}
                 {entry.prescription.items.length
                   ? entry.prescription.items.map((item, itemIndex) => <div key={`${entry.id}-${itemIndex}`}><b>{item.drug}</b><span>{item.how}</span></div>)
                   : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
                 {entry.prescription.note && <p>{entry.prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {entry.prescription.note}</p>}
                 <AttachmentList attachments={entry.prescription.attachments} />
-                <WorkflowTimeline events={entry.prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id)} onMessage={() => onMessage("pharmacy", entry.prescription.pharmacyOrganizationId)} />
+                <WorkflowTimeline events={entry.prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, entry.prescription.orderId)} onMessage={() => onMessage("pharmacy", entry.prescription.pharmacyOrganizationId)} />
               </div>
             </div>
           </details>
@@ -649,7 +651,7 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
     <Sheet title={o.patient} onClose={onClose}>
       <p className="sub">{o.age && o.age + " years · "}requested {o.at}</p>
       <div className="acts"><span className="code">{o.orderCode}</span><span className="code">{o.patientCode}</span></div>
-      <Journey n={stageOf(o, s)} />
+      {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
       <h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Tests</h2>
       {o.results ? <div className="res">{o.results.map((r) => (<Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>))}</div> : <p className="muted">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
@@ -660,6 +662,7 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
         {rx.map((r) => (
           <div key={r.id} className="lr">
             <div>
+              {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
               {r.items.length
                 ? r.items.map((item, index) => <div key={index}><b>{item.drug}</b><div className="muted">{item.how}</div></div>)
                 : <p className="note">Handwritten prescription attached.</p>}
@@ -777,11 +780,19 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
             </summary>
             <div className="workflow-request-details">
               <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
-              <Journey n={stageOf(o, s)} />
+              {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
               {o.notes && <p className="workflow-request-notes">{o.notes}</p>}
               {o.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
               <AttachmentList attachments={o.attachments} />
               <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? () => setSheet({ k: "new", patientId: o.patientId }) : undefined} onAddPrescription={o.patientId ? () => setSheet({ k: "rx", patientId: o.patientId, id: o.id }) : undefined} onMessage={() => chat(o.id, "lab", o.labOrganizationId)} />
+              {s.rx.filter((prescription) => prescription.orderId === o.id).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
+                <div className="patient-timeline-branch"><span className="eyebrow">LINKED PRESCRIPTION</span><b>{prescription.interim ? "Started while lab results were pending" : "Started from this care history"}</b><span className={"st" + (prescription.status === "dispensed" ? " ok" : "")}>{RX_STATUS[prescription.status]}</span></div>
+                {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
+                {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
+                {!prescription.items.length && <p className="note">Handwritten prescription attached for pharmacy review.</p>}
+                <AttachmentList attachments={prescription.attachments} />
+                <WorkflowTimeline events={prescription.timeline} onMessage={() => chat(prescription.id, "pharmacy", prescription.pharmacyOrganizationId)} />
+              </div>)}
               <button type="button" className="btn sm line" onClick={() => setSheet({ k: "case", id: o.id })}>Open full request</button>
             </div>
           </details>
@@ -794,6 +805,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
           <article key={r.id} className="workflow-prescription-card">
             <div className="workflow-prescription-main">
               <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
+              {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
               {r.items.length
                 ? <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
                 : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
@@ -812,7 +824,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
       {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} initialPatientId={sheet.patientId} />}
       {sheet?.k === "patient-new" && <NewPatient s={s} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} onExisting={(patient) => setSheet({ k: "patient", id: patient.id })} actionError={actionError} />}
-      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} workspace={s} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId) => setSheet({ k: "rx", patientId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}
+      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} workspace={s} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}
       {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} patientId={sheet.patientId} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} onNewLab={() => setSheet({ k: "new", patientId: caseO.patientId })} onNewPrescription={() => setSheet({ k: "rx", patientId: caseO.patientId, id: caseO.id })} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
     </>

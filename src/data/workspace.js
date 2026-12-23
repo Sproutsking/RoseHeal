@@ -400,6 +400,17 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   return { orders, rx, stock, catalogue, patients, conversations };
 }
 
+export function workflowCommentQuote(role, action) {
+  const comment = role === "lab" && action.type === "order:review" && !action.accept
+    ? action.reason?.trim()
+    : role === "pharmacy" && action.type === "rx~" && ["rejected", "substitute"].includes(action.patch?.status)
+      ? action.patch.note?.trim()
+      : "";
+  if (!comment) return null;
+  const sender = role === "lab" ? "Laboratory" : "Pharmacy";
+  return `“${comment}”\n\n— ${sender} workflow update`;
+}
+
 export async function persistAction(client, action, { role, userId, organizationId }) {
   switch (action.type) {
     case "partner:availability": {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
-import { loadWorkspace, persistAction } from "./data/workspace.js";
+import { loadWorkspace, persistAction, workflowCommentQuote } from "./data/workspace.js";
 import { Profile, Shell } from "./components/Shell.jsx";
 import AuthFlow from "./features/AuthFlow.jsx";
 import MfaChallenge from "./features/MfaChallenge.jsx";
@@ -677,8 +677,39 @@ export default function App() {
         userId: sessionUser.id,
         organizationId: profile.organization_id,
       });
+      let quoteDeliveryError = "";
+      const workflowQuote = workflowCommentQuote(profile.role, action);
+      if (workflowQuote) {
+        const doctorConversation = workspace.conversations?.find((conversation) => conversation.partnerRole === "doctor");
+        if (!doctorConversation) {
+          quoteDeliveryError = "The doctor conversation is unavailable.";
+        } else {
+          try {
+            await persistAction(client, {
+              type: "partner-chat",
+              id: doctorConversation.id,
+              msg: { text: workflowQuote },
+            }, {
+              role: profile.role,
+              userId: sessionUser.id,
+              organizationId: profile.organization_id,
+            });
+          } catch (quoteError) {
+            quoteDeliveryError = getErrorMessage(quoteError);
+          }
+        }
+      }
       if (action.type !== "partner:availability") scheduleWorkspaceRefresh();
       if (action.type !== "partner:availability") {
+        if (quoteDeliveryError) {
+          setFeedback({
+            type: "error",
+            title: "Update saved; chat quote not sent",
+            message: quoteDeliveryError,
+          });
+          feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 5200);
+          return result ?? true;
+        }
         const messages = {
           "order+": ["Lab request sent", "The laboratory has received the request."],
           "rx+": ["Prescription sent", "The pharmacy has received the prescription."],

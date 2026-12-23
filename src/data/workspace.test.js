@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadWorkspace, persistAction } from "./workspace.js";
+import { loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
 
 function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
@@ -610,6 +610,25 @@ test("routes lab verification, processing, and result release through workflow R
     { name: "advance_lab_request", args: { p_request_id: "request-1" } },
     { name: "release_lab_results_with_spend", args: { request_id: "request-1", result_rows: [{ test_name: "CBC", value: "Normal" }], p_amount_ngn: 12000 } },
   ]);
+});
+
+test("quotes lab decline reasons and pharmacy comments into workflow chat", () => {
+  assert.equal(
+    workflowCommentQuote("lab", { type: "order:review", accept: false, reason: "  Sample could not be processed.  " }),
+    "“Sample could not be processed.”\n\n— Laboratory workflow update",
+  );
+  assert.equal(
+    workflowCommentQuote("pharmacy", { type: "rx~", patch: { status: "substitute", note: "Alternative unavailable" } }),
+    "“Alternative unavailable”\n\n— Pharmacy workflow update",
+  );
+  assert.equal(
+    workflowCommentQuote("pharmacy", { type: "rx~", patch: { status: "accepted", note: "Existing note" } }),
+    null,
+  );
+  assert.equal(
+    workflowCommentQuote("lab", { type: "order:review", accept: true, reason: "" }),
+    null,
+  );
 });
 
 test("persists pharmacy status changes and doctor-pharmacy messages", async () => {

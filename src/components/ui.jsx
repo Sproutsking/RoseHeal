@@ -413,7 +413,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [cur?.id, setSel]);
-  return (
+  const panel = (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
         <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
@@ -435,6 +435,9 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
       </section>
     </section>
   );
+  return cur
+    ? createPortal(<div className="workspace-chat-portal cl">{panel}</div>, document.body)
+    : panel;
 }
 export const Tasks = ({ list }) => list.length === 0 ? null : (
   <section className="task-section" aria-label="Needs your attention">

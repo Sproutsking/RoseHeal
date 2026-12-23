@@ -4625,6 +4625,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .cl .m2.open .cvh{padding: max(12px,env(safe-area-inset-top)) 12px 12px}
   .cl .m2.open .chat-compose{padding-bottom:max(9px,env(safe-area-inset-bottom))}
 }
+  .workspace-chat-portal{position:fixed;inset:0;z-index:2147483647}
 @media(min-width:640px) and (max-width:1023px){
   .cl .page:has(>.m2){padding-top:12px;padding-bottom:24px}
   .cl .m2:not(.open){position:relative;inset:auto;z-index:auto;display:block;width:100%;height:auto;min-height:0;margin:0;padding:0;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}

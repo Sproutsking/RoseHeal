@@ -134,6 +134,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
   const [peek, setPeek] = useState(null);
   const [wires, setWires] = useState([]);
   const card = useRef(null);
+  const note = useRef(null);
   const nodes = useRef({});
   const kids = useRef({});
   const kind = KIND[rec.kind];
@@ -152,13 +153,16 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
     const next = children.flatMap((child) => {
       const step = Math.min(fromStep(rec, child), rec.flow.length - 1);
       const lane = sources.indexOf(step);
-      const node = nodes.current[step]?.getBoundingClientRect();
+      const slot = nodes.current[step];
+      const plus = slot?.querySelector(".hh-plus");
+      const node = (plus || slot)?.getBoundingClientRect();
       const box = kids.current[child.id]?.firstElementChild?.getBoundingClientRect();
+      const noteBox = note.current?.getBoundingClientRect();
       if (!node || !box) return [];
       const x = node.left - base.left + node.width / 2;
-      const top = node.bottom - base.top;
-      const y = top + 8 + lane * 6;
-      const gutter = Math.max(4, 8 - lane * 2);
+      const start = node.bottom - base.top;
+      const turn = noteBox ? Math.max(start + 4, noteBox.top - base.top - 3) : start + 8 + lane * 6;
+      const gutter = noteBox ? Math.max(2, noteBox.left - base.left - 4) : Math.max(4, 8 - lane * 2);
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
       return [{
@@ -166,7 +170,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
         color: KIND[child.kind].color,
         end,
         cy,
-        d: `M ${x} ${top} V ${y - 6} Q ${x} ${y} ${x - 6} ${y} H ${gutter + 6} Q ${gutter} ${y} ${gutter} ${y + 6} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
+        d: `M ${x} ${start} V ${turn - 4} Q ${x} ${turn} ${x - 4} ${turn} H ${gutter + 4} Q ${gutter} ${turn} ${gutter} ${turn + 4} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
       }];
     });
     setWires((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
@@ -237,7 +241,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
               </li>
             ))}
           </ol>
-          <div className="hh-note" key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+          <div className="hh-note" ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}

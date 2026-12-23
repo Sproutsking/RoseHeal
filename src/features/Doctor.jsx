@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ALNUM, now, rand, RX_STATUS, RX_STEPS, STATUS, STEPS, rxStageOf, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
+import { canSendPrescription } from "../lib/prescriptionValidation.js";
 
 function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = false }) {
   const photo = previewUrl || (!hideSavedPhoto ? patient.avatarUrl : "");
@@ -48,11 +49,31 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
   }));
   const [selectedPatient, setSelectedPatient] = useState(initialPatient);
   const [patientQuery, setPatientQuery] = useState("");
+  const [patientSuggestionsOpen, setPatientSuggestionsOpen] = useState(false);
+  const patientSearchRef = useRef(null);
   const [testDraft, setTestDraft] = useState("");
   const [testPickerOpen, setTestPickerOpen] = useState(false);
+  const testPickerRef = useRef(null);
+  const [attachmentOnly, setAttachmentOnly] = useState(false);
   const [testError, setTestError] = useState("");
   const [made, setMade] = useState(null);
   const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!patientSuggestionsOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!patientSearchRef.current?.contains(event.target)) setPatientSuggestionsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [patientSuggestionsOpen]);
+  useEffect(() => {
+    if (!testPickerOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!testPickerRef.current?.contains(event.target)) setTestPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [testPickerOpen]);
   const addTest = (value = testDraft) => {
     const test = value.trim().replace(/\s+/g, " ");
     if (!test) return;
@@ -77,10 +98,17 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
   const visibleTests = matchingTests.slice(0, 60);
   const exactCatalogueTest = matchingTests.some((item) => item.test.toLowerCase() === testDraft.trim().toLowerCase());
   const ageValid = !f.age || (Number(f.age) >= 0 && Number(f.age) <= 130);
+  const canSendRequest = Boolean(
+    (selectedPatient || f.name.trim())
+    && ageValid
+    && (attachmentOnly ? f.attachments.length > 0 : f.tests.length > 0)
+    && !sending,
+  );
   const choosePatient = (patient) => {
     setSelectedPatient(patient);
     setF((current) => ({ ...current, name: patient.displayName, age: patient.age, location: patient.location || "", patientCode: patient.patientCode }));
     setPatientQuery("");
+    setPatientSuggestionsOpen(false);
   };
   const clearPatient = () => {
     setSelectedPatient(null);
@@ -89,8 +117,12 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
   const send = async (e) => {
     e.preventDefault();
     if (sending) return;
-    if ((!selectedPatient && !f.name.trim()) || !ageValid || (!f.tests.length && !f.attachments.length)) {
-      setTestError(!f.tests.length && !f.attachments.length ? "Add a test or attach the handwritten request before sending." : "");
+    if (!canSendRequest) {
+      setTestError(!attachmentOnly && !f.tests.length
+        ? "Add a test or choose the attached-request option before sending."
+        : attachmentOnly && !f.attachments.length
+          ? "Attach the handwritten request before sending."
+          : "");
       return;
     }
     setSending(true);
@@ -120,8 +152,8 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
         doctor: user.id,
         patient: patient.displayName,
         age: patient.age,
-        tests: f.tests,
-        notes: f.tests.length
+        tests: attachmentOnly ? [] : f.tests,
+        notes: !attachmentOnly
           ? f.notes
           : [f.notes.trim(), "Please review the attached handwritten request and confirm the requested tests."].filter(Boolean).join("\n\n"),
         attachments: f.attachments,
@@ -139,8 +171,10 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
   return (
     <Sheet title="New lab request" onClose={onClose} className="lab-request-sheet">
       <div onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && !["patient-search", "lab-test-entry"].includes(e.target.name)) (send)(e); }}>
-        <Field label="Find a patient by name or RoseHeal card ID"><input className="in" name="patient-search" autoComplete="off" value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} placeholder="Search your private patient registry" /></Field>
-        {matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{[patient.age && `${patient.age} years`, patient.location, patient.patientCode].filter(Boolean).join(" · ")}</small></span><span>Select</span></button>)}</div>}
+        <div ref={patientSearchRef}>
+          <Field label="Find a patient by name or RoseHeal card ID"><input className="in" name="patient-search" autoComplete="off" value={patientQuery} onFocus={() => setPatientSuggestionsOpen(true)} onChange={(event) => { setPatientQuery(event.target.value); setPatientSuggestionsOpen(true); }} placeholder="Search your private patient registry" /></Field>
+          {patientSuggestionsOpen && matchingPatients.length > 0 && <div className="patient-suggestions" role="listbox" aria-label="Matching patients">{matchingPatients.map((patient) => <button key={patient.id} type="button" role="option" aria-selected={selectedPatient?.id === patient.id} onClick={() => choosePatient(patient)}><span><b>{patient.displayName}</b><small>{[patient.age && `${patient.age} years`, patient.location, patient.patientCode].filter(Boolean).join(" · ")}</small></span><span>Select</span></button>)}</div>}
+        </div>
         {selectedPatient
           ? <div className="selected-patient"><span><b>{selectedPatient.displayName}</b><small>{[selectedPatient.age && `${selectedPatient.age} years`, selectedPatient.location, selectedPatient.patientCode].filter(Boolean).join(" · ")}</small></span><button type="button" className="lnk" onClick={clearPatient}>Change patient</button></div>
           : <div className="new-patient-fields">
@@ -154,9 +188,14 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
           </div>}
         <section className="workflow-section">
           <div className="workflow-section-heading"><span className="eyebrow">LAB REQUEST</span><b>Select tests for this request</b><small>Search the laboratory catalogue or browse available tests. You can add a custom test if it is not listed.</small></div>
+          <div className="prescription-source-toggle" role="group" aria-label="Lab request format">
+            <button type="button" aria-pressed={!attachmentOnly} onClick={() => setAttachmentOnly(false)}>Choose tests</button>
+            <button type="button" aria-pressed={attachmentOnly} onClick={() => setAttachmentOnly(true)}>Use attachment</button>
+          </div>
+          {!attachmentOnly && <>
           <div className="lab-test-entry">
             <Field label="Test name">
-              <div className="lab-test-picker">
+              <div className="lab-test-picker" ref={testPickerRef}>
                 <div className="lab-test-picker-control">
                   <input
                     className="in"
@@ -184,7 +223,7 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
                   {visibleTests.map((item) => {
                     const selected = f.tests.some((test) => test.toLowerCase() === item.test.toLowerCase());
                     return <button type="button" role="option" key={item.id} aria-selected={selected} disabled={selected} onClick={() => addTest(item.test)}>
-                      <span><b>{item.test}</b><small>{item.hrs} hr turnaround · {item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</small></span>
+                      <span><b>{item.test}</b>{item.hrs ? <small>{item.hrs} hr turnaround</small> : <small>Turnaround to be confirmed</small>}</span>
                       <span className="lab-test-option-action">{selected ? "Added" : "Add"}</span>
                     </button>;
                   })}
@@ -201,17 +240,24 @@ function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPa
           {f.tests.length > 0 && <div className="lab-request-selected-tests" role="list" aria-label="Tests in this request">
             {f.tests.map((test) => <span className="lab-request-test" role="listitem" key={test}>{test}<button type="button" aria-label={`Remove ${test}`} onClick={() => removeTest(test)}>&times;</button></span>)}
           </div>}
+          </>}
+          {attachmentOnly && <p className="note">Attach the handwritten test request below. The lab can add the requested tests after reviewing it.</p>}
         </section>
         <section className="workflow-section">
           <div className="workflow-section-heading"><b>Clinical details</b><small>Include only information needed for this request.</small></div>
           <Field label="Clinical notes"><textarea className="in" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Symptoms or relevant history" /></Field>
-          <AttachmentPicker attachments={f.attachments} onChange={(attachments) => setF((current) => ({ ...current, attachments }))} />
+          <AttachmentPicker attachments={f.attachments} onChange={(attachments) => {
+            setF((current) => ({ ...current, attachments }));
+            if (attachments.length && !f.tests.length) setAttachmentOnly(true);
+            if (!attachments.length && attachmentOnly) setAttachmentOnly(false);
+          }} />
           <ToggleRow className="urgent-toggle" label="Mark urgent" checked={f.urgent} onChange={(value) => setF({ ...f, urgent: value })} />
         </section>
-        {!f.tests.length && f.attachments.length > 0 && <p className="note">The lab will review the attached handwritten request and enter the tests before processing.</p>}
+        {attachmentOnly && f.attachments.length > 0 && <p className="note">The lab will review the attached handwritten request and enter the tests before processing.</p>}
         {!ageValid && <p className="attachment-error" role="alert">Age must be between 0 and 130.</p>}
         {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
-        <div className="acts workflow-actions"><button type="button" onClick={onClose} className="btn line">Cancel</button><button type="button" onClick={send} className="btn" disabled={(!selectedPatient && !f.name.trim()) || !ageValid || (!f.tests.length && !f.attachments.length) || sending}>{sending ? "Sending…" : "Send to labs"}</button></div>
+        {!canSendRequest && <p className="note" role="status">{!selectedPatient && !f.name.trim() ? "Add or select a patient before sending." : attachmentOnly ? "Attach the handwritten request to continue." : "Choose at least one test or use the attachment option."}</p>}
+        <div className="acts workflow-actions"><button type="button" onClick={onClose} className="btn line">Cancel</button><button type="button" onClick={send} className="btn" disabled={!canSendRequest}>{sending ? "Sending…" : "Send to labs"}</button></div>
       </div>
     </Sheet>
   );
@@ -497,14 +543,23 @@ const FREQUENCIES = [
 function SearchableDirectionPicker({ label, value, options, onChange, placeholder }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const pickerRef = useRef(null);
   const inputId = useId();
   const listId = useId();
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!pickerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [open]);
   const matches = options.filter((option) => {
     const text = typeof option === "string" ? option : `${option.label} ${option.detail}`;
     return text.toLowerCase().includes(query.trim().toLowerCase());
   });
   return (
-    <div className="direction-picker">
+    <div className="direction-picker" ref={pickerRef}>
       <label className="direction-picker-label" htmlFor={inputId}>{label}</label>
       <div className="direction-picker-control">
         <input id={inputId} name={label.toLowerCase()} className="in" value={value} aria-expanded={open} aria-controls={listId} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => {
@@ -549,12 +604,23 @@ function MedicinePicker({ stock, value, onChange }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
+  const pickerRef = useRef(null);
   const listId = useId();
-  const showPrices = localStorage.getItem("roseheal.showMedicinePrices") !== "false";
+  useEffect(() => {
+    if (!open && !expanded) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!pickerRef.current?.contains(event.target)) {
+        setOpen(false);
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [open, expanded]);
   const filteredStock = stock.filter((item) => `${item.drug} ${item.strength}`.toLowerCase().includes(query.trim().toLowerCase()));
   const matches = expanded ? filteredStock : filteredStock.slice(0, 60);
   return (
-    <div className={`medicine-picker ${expanded ? "expanded" : ""}`}>
+    <div className={`medicine-picker ${expanded ? "expanded" : ""}`} ref={pickerRef}>
       {expanded && <button type="button" className="medicine-picker-backdrop" aria-label="Close full-screen medicine catalogue" onClick={() => setExpanded(false)} />}
       <div className="medicine-picker-control">
         <input className="in" name="medicine-picker" value={value} aria-expanded={open} aria-controls={listId} onFocus={() => setOpen(true)} onChange={(event) => { onChange(event.target.value); setQuery(event.target.value); setOpen(true); }} onKeyDown={(event) => {
@@ -574,7 +640,7 @@ function MedicinePicker({ stock, value, onChange }) {
         <div className="medicine-picker-options">
           {matches.map((item) => {
             const label = [item.drug, item.strength].filter(Boolean).join(" · ");
-            return <button type="button" role="option" key={item.id} aria-selected={value === label} onClick={() => { onChange(label); setQuery(""); setOpen(false); setExpanded(false); }}><span><b>{item.drug}</b>{item.strength && <small>{item.strength}</small>}</span>{showPrices && <strong>{item.price ? `₦${Number(item.price).toLocaleString()}` : "Price not set"}</strong>}</button>;
+            return <button type="button" role="option" key={item.id} aria-selected={value === label} onClick={() => { onChange(label); setQuery(""); setOpen(false); setExpanded(false); }}><span><b>{item.drug}</b>{item.strength && <small>{item.strength}</small>}</span></button>;
           })}
           {!expanded && filteredStock.length > matches.length && <div className="medicine-picker-empty">Showing the first {matches.length}. Search to narrow the list or browse the full catalogue.</div>}
           {matches.length === 0 && <div className="medicine-picker-empty">{stock.length ? "No catalogue match. You can still enter a medicine manually." : "Your pharmacy has not added catalogue items yet. You can enter a medicine manually."}</div>}
@@ -588,16 +654,18 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
   const initialOrder = s.orders.find((order) => order.id === orderId);
   const [patientId, setPatientId] = useState(initialOrder?.patientId || initialPatientId);
   const [caseId, setCaseId] = useState(initialOrder?.patientId ? initialOrder.caseId : "");
-  const [items, setItems] = useState([{ drug: "", dose: "", route: "", frequency: "", note: "" }]); const [attachments, setAttachments] = useState([]); const [sending, setSending] = useState(false);
+  const [items, setItems] = useState([{ drug: "", dose: "", route: "", frequency: "", note: "" }]);
+  const [attachments, setAttachments] = useState([]);
+  const [attachmentOnly, setAttachmentOnly] = useState(false);
+  const [sending, setSending] = useState(false);
   const patient = s.patients.find((item) => item.id === patientId);
   const patientCases = s.orders.filter((order) => order.patientId === patientId);
   const selectedCase = patientCases.find((order) => order.caseId === caseId);
-  const completeItems = items.every((item) => item.drug.trim() && item.dose.trim() && item.route && item.frequency.trim());
-  const attachmentOnly = attachments.length > 0 && items.every((item) => !item.drug.trim() && !item.dose.trim() && !item.route && !item.frequency.trim() && !item.note.trim());
+  const canSend = canSendPrescription({ patientSelected: Boolean(patient), items, attachmentOnly, attachmentCount: attachments.length });
   const set = (i, k, v) => setItems((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const go = async (e) => {
     e.preventDefault();
-    if (sending || !patient || (!completeItems && !attachmentOnly)) return;
+    if (sending || !canSend) return;
     setSending(true);
     try {
       const prescriptionItems = items.map((item) => ({
@@ -626,6 +694,25 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
           {selectedCase && selectedCase.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
         </section>
         <section className="workflow-section">
+          <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION CONTENT</span><b>Choose how to send this prescription</b><small>Send structured medication details or attach a handwritten prescription instead.</small></div>
+          <div className="prescription-source-toggle" role="group" aria-label="Prescription format">
+            <button type="button" aria-pressed={!attachmentOnly} onClick={() => setAttachmentOnly(false)}>Enter details</button>
+            <button type="button" aria-pressed={attachmentOnly} onClick={() => setAttachmentOnly(true)}>Use attachment</button>
+          </div>
+          {attachmentOnly ? (
+            <div className="prescription-attachment-mode">
+              <p className="note">Attach a prescription photo or document. You can send it without selecting medicines or entering directions.</p>
+              <AttachmentPicker
+                attachments={attachments}
+                title="Prescription document"
+                hint="Send a handwritten or scanned prescription without re-entering the medicines and directions."
+                onChange={(nextAttachments) => {
+                  setAttachments(nextAttachments);
+                  if (!nextAttachments.length) setAttachmentOnly(false);
+                }}
+              />
+            </div>
+          ) : <>
           <div className="workflow-section-heading"><b>Medication</b><small>Search or browse the pharmacy catalogue. Enter the clinician-selected dose, route and frequency; suggestions are formats, not dosing advice.</small></div>
           <div className="prescription-items">{items.map((it, i) => (
             <div className="prescription-item" key={i}>
@@ -636,13 +723,23 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
             </div>
           ))}</div>
           <button type="button" className="btn sm line prescription-add" onClick={() => setItems([...items, { drug: "", dose: "", route: "", frequency: "", note: "" }])}>Add another medicine</button>
-        </section>
-        <section className="workflow-section">
-          <div className="workflow-section-heading"><b>Supporting files</b><small>Attach a prescription photo or document. You can submit it without retyping the medicines.</small></div>
-          <AttachmentPicker attachments={attachments} onChange={setAttachments} />
+          <AttachmentPicker
+            attachments={attachments}
+            title="Supporting prescription files"
+            hint="Add any supporting images or documents for the pharmacy."
+            onChange={(nextAttachments) => {
+              setAttachments(nextAttachments);
+              const hasEnteredDetails = items.some((item) => (
+                item.drug.trim() || item.dose.trim() || item.route || item.frequency.trim() || item.note.trim()
+              ));
+              if (nextAttachments.length && !hasEnteredDetails) setAttachmentOnly(true);
+            }}
+          />
+          </>}
         </section>
         {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
-        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!patient || (!completeItems && !attachmentOnly) || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
+        {!canSend && <p className="note" role="status">{!patient ? "Select a patient before sending." : attachmentOnly ? "Attach a prescription photo or document to continue." : "Complete the medicine, dose, route and frequency, or choose Use attachment."}</p>}
+        <div className="acts workflow-actions"><button type="button" className="btn line" onClick={onClose}>Cancel</button><button type="button" onClick={go} className="btn" disabled={!canSend || sending}>{sending ? "Sending…" : "Send to pharmacy"}</button></div>
       </div>
     </Sheet>
   );

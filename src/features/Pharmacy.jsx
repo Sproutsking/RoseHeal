@@ -124,9 +124,9 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
         <div className="medicine-catalogue">
           {s.stock.filter((x) => `${x.drug} ${x.strength}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase())).map((x) => (
             <article key={x.id} className="medicine-catalogue-row">
-              <div className="medicine-catalogue-name"><b>{x.drug}</b><small>{x.strength || "Strength not set"}</small></div>
+              <div className="medicine-catalogue-name"><span className="medicine-catalogue-icon"><Icon n="pill" s={17} /></span><div><span className="eyebrow">MEDICINE CATALOGUE</span><b>{x.drug}</b><small>{x.strength || (x.qty > 0 ? `${x.qty} in stock` : "No stock recorded")}</small></div></div>
               <label><span>Strength</span><input className="in" value={x.strength} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { strength: event.target.value } })} /></label>
-              <label><span>Price (₦)</span><input className="in" type="number" min="0" value={x.price} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { price_ngn: Number(event.target.value) || 0 } })} /></label>
+              <label><span>Price (₦)</span><input className="in" type="number" min="0" value={x.price || ""} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { price_ngn: Number(event.target.value) || 0 } })} /></label>
               <label className="catalogue-active"><span>Available</span><button type="button" className={`catalogue-toggle ${x.active ? "on" : ""}`} aria-pressed={x.active} onClick={() => dispatch({ type: "stock~", id: x.id, patch: { active: !x.active } })}><i /></button></label>
               <div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div>
             </article>

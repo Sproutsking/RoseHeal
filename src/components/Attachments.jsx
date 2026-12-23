@@ -48,7 +48,12 @@ export function AttachmentList({ attachments = [] }) {
   );
 }
 
-export function AttachmentPicker({ attachments, onChange }) {
+export function AttachmentPicker({
+  attachments,
+  onChange,
+  title = "Attach to this request",
+  hint = "Images and PDFs are stored in RoseHeal’s private file storage. Cloud links stay with their provider; recipients need access.",
+}) {
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const remaining = MAX_ATTACHMENTS - attachments.length;
@@ -96,7 +101,7 @@ export function AttachmentPicker({ attachments, onChange }) {
 
   return (
     <section className="attachment-picker" aria-label="Add attachments">
-      <div className="attachment-picker-heading"><b>Attach to this request</b><span>{attachments.length}/{MAX_ATTACHMENTS}</span></div>
+      <div className="attachment-picker-heading"><b>{title}</b><span>{attachments.length}/{MAX_ATTACHMENTS}</span></div>
       <div className="attachment-controls">
         <label className="btn sm line attachment-control">Take photo<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take a photo" onChange={addFiles} disabled={!remaining} /></label>
         <label className="btn sm line attachment-control">Choose files<input className="attachment-input" type="file" accept="image/jpeg,image/png,image/webp,.pdf,application/pdf" multiple aria-label="Choose images or PDFs" onChange={addFiles} disabled={!remaining} /></label>
@@ -105,7 +110,7 @@ export function AttachmentPicker({ attachments, onChange }) {
         <input className="in" type="url" aria-label="Cloud share link" placeholder="Paste Google Drive, Dropbox, or OneDrive link" value={link} onChange={(event) => setLink(event.target.value)} />
         <button type="submit" className="btn sm line" disabled={!link.trim() || !remaining}>Add link</button>
       </form>
-      <p className="note">Images and PDFs are stored in RoseHeal’s private file storage. Cloud links stay with their provider; recipients need access.</p>
+      <p className="note">{hint}</p>
       {error && <p className="attachment-error" role="alert">{error}</p>}
       <div className="attachment-list">{attachments.map((attachment) => (
         <div className="attachment-row" key={attachment.id}>

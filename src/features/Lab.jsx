@@ -77,7 +77,11 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
   const urgent = s.orders.filter((o) => o.urgent && (o.status === "verified" || o.status === "processing"));
   const results = by("ready").filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
   const saveCatalogue = async (test, draft) => {
-    if (await runAction(`catalogue:${test.id}`, { type: "cat~", test: test.test, patch: { price: Number(draft.price), hrs: Number(draft.hrs) } })) {
+    if (await runAction(`catalogue:${test.id}`, {
+      type: "cat~",
+      test: test.test,
+      patch: { price: Number(draft.price) || 0, hrs: draft.hrs.trim() ? Number(draft.hrs) : null },
+    })) {
       setCatalogueDrafts((current) => {
         const next = { ...current };
         delete next[test.id];
@@ -193,18 +197,17 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
           }} />{labImportBusy ? "Importing…" : "Import CSV"}</label>
         </div>
         {labImportMessage && <p className="catalogue-import-message" role="status">{labImportMessage}</p>}
-        <div className="cat-table-head"><span>Test name</span><span>Price (₦)</span><span>Hours</span><span /></div>
         {s.catalogue.filter((t) => t.test.toLowerCase().includes(labCatalogueQuery.trim().toLowerCase())).map((t) => {
-          const draft = catalogueDrafts[t.id] || { price: String(t.price), hrs: String(t.hrs) };
-          const changed = Number(draft.price) !== Number(t.price) || Number(draft.hrs) !== Number(t.hrs);
-          return <form key={t.id} className="cat" onSubmit={(event) => { event.preventDefault(); saveCatalogue(t, draft); }}>
-            <b>{t.test}</b>
-            <input className="in" aria-label={t.test + " price"} value={draft.price} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, price: event.target.value.replace(/\D/g, "") } }))} />
-            <input className="in" aria-label={t.test + " hours"} value={draft.hrs} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, hrs: event.target.value.replace(/\D/g, "") } }))} />
-            <button type="submit" className="btn sm line" disabled={!changed || !Number(draft.hrs) || busyActions.has(`catalogue:${t.id}`)}>{busyActions.has(`catalogue:${t.id}`) ? "Saving…" : "Save"}</button>
+          const draft = catalogueDrafts[t.id] || { price: t.price ? String(t.price) : "", hrs: t.hrs ? String(t.hrs) : "" };
+          const draftHours = draft.hrs.trim() ? Number(draft.hrs) : null;
+          const changed = Number(draft.price) !== Number(t.price) || draftHours !== t.hrs;
+          return <form key={t.id} className="cat lab-catalogue-card" onSubmit={(event) => { event.preventDefault(); saveCatalogue(t, draft); }}>
+            <div className="lab-catalogue-card-title"><span className="lab-catalogue-icon"><Icon n="flask" s={16} /></span><div><span className="eyebrow">AVAILABLE TEST</span><b>{t.test}</b></div></div>
+            <label className="lab-catalogue-field"><span>Price (₦)</span><input className="in" aria-label={t.test + " price"} value={draft.price} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, price: event.target.value.replace(/\D/g, "") } }))} /></label>
+            <label className="lab-catalogue-field"><span>Turnaround (hours)</span><input className="in" aria-label={t.test + " hours"} value={draft.hrs} inputMode="numeric" placeholder="Not set" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, hrs: event.target.value.replace(/\D/g, "") } }))} /></label>
+            <button type="submit" className="btn sm line" disabled={!changed || (draft.hrs && !Number(draft.hrs)) || busyActions.has(`catalogue:${t.id}`)}>{busyActions.has(`catalogue:${t.id}`) ? "Saving…" : "Save"}</button>
           </form>;
         })}
-        <p className="note">₦ price · hours</p>
         <form className="send" style={{ marginTop: 12 }} onSubmit={async (event) => {
           event.preventDefault();
           const test = nt.trim();

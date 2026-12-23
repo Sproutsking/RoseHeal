@@ -4374,7 +4374,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 }
 @media(prefers-reduced-motion:reduce){.patient-timeline-chevron,.patient-timeline-item{transition:none}}
 .hh{--mu:var(--ink2);position:relative;isolation:isolate;overflow:clip;padding:12px 8px;border:1px solid var(--line);border-radius:18px;background:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--ink) 7%,transparent) 1px,transparent 0) 0 0/22px 22px,var(--bg2);color:var(--ink)}
-.hh *{box-sizing:border-box}
+.hh::before{position:absolute;inset:-20%;z-index:-1;pointer-events:none;background:radial-gradient(40% 25% at 20% 15%,color-mix(in srgb,#7c3aed 20%,transparent),transparent),radial-gradient(40% 25% at 85% 45%,color-mix(in srgb,#14b8a6 16%,transparent),transparent),radial-gradient(45% 25% at 30% 85%,color-mix(in srgb,#f59e0b 10%,transparent),transparent);animation:hh-drift 14s ease-in-out infinite alternate;content:""}
+.hh *{box-sizing:border-box;margin:0}
 .hh button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .hh button:disabled{cursor:default}
 .hh button:focus-visible{outline:2px solid var(--c,var(--v));outline-offset:3px}
@@ -4391,10 +4392,13 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-bottom:8px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--bg2)}
 .hh .hh-tabs button{min-width:0;min-height:34px;border-radius:999px;color:var(--mu);font-size:11.5px}
 .hh .hh-tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--v) 22%,var(--card));color:var(--ink);font-weight:650}
-.hh-card{position:relative;padding:9px 8px;border:1px solid color-mix(in srgb,var(--c) 28%,var(--line));border-radius:14px;background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--c) 14%,transparent),transparent 60%),var(--card);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ink) 8%,transparent);transition:border-color .22s,box-shadow .22s}
+.hh-card{position:relative;isolation:isolate;padding:9px 8px;border:1px solid color-mix(in srgb,var(--c) 28%,var(--line));border-radius:14px;background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--c) 14%,transparent),transparent 60%),var(--card);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ink) 8%,transparent);transition:border-color .22s,box-shadow .22s}
 .hh-card.root{margin-bottom:8px;padding:11px;border-radius:17px}
 .hh-card.root.open{border-color:color-mix(in srgb,var(--c) 55%,var(--line));box-shadow:0 16px 36px -29px var(--c)}
-.hh-card::after{position:absolute;inset:0;z-index:0;border-radius:inherit;pointer-events:none;background:repeating-radial-gradient(circle at 100% 0,transparent 0 15px,color-mix(in srgb,var(--c) 8%,transparent) 16px 16.7px,transparent 17px 25px);content:""}
+.hh-card::after{position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:repeating-radial-gradient(circle at 100% 0,transparent 0 15px,color-mix(in srgb,var(--c) 8%,transparent) 16px 16.7px,transparent 17px 25px);animation:hh-breathe 6s ease-in-out infinite;content:""}
+.hh-card.k-event::after{background:linear-gradient(180deg,transparent 82%,color-mix(in srgb,var(--c) 9%,transparent) 83%,transparent 84%),repeating-radial-gradient(circle at 100% 0,transparent 0 15px,color-mix(in srgb,var(--c) 8%,transparent) 16px 16.7px,transparent 17px 25px)}
+.hh-card.k-lab::after{background:radial-gradient(circle at 90% 15%,color-mix(in srgb,var(--c) 12%,transparent) 0 2px,transparent 3px) 0 0/22px 22px}
+.hh-card.k-rx::after{background:repeating-linear-gradient(135deg,transparent 0 14px,color-mix(in srgb,var(--c) 7%,transparent) 15px 16px,transparent 17px 28px)}
 .hh-card>*{position:relative;z-index:1}
 .hh .hh-head{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:8px;width:100%;text-align:left}
 .hh-title{flex:1;min-width:0}
@@ -4449,6 +4453,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-choice{min-height:42px;padding:0 12px;border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--ink) 5%,var(--bg2));text-align:left;font-size:12px}
 .hh .hh-cancel{min-height:36px;margin-top:2px;border-radius:10px;background:var(--bg2);font-size:12px}
 @keyframes hh-beat{to{box-shadow:0 0 0 12px #fbbf2400}}
+@keyframes hh-drift{to{transform:translate3d(5%,4%,0) scale(1.08)}}
+@keyframes hh-breathe{0%,100%{opacity:.05}50%{opacity:.15}}
 @keyframes hh-blink{50%{opacity:.25}}
 @keyframes hh-flow{to{stroke-dashoffset:-18.5}}
 @keyframes hh-run{to{background-position:-200% 0}}

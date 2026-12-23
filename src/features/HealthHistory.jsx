@@ -41,16 +41,21 @@ function stageLabel(kind, status) {
   return ({ sent: "Prescribed", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", dispensed: "Dispensed" })[status] || RX_STATUS[status] || "Update";
 }
 
-function statusFlow(kind, status) {
-  if (status === "rejected") return [kind === "lab" ? "Requested" : "Prescribed", "Rejected"];
-  return kind === "lab" ? LAB_FLOW : RX_FLOW;
+function statusFlow(kind, status, events = []) {
+  const normalFlow = kind === "lab" ? LAB_FLOW : RX_FLOW;
+  if (status !== "rejected") return normalFlow;
+  const previousStage = events.reduce((stage, event) => (
+    event.status && event.status !== "rejected" ? Math.max(stage, stageIndex(kind, event.status)) : stage
+  ), 0);
+  return [...normalFlow.slice(0, previousStage + 1), "Rejected"];
 }
 
 function toHistoryRecords(orders, prescriptions) {
-  const mapEvents = (record, kind) => {
+  const mapEvents = (record, kind, flow) => {
     const events = [...(record.timeline || [])].sort((a, b) => dateValue(a.created_at) - dateValue(b.created_at));
     if (!events.length) {
-      return [[kind === "lab" ? "Request created" : "Prescription created", record.createdAt, "Detailed status history is not available.", stageIndex(kind, record.status), "created"]];
+      const stage = record.status === "rejected" ? flow.length - 1 : stageIndex(kind, record.status);
+      return [[kind === "lab" ? "Request created" : "Prescription created", record.createdAt, "Detailed status history is not available.", stage, "created"]];
     }
     return events.map((event) => {
       const label = event.event_type === "baseline"
@@ -58,13 +63,14 @@ function toHistoryRecords(orders, prescriptions) {
         : event.event_type === "request_created" || event.event_type === "prescription_created"
           ? kind === "lab" ? "Requested" : "Prescribed"
           : stageLabel(kind, event.status);
-      return [label, event.created_at, event.detail || "", stageIndex(kind, event.status), event.event_type];
+      const stage = event.status === "rejected" ? flow.length - 1 : stageIndex(kind, event.status);
+      return [label, event.created_at, event.detail || "", stage, event.event_type];
     });
   };
   const labRecords = orders.map((order) => {
     const results = order.results || [];
-    const flow = statusFlow("lab", order.status);
-    const stage = Math.min(stageIndex("lab", order.status), flow.length - 1);
+    const flow = statusFlow("lab", order.status, order.timeline);
+    const stage = order.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("lab", order.status), flow.length - 1);
     return {
       id: `lab-${order.id}`,
       orderId: order.id,
@@ -75,7 +81,7 @@ function toHistoryRecords(orders, prescriptions) {
       status: order.status,
       flow,
       stage,
-      steps: mapEvents(order, "lab"),
+      steps: mapEvents(order, "lab", flow),
       notes: order.notes,
       rejectionReason: order.rejectionReason,
       results,
@@ -85,8 +91,8 @@ function toHistoryRecords(orders, prescriptions) {
     };
   });
   const rxRecords = prescriptions.map((prescription) => {
-    const flow = statusFlow("rx", prescription.status);
-    const stage = Math.min(stageIndex("rx", prescription.status), flow.length - 1);
+    const flow = statusFlow("rx", prescription.status, prescription.timeline);
+    const stage = prescription.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("rx", prescription.status), flow.length - 1);
     return {
       id: `rx-${prescription.id}`,
       kind: "rx",
@@ -98,7 +104,7 @@ function toHistoryRecords(orders, prescriptions) {
       status: prescription.status,
       flow,
       stage,
-      steps: mapEvents(prescription, "rx"),
+      steps: mapEvents(prescription, "rx", flow),
       items: prescription.items || [],
       note: prescription.note,
       attachments: prescription.attachments,

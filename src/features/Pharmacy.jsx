@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { RX_STATUS, RX_STEPS, rxStageOf } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Tasks, WorkflowTimeline } from "../components/ui.jsx";
+import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
 
 export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
-  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [sel, setSel] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
+  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
   const runAction = async (key, action) => {
@@ -36,6 +36,35 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
     }
     setSpendError("");
     return runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status, note: r.note || "", amount } });
+  };
+  const closeDecline = () => {
+    if (declineRequest) {
+      setDeclineReason((current) => {
+        const next = { ...current };
+        delete next[declineRequest.id];
+        return next;
+      });
+    }
+    setDeclineRequest(null);
+    setDeclineError("");
+  };
+  const submitDecline = async (event) => {
+    event.preventDefault();
+    const request = declineRequest;
+    const reason = request && declineReason[request.id]?.trim();
+    if (!request || !reason || busyActions.has(`prescription:${request.id}`)) return;
+    setDeclineError("");
+    try {
+      const saved = await runAction(`prescription:${request.id}`, {
+        type: "rx~",
+        id: request.id,
+        patch: { status: "rejected", note: reason },
+      });
+      if (saved) closeDecline();
+      else setDeclineError("The decline was not saved. Please try again.");
+    } catch (error) {
+      setDeclineError(error.message || "The decline could not be saved.");
+    }
   };
   return (
     <>
@@ -84,7 +113,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           <WorkflowTimeline events={r.timeline} onMessage={() => openDoctorChat(r.id)} />
           <div className={`rx-actions${r.status === "sent" ? " rx-actions-review" : ""}`}>
             {r.status === "sent" && <button className="btn sm rx-accept" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
-            {r.status === "sent" && <div className="pharmacy-decline"><input className="in" maxLength={500} aria-label="Reason for declining this prescription" placeholder="Reason required to decline" value={declineReason[r.id] || ""} onChange={(event) => setDeclineReason((current) => ({ ...current, [r.id]: event.target.value }))} /><button className="btn sm line" disabled={!declineReason[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "rejected", note: declineReason[r.id] } })}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Decline"}</button></div>}
+            {r.status === "sent" && <button type="button" className="btn sm line rx-decline" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => { setDeclineError(""); setDeclineRequest(r); }}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Decline"}</button>}
             {r.status === "substitute" && <span className="note">Awaiting doctor approval</span>}
             {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "processing")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Start preparing"}</button>}
             {r.status === "processing" && <label className="spend-field"><span>Patient spend (₦)</span><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[r.id] || ""} onChange={(event) => setSpend({ ...spend, [r.id]: event.target.value })} /></label>}
@@ -145,6 +174,27 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           <button type="submit" className="btn sm" disabled={!nd.trim() || busyActions.has("stock:add")}>{busyActions.has("stock:add") ? "Adding…" : "Add medicine"}</button>
         </form>
       </>)}
+      {declineRequest && <Sheet title="Decline prescription" onClose={closeDecline} className="pharmacy-decline-sheet">
+        <form className="pharmacy-decline-form" onSubmit={submitDecline}>
+          <div className="pharmacy-decline-summary">
+            <span className="eyebrow">PRESCRIPTION FOR</span>
+            <b>{declineRequest.patient}</b>
+            <span>{declineRequest.items?.map((item) => item.drug).filter(Boolean).join(", ") || "Handwritten prescription"}</span>
+          </div>
+          <label className="pharmacy-decline-reason">
+            <span>Reason for declining <b aria-hidden="true">*</b></span>
+            <textarea className="in" required maxLength={500} autoFocus value={declineReason[declineRequest.id] || ""} onChange={(event) => setDeclineReason((current) => ({ ...current, [declineRequest.id]: event.target.value }))} placeholder="Tell the doctor why this prescription cannot be accepted." />
+          </label>
+          <p className="note">The doctor will see this reason in the request timeline.</p>
+          {declineError && <p className="attachment-error" role="alert">{declineError}</p>}
+          <div className="pharmacy-decline-actions">
+            <button type="button" className="btn sm line" onClick={closeDecline}>Keep request</button>
+            <button type="submit" className="btn sm" disabled={!declineReason[declineRequest.id]?.trim() || busyActions.has(`prescription:${declineRequest.id}`)}>
+              {busyActions.has(`prescription:${declineRequest.id}`) ? "Saving…" : "Confirm decline"}
+            </button>
+          </div>
+        </form>
+      </Sheet>}
     </>
   );
 }

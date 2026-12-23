@@ -400,11 +400,24 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
   const partnerRoleLabel = cur?.partnerRole === "lab" ? "Laboratory" : cur?.partnerRole === "pharmacy" ? "Pharmacy" : cur?.partnerRole === "support" ? "RoseHeal Support" : "Doctor";
   const selectConversation = (id) => setSel(id);
   const closeConversation = () => setSel(null);
+  useEffect(() => {
+    if (!cur) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setSel(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [cur?.id, setSel]);
   return (
     <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
       <aside className="tl">
-        <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{sourceConversations.length}</span></div>
         <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
+        <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{sourceConversations.length}</span></div>
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
             <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => selectConversation(r.id)}>

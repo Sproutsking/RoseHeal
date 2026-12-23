@@ -158,7 +158,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const top = node.bottom - base.top;
       const y = top + 8 + lane * 6;
-      const gutter = Math.max(6, 10 - lane * 3);
+      const gutter = Math.max(4, 8 - lane * 2);
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
       return [{

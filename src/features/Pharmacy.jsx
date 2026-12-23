@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { RX_STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Tasks, WorkflowTimeline } from "../components/ui.jsx";
+import { RX_STATUS, RX_STEPS, rxStageOf } from "../data/config.js";
+import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
 
@@ -75,6 +75,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
         {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute" })[incomingTab] === r.status).length === 0 && <div className="empty">No prescriptions in this stage.</div>}
         {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute" })[incomingTab] === r.status).map((r) => (<article key={r.id} className="pharmacy-workflow-card">
           <div className="pharmacy-workflow-head"><div className="pharmacy-workflow-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Tests still running</small>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
+          <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />
           {r.items.length > 0
             ? <div className="pharmacy-medicine-list">{r.items.map((i, k) => (<div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>))}</div>
             : <p className="note">Review the attached handwritten prescription and confirm the medicines with the doctor before dispensing.</p>}

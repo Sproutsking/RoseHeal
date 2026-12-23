@@ -4353,6 +4353,31 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .cl .m2.open .cv{z-index:131}
   .cl .m2.open .cvh{position:sticky;top:0;z-index:2}
 }
+@media(min-width:640px) and (max-width:1023px){
+  .cl .app .m2.open .cv{z-index:800}
+}
+.workflow-request-card,.workflow-prescription-card,.lab-workflow-card,.pharmacy-workflow-card{box-shadow:none}
+.lab-workflow-card,.pharmacy-workflow-card{background:linear-gradient(112deg,color-mix(in srgb,var(--v) 3%,var(--card)),var(--card) 62%)}
+.lab-stage-action{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding-top:10px;border-top:1px solid var(--line)}
+.lab-stage-action .note{margin:0}
+.pharmacy-workflow-card .jr{margin:2px 0 0}
+.hh-card{background:var(--card);box-shadow:none}
+.hh-card.root.open{box-shadow:none}
+.hh-card::after{opacity:.7;animation:none}
+.hh-card.k-event::after{background:linear-gradient(90deg,transparent 0 92%,color-mix(in srgb,var(--c) 5%,transparent) 92% 93%,transparent 93%)}
+.hh-card.k-lab::after{background:radial-gradient(circle,color-mix(in srgb,var(--c) 6%,transparent) 0 1px,transparent 1.5px) 0 0/24px 24px}
+.hh-card.k-rx::after{background:repeating-linear-gradient(135deg,transparent 0 19px,color-mix(in srgb,var(--c) 4%,transparent) 20px 21px,transparent 22px 40px)}
+.hh-card>.hh-wires{z-index:0}
+.hh .hh-note{position:relative;z-index:2;margin-top:20px!important;padding:9px 10px;border:1px solid color-mix(in srgb,var(--c) 16%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--c) 3%,var(--card))}
+@media(max-width:760px){
+  .lab-stage-action{grid-template-columns:minmax(0,1fr)}
+  .lab-stage-action .btn{justify-self:start}
+  .rx-actions{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+  .rx-actions .pharmacy-decline{grid-template-columns:minmax(0,1fr) auto;min-width:0}
+  .rx-actions .pharmacy-decline .in{min-width:0;padding-inline:8px;font-size:12px}
+  .rx-actions>.btn.line{grid-column:1/-1}
+  .rx-actions .spend-field{grid-column:1/-1}
+}
 @media(max-width:639px){
   .workflow-request-summary{grid-template-columns:minmax(0,1fr) auto 14px;gap:7px;padding:12px}
   .workflow-request-summary .workflow-request-tests{grid-column:1/3}

@@ -695,6 +695,13 @@ export default function App() {
     } catch (caught) {
       if (action.type !== "partner:availability") scheduleWorkspaceRefresh(0);
       const message = getErrorMessage(caught);
+      if (caught.partialSave) {
+        const title = caught.partialSaveRecord === "Lab results"
+          ? "Results released; attachment upload incomplete"
+          : `${caught.partialSaveRecord || "Record"} saved; attachment upload incomplete`;
+        setFeedback({ type: "error", title, message });
+        return true;
+      }
       setFeedback({ type: "error", title: "Couldn’t complete that action", message });
       return false;
     }

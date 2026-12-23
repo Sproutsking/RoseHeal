@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { STATUS } from "../data/config.js";
-import { Avatar, DashboardHero, Field, Icon, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
-import { AttachmentList } from "../components/Attachments.jsx";
+import { STATUS, STEPS, stageOf } from "../data/config.js";
+import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
+import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 
 export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }) {
-  const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState(""); const [ok, setOk] = useState(null);
-  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
+  const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState("");
+  const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [resultAttachments, setResultAttachments] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
   const [sel, setSel] = useState(null);
   const [queueTab, setQueueTab] = useState("new");
@@ -36,7 +36,6 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
   useEffect(() => setBadges({ queue: open }), [open]);
   const verify = async (e) => {
     e.preventDefault();
-    setOk(null);
     setErr("");
     const requestCode = c.o.trim().toUpperCase();
     const patientCode = c.p.trim().toUpperCase();
@@ -45,7 +44,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
       return;
     }
     const saved = await runAction("verify", { type: "order:verify", requestCode, patientCode });
-    if (saved) { setErr(""); setOk(true); setC({ o: "", p: "" }); }
+    if (saved) {
+      setErr("");
+      setC({ o: "", p: "" });
+      setQueueTab("start");
+      setSec("queue");
+    }
   };
   const release = async (o) => {
     const results = o.tests.length
@@ -61,10 +65,11 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
       return;
     }
     setResultErr("");
-    if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount } })) setEnt(null);
+    if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount, attachments: resultAttachments[o.id] || [] } })) setEnt(null);
   };
   const Card = ({ o, children }) => (<article className="lab-workflow-card">
     <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
+    {o.status !== "rejected" && <Journey n={stageOf(o)} steps={STEPS} />}
     <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} />
@@ -135,7 +140,6 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
           {err && <p role="alert" className="st warn" style={{ margin: 0 }}>{err}</p>}
           <button type="submit" className="btn" disabled={!c.o.trim() || !c.p.trim() || busyActions.has("verify")}>{busyActions.has("verify") ? "Verifying…" : "Verify and accept"}</button>
         </form>
-        {ok && <p className="lab-verification-success" role="status"><Icon n="check" s={16} />Patient verified. The request is in the lab queue.</p>}
       </div>)}
       {sec === "queue" && (<section className="lab-queue">
         <div className="workflow-tabs" role="tablist" aria-label="Lab request status">
@@ -159,7 +163,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
             return statuses.includes(order.status);
           }).map((o) => <Card key={o.id} o={o}>
             {o.status === "sent" && <div className="lab-request-review"><label className="field"><span className="lbl">Decline reason</span><input className="in" maxLength={500} value={declineReasons[o.id] || ""} onChange={(event) => setDeclineReasons((current) => ({ ...current, [o.id]: event.target.value }))} placeholder="Required only when declining" /></label><div className="acts"><button className="btn sm line" disabled={!declineReasons[o.id]?.trim() || busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: false, reason: declineReasons[o.id] })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Decline"}</button><button className="btn sm" disabled={busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: true })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Accept request"}</button></div></div>}
-            {o.status === "accepted" && <p className="note">Request accepted. Verify the patient codes when they arrive.</p>}
+            {o.status === "accepted" && <div className="lab-stage-action"><p className="note">When the patient arrives, verify both codes to move this request to Ready to start.</p><button type="button" className="btn sm" onClick={() => { setC({ o: o.orderCode || "", p: "" }); setErr(""); setSec("verify"); }}>Verify patient &amp; continue</button></div>}
             {o.status === "verified" && <div className="acts"><button className="btn sm" disabled={busyActions.has(`process:${o.id}`)} onClick={() => runAction(`process:${o.id}`, { type: "order~", id: o.id, patch: { status: "processing" } })}>{busyActions.has(`process:${o.id}`) ? "Starting…" : "Start processing"}</button></div>}
             {o.status === "processing" && <div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div>}
             {o.status === "ready" && <span className="st ok">Sent to doctor</span>}
@@ -225,7 +229,7 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
               <span className="code">{entO.orderCode}</span>
             </div>
             <section className="workflow-section">
-              <div className="workflow-section-heading"><span className="eyebrow">RESULTS</span><b>Enter each requested test</b><small>Results will be shared securely with the ordering doctor.</small></div>
+              <div className="workflow-section-heading"><span className="eyebrow">RESULTS</span><b>Enter each requested test</b><small>Results and attached reports will be shared securely with the ordering doctor.</small></div>
               {entO.tests.length ? entO.tests.map((test) => (
                 <Field key={test} label={test}>
                   <input className="in" placeholder="Result and unit" value={vals[entO.id + test] || ""} onChange={(event) => setVals({ ...vals, [entO.id + test]: event.target.value })} />
@@ -237,6 +241,12 @@ export default function Lab({ sec, s, dispatch, setSec, setBadges, actionError }
                 </div>)}
                 <button type="button" className="btn sm line" onClick={() => setManualResults((current) => ({ ...current, [entO.id]: [...(current[entO.id] || [{ test: "", value: "" }]), { test: "", value: "" }] }))}>Add test result</button>
               </div>}
+              <AttachmentPicker
+                title="Attach report files (optional)"
+                hint="Add the signed lab report or supporting images/PDFs. These files will be shared with the ordering doctor."
+                attachments={resultAttachments[entO.id] || []}
+                onChange={(attachments) => setResultAttachments((current) => ({ ...current, [entO.id]: attachments }))}
+              />
             </section>
             <section className="workflow-section">
               <div className="workflow-section-heading"><b>Patient spend</b><small>Used to calculate the configured doctor earning.</small></div>

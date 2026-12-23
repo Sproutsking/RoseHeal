@@ -174,6 +174,8 @@ async function updatePatientProfile(client, patient, avatarPath) {
 function partialSaveError(error, recordName) {
   const partialError = new Error(`${recordName} was saved, but an attachment failed to upload. Do not resubmit; the saved record may be missing files.`);
   partialError.cause = error;
+  partialError.partialSave = true;
+  partialError.partialSaveRecord = recordName;
   return partialError;
 }
 
@@ -501,6 +503,18 @@ export async function persistAction(client, action, { role, userId, organization
           p_amount_ngn: action.patch.amount,
         });
         fail(error);
+        if (action.patch.attachments?.length) {
+          try {
+            const order = await client.from("lab_requests").select("case_id").eq("id", action.id).single();
+            fail(order.error);
+            await uploadAttachments(client, action.patch.attachments, {
+              caseId: order.data.case_id,
+              userId,
+            });
+          } catch (attachmentError) {
+            throw partialSaveError(attachmentError, "Lab results");
+          }
+        }
         return;
       }
       if (action.patch.status !== "processing") throw new Error("Unsupported lab request status transition");

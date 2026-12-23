@@ -237,7 +237,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
               </li>
             ))}
           </ol>
-          <div className="hh-note" style={{ marginTop: sources.length ? 10 + sources.length * 6 : 8 }} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+          <div className="hh-note" key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}

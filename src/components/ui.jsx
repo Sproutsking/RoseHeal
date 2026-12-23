@@ -391,7 +391,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     </div>
   );
 }
-export function Messages({ s, dispatch, me, sel, setSel }) {
+export function Messages({ s, dispatch, me, sel, setSel, theme }) {
   const sourceConversations = s.conversations?.length ? s.conversations : s.rx;
   const cur = sourceConversations.find((r) => r.id === sel);
   const [query, setQuery] = useState("");
@@ -436,7 +436,7 @@ export function Messages({ s, dispatch, me, sel, setSel }) {
     </section>
   );
   return cur
-    ? createPortal(<div className="workspace-chat-portal cl">{panel}</div>, document.body)
+    ? createPortal(<div className={`workspace-chat-portal cl app-${me}`} data-theme={theme}>{panel}</div>, document.body)
     : panel;
 }
 export const Tasks = ({ list }) => list.length === 0 ? null : (

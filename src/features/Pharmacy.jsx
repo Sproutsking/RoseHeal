@@ -4,7 +4,7 @@ import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBar
 import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
 
-export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
+export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges }) {
   const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
@@ -125,7 +125,7 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
         </article>))}
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} theme={theme} />}
       {sec === "done" && (<>{s.rx.filter((r) => r.status === "dispensed").map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}</div>))}</div><span className="st ok">Dispensed</span></div>))}{!s.rx.some((r) => r.status === "dispensed") && <div className="empty">Dispensed prescriptions are kept here.</div>}</>)}
       {sec === "stock" && (<>
         <div className="catalogue-toolbar">

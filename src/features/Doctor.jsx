@@ -726,7 +726,7 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
     </Sheet>
   );
 }
-export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, actionError }) {
+export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadges, actionError }) {
   const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
   const [legacyLink, setLegacyLink] = useState({}); const [linkingCase, setLinkingCase] = useState(""); const [patientNotice, setPatientNotice] = useState("");
   const [approving, setApproving] = useState(new Set()); const approvalLocks = useRef(new Set());
@@ -873,7 +873,7 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
           </article>
         ))}
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} theme={theme} />}
       {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} initialPatientId={sheet.patientId} />}
       {sheet?.k === "patient-new" && <NewPatient s={s} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} onExisting={(patient) => setSheet({ k: "patient", id: patient.id })} actionError={actionError} />}
       {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}

@@ -9,6 +9,7 @@ const fileSize = (size) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size /
 
 function AttachmentItem({ attachment }) {
   const [href, setHref] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
   const file = attachment.file;
 
   useEffect(() => {
@@ -18,9 +19,10 @@ function AttachmentItem({ attachment }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  if (file && !href) return null;
-  const isImage = file?.type.startsWith("image/");
   const url = file ? href : attachment.url;
+  useEffect(() => setImageFailed(false), [url]);
+  if (file && !href) return null;
+  const isImage = String(file?.type || attachment.contentType || "").startsWith("image/");
   if (!url) return (
     <div className="attachment-item" aria-label={`${attachment.name} unavailable`}>
       <span className="attachment-icon"><Icon n="doc" s={18} /></span>
@@ -29,7 +31,7 @@ function AttachmentItem({ attachment }) {
   );
   return (
     <a className="attachment-item" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
-      {isImage ? <img className="attachment-thumb" src={url} alt="" loading="lazy" /> : <span className="attachment-icon"><Icon n={file?.type === "application/pdf" ? "doc" : "box"} s={18} /></span>}
+      {isImage && !imageFailed ? <img className="attachment-thumb" src={url} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span className="attachment-icon"><Icon n={file?.type === "application/pdf" || attachment.contentType === "application/pdf" ? "doc" : "box"} s={18} /></span>}
       <span className="attachment-copy"><b>{attachment.name}</b><small>{file ? fileSize(file.size) : `Shared link · ${new URL(url).hostname}`}</small></span>
       <span className="attachment-open" aria-hidden="true">↗</span>
     </a>

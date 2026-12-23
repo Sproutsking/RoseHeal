@@ -84,6 +84,9 @@ Deno.serve(async (request) => {
   ]);
   if (tiersError || contextError) return json({ error: tiersError?.message || contextError?.message }, 403, origin);
   if (!tiers || !context) return json({ error: "Administrator access could not be verified." }, 403, origin);
+  if (context.preset !== "owner") {
+    return json({ error: "Only the CEO account can add administrators to the team." }, 403, origin);
+  }
   const tier = tiers.find((item: { id: string }) => item.id === tierId);
   if (!tier) return json({ error: "The selected administrator tier was not found." }, 400, origin);
   const rank: Record<string, number> = { owner: 4, manager: 3, reviewer: 2, viewer: 1 };

@@ -66,3 +66,7 @@ export function getManualInstallPlatform({
 export function isStandaloneMode(displayModeMatches, navigatorStandalone) {
   return displayModeMatches || navigatorStandalone === true;
 }
+
+export function shouldShowInstallPrompt({ app, ready, sessionDismissed, campaignSeen }) {
+  return Boolean(app && ready && !sessionDismissed && !campaignSeen);
+}

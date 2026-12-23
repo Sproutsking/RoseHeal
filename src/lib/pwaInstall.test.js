@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getInstallApp, getManualInstallPlatform, isStandaloneMode } from "./pwaInstall.js";
+import { getInstallApp, getManualInstallPlatform, isStandaloneMode, shouldShowInstallPrompt } from "./pwaInstall.js";
 
 test("selects a distinct install app for each portal entry point", () => {
   assert.equal(getInstallApp("/"), null);
@@ -29,4 +29,33 @@ test("detects installed standalone mode from either browser signal", () => {
   assert.equal(isStandaloneMode(true, false), true);
   assert.equal(isStandaloneMode(false, true), true);
   assert.equal(isStandaloneMode(false, false), false);
+});
+
+test("shows the refresh campaign to installed users on every supported portal", () => {
+  for (const [pathname, search] of [
+    ["/doctors", ""],
+    ["/partners", "?role=lab"],
+    ["/partners", "?role=pharmacy"],
+    ["/partners", ""],
+    ["/admin", ""],
+  ]) {
+    assert.equal(shouldShowInstallPrompt({
+      app: getInstallApp(pathname, search),
+      ready: true,
+      sessionDismissed: false,
+    }), true);
+  }
+});
+
+test("does not suppress the campaign based on saved install preferences", () => {
+  assert.equal(shouldShowInstallPrompt({
+    app: getInstallApp("/admin"),
+    ready: true,
+    sessionDismissed: false,
+    campaignSeen: false,
+  }), true);
+  assert.equal(shouldShowInstallPrompt({ app: null, ready: true, sessionDismissed: false }), false);
+  assert.equal(shouldShowInstallPrompt({ app: getInstallApp("/admin"), ready: false, sessionDismissed: false }), false);
+  assert.equal(shouldShowInstallPrompt({ app: getInstallApp("/admin"), ready: true, sessionDismissed: true }), false);
+  assert.equal(shouldShowInstallPrompt({ app: getInstallApp("/admin"), ready: true, sessionDismissed: false, campaignSeen: true }), false);
 });

@@ -93,7 +93,12 @@ export const ToggleRow = ({ checked, onChange, disabled = false, label, descript
     </div>
   );
 };
-export const Avatar = ({ name = "", cls = "", src = "" }) => <span className={"av " + cls}>{src ? <img src={src} alt="" /> : name.split(" ").filter((w) => !/^dr\.?$/i.test(w)).map((w) => w[0]).slice(0, 2).join("")}</span>;
+export function Avatar({ name = "", cls = "", src = "" }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [src]);
+  const initials = String(name).split(" ").filter((word) => !/^dr\.?$/i.test(word)).map((word) => word[0]).slice(0, 2).join("");
+  return <span className={"av " + cls}>{src && !imageFailed ? <img src={src} alt="" onError={() => setImageFailed(true)} /> : initials}</span>;
+}
 export const Journey = ({ n, steps = STEPS }) => {
   const count = steps.length;
   const stage = Math.max(0, Math.min(n, count - 1));

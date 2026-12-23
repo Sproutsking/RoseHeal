@@ -72,8 +72,10 @@ async function getEdgeFunctionError(error, functionName, fallback) {
 
 function AdminTeamMemberRow({ member, canManageMember, busy, assignableTiers, onAssign, onRemove }) {
   const status = getAdminTeamStatus(member);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => setAvatarFailed(false), [member.avatar_url]);
   return <div className="admin-team-row">
-    <div className="admin-avatar">{member.avatar_url ? <img src={member.avatar_url} alt="" /> : (member.display_name || member.email)?.slice(0, 1).toUpperCase()}</div>
+    <div className="admin-avatar">{member.avatar_url && !avatarFailed ? <img src={member.avatar_url} alt="" onError={() => setAvatarFailed(true)} /> : (member.display_name || member.email)?.slice(0, 1).toUpperCase()}</div>
     <div className="admin-team-person">
       <b>{member.display_name || member.email}</b>
       <small>{member.email}{member.mfa_verified ? " · Authenticator enrolled" : ""} · Added {new Date(member.created_at).toLocaleDateString()}</small>

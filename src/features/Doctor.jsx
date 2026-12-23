@@ -322,6 +322,108 @@ function NewPatient({ s, dispatch, onClose, onCreated, onExisting, actionError }
   </Sheet>;
 }
 
+function PatientHealthHistory({ patientId, orders, prescriptions, workspace, onNewLab, onNewPrescription, onMessage }) {
+  const [filter, setFilter] = useState("all");
+  const linkedPrescriptions = (order) => prescriptions.filter((prescription) => prescription.orderId === order.id);
+  const labEntries = orders.map((order) => ({ kind: "lab", id: order.id, createdAt: order.createdAt, order }));
+  const prescriptionEntries = prescriptions.map((prescription) => ({
+    kind: "prescription",
+    id: prescription.id,
+    createdAt: prescription.createdAt,
+    prescription,
+  }));
+  const entries = (filter === "labs"
+    ? labEntries
+    : filter === "prescriptions"
+      ? prescriptionEntries
+      : [...labEntries, ...prescriptionEntries.filter((entry) => !entry.prescription.orderId)])
+    .sort((left, right) => (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0));
+  const dateLabel = (value) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  };
+  const renderPrescription = (prescription, linked = false) => (
+    <div className="patient-health-prescription" key={prescription.id}>
+      <div className="patient-health-prescription-heading">
+        <span className="patient-health-kind rx">Prescription</span>
+        <span className={`st${prescription.status === "dispensed" ? " ok" : ""}`}>{RX_STATUS[prescription.status] || "Status unavailable"}</span>
+      </div>
+      {linked && <p className="patient-health-note">{prescription.interim ? "Started while lab results were pending." : "Started from this care history."}</p>}
+      {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
+      {prescription.items?.length
+        ? prescription.items.map((item, index) => <div className="patient-timeline-rx-item" key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)
+        : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
+      {prescription.note && <p className="patient-health-note"><b>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"}</b> {prescription.note}</p>}
+      <AttachmentList attachments={prescription.attachments} />
+      <WorkflowTimeline
+        events={prescription.timeline}
+        onAddLab={() => onNewLab(patientId)}
+        onAddPrescription={() => onNewPrescription(patientId, prescription.orderId)}
+        onMessage={() => onMessage("pharmacy", prescription.pharmacyOrganizationId)}
+      />
+    </div>
+  );
+  return (
+    <div className="patient-health-history">
+      <div className="patient-health-filters" role="group" aria-label="Filter health history">
+        {[["all", "All", orders.length + prescriptions.length], ["labs", "Lab tests", orders.length], ["prescriptions", "Prescriptions", prescriptions.length]].map(([key, label, count]) => (
+          <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}<span>{count}</span></button>
+        ))}
+      </div>
+      {!entries.length && <div className="patient-health-empty">{filter === "all" ? "No health records are linked to this profile yet." : `No ${filter === "labs" ? "lab tests" : "prescriptions"} are linked to this profile yet.`}</div>}
+      <div className="patient-health-entries">
+        {entries.map((entry, index) => entry.kind === "lab" ? (
+          <details className="patient-timeline-item patient-health-entry" key={`lab-${entry.id}`} open={index === 0}>
+            <summary className="patient-timeline-summary patient-health-summary">
+              <span className="patient-health-icon lab" aria-hidden="true">L</span>
+              <span className="patient-timeline-summary-copy">
+                <small className="patient-health-kind">LAB REQUEST · {dateLabel(entry.createdAt)}</small>
+                <b>{entry.order.tests?.length ? entry.order.tests.join(", ") : "Handwritten lab request"}</b>
+                {entry.order.orderCode && <small>Request {entry.order.orderCode}</small>}
+              </span>
+              <span className={`st${entry.order.status === "ready" ? " ok" : ""}`}>{STATUS[entry.order.status] || "Status unavailable"}</span>
+              <i className="patient-timeline-chevron" aria-hidden="true" />
+            </summary>
+            <div className="patient-timeline-details patient-health-details">
+              {entry.order.status !== "rejected" && <Journey n={stageOf(entry.order, workspace)} />}
+              {entry.order.notes && <p>{entry.order.notes}</p>}
+              {entry.order.rejectionReason && <p className="patient-health-note"><b>Reason declined:</b> {entry.order.rejectionReason}</p>}
+              {entry.order.results?.map((result, resultIndex) => <div className="patient-timeline-result" key={`${entry.id}-${resultIndex}`}><span>{result.t}</span><b>{result.v}</b></div>)}
+              <AttachmentList attachments={entry.order.attachments} />
+              <WorkflowTimeline
+                events={entry.order.timeline}
+                onAddLab={() => onNewLab(patientId)}
+                onAddPrescription={() => onNewPrescription(patientId, entry.order.id)}
+                onMessage={() => onMessage("lab", entry.order.labOrganizationId)}
+              />
+              {linkedPrescriptions(entry.order).length > 0 && (
+                <div className="patient-health-branch">
+                  <div className="patient-health-branch-heading"><span>CARE CONTINUED</span><b>{linkedPrescriptions(entry.order).length} linked {linkedPrescriptions(entry.order).length === 1 ? "prescription" : "prescriptions"}</b></div>
+                  {linkedPrescriptions(entry.order).map((prescription) => renderPrescription(prescription, true))}
+                </div>
+              )}
+            </div>
+          </details>
+        ) : (
+          <details className="patient-timeline-item patient-health-entry" key={`prescription-${entry.id}`} open={index === 0}>
+            <summary className="patient-timeline-summary patient-health-summary">
+              <span className="patient-health-icon rx" aria-hidden="true">Rx</span>
+              <span className="patient-timeline-summary-copy">
+                <small className="patient-health-kind">PRESCRIPTION · {dateLabel(entry.createdAt)}</small>
+                <b>{entry.prescription.items?.length ? entry.prescription.items.map((item) => item.drug).join(", ") : "Handwritten prescription"}</b>
+                {entry.prescription.orderId && <small>Linked to a lab request</small>}
+              </span>
+              <span className={`st${entry.prescription.status === "dispensed" ? " ok" : ""}`}>{RX_STATUS[entry.prescription.status] || "Status unavailable"}</span>
+              <i className="patient-timeline-chevron" aria-hidden="true" />
+            </summary>
+            <div className="patient-timeline-details patient-health-details">{renderPrescription(entry.prescription)}</div>
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, onClose, actionError, onNewLab, onNewPrescription, onMessage }) {
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
@@ -347,11 +449,6 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
   const timeline = orders.filter((order) => order.patientId === patient.id)
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   const patientPrescriptions = prescriptions.filter((prescription) => prescription.patientId === patient.id);
-  const timelineEntries = [
-    ...timeline.map((order) => ({ kind: "case", id: order.caseId, createdAt: order.createdAt, order })),
-    ...patientPrescriptions.filter((prescription) => !prescription.orderId)
-      .map((prescription) => ({ kind: "prescription", id: prescription.id, createdAt: prescription.createdAt, prescription })),
-  ].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
@@ -403,7 +500,6 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
   };
   const visiblePatient = { ...patient, displayName: name || patient.displayName, avatarStyle };
   const avatarIsPhoto = Boolean(previewUrl || (!clearAvatar && patient.avatarUrl));
-  const relatedHealth = (order) => prescriptions.filter((prescription) => prescription.orderId === order.id);
   return <Sheet title="Patient profile" onClose={onClose} className="patient-sheet">
     <div className="patient-detail">
       <nav className="patient-tabs" role="tablist" aria-label="Patient profile sections">
@@ -459,54 +555,8 @@ function PatientRecord({ patient, orders, prescriptions, workspace, dispatch, on
         </form>
       </section>}
       {tab === "health" && <section id="patient-panel-health" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-health">
-        <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>Lab cases and prescriptions linked to this patient.</p><div className="acts"><button type="button" className="btn sm" onClick={() => onNewLab(patient.id)}>New lab request</button><button type="button" className="btn sm line" onClick={() => onNewPrescription(patient.id)}>New prescription</button></div></div>
-        {timelineEntries.length === 0 && <div className="empty">No health records are linked to this profile yet.</div>}
-        {timelineEntries.map((entry, index) => entry.kind === "case" ? (
-          <details className="patient-timeline-item" key={`case-${entry.id}`} open={index === 0}>
-            <summary className="patient-timeline-summary">
-              <span className="patient-timeline-summary-copy"><b>{entry.order.tests.length ? entry.order.tests.join(", ") : "Handwritten lab request"}</b><small>{new Date(entry.createdAt).toLocaleDateString()}</small></span>
-              <span className={`st${entry.order.status === "ready" ? " ok" : ""}`}>{STATUS[entry.order.status]}</span>
-              <i className="patient-timeline-chevron" aria-hidden="true" />
-            </summary>
-            <div className="patient-timeline-details">
-              {entry.order.status !== "rejected" && <Journey n={stageOf(entry.order, workspace)} />}
-              {entry.order.notes && <p>{entry.order.notes}</p>}
-              {entry.order.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
-              <AttachmentList attachments={entry.order.attachments} />
-              <WorkflowTimeline events={entry.order.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, entry.order.id)} onMessage={() => onMessage("lab", entry.order.labOrganizationId)} />
-              {relatedHealth(entry.order).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
-                <div className="patient-timeline-branch"><span className="eyebrow">LINKED PRESCRIPTION</span><b>{prescription.interim ? "Started while lab results were pending" : "Started from this care history"}</b><span className={"st" + (prescription.status === "dispensed" ? " ok" : "")}>{RX_STATUS[prescription.status]}</span></div>
-                {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
-                {prescription.items.length
-                  ? prescription.items.map((item, itemIndex) => <div key={`${prescription.id}-${itemIndex}`}><b>{item.drug}</b><span>{item.how}</span></div>)
-                  : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
-                {prescription.note && <p>{prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {prescription.note}</p>}
-                <AttachmentList attachments={prescription.attachments} />
-                <WorkflowTimeline events={prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, prescription.orderId)} onMessage={() => onMessage("pharmacy", prescription.pharmacyOrganizationId)} />
-              </div>)}
-            </div>
-          </details>
-        ) : (
-          <details className="patient-timeline-item" key={`prescription-${entry.id}`} open={index === 0}>
-            <summary className="patient-timeline-summary">
-              <span className="patient-timeline-summary-copy"><b>Prescription</b><small>{new Date(entry.createdAt).toLocaleDateString()}</small></span>
-              <span className="st">{RX_STATUS[entry.prescription.status]}</span>
-              <i className="patient-timeline-chevron" aria-hidden="true" />
-            </summary>
-            <div className="patient-timeline-details">
-              <div className="patient-timeline-rx">
-                <span className="eyebrow">PRESCRIPTION</span>
-                {entry.prescription.status !== "rejected" && <Journey n={rxStageOf(entry.prescription.status)} steps={RX_STEPS} />}
-                {entry.prescription.items.length
-                  ? entry.prescription.items.map((item, itemIndex) => <div key={`${entry.id}-${itemIndex}`}><b>{item.drug}</b><span>{item.how}</span></div>)
-                  : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
-                {entry.prescription.note && <p>{entry.prescription.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {entry.prescription.note}</p>}
-                <AttachmentList attachments={entry.prescription.attachments} />
-                <WorkflowTimeline events={entry.prescription.timeline} onAddLab={() => onNewLab(patient.id)} onAddPrescription={() => onNewPrescription(patient.id, entry.prescription.orderId)} onMessage={() => onMessage("pharmacy", entry.prescription.pharmacyOrganizationId)} />
-              </div>
-            </div>
-          </details>
-        ))}
+        <div className="patient-timeline-heading"><span className="eyebrow">PRIVATE TO YOUR ACCOUNT</span><h3 className="serif">My Health</h3><p>A connected view of this patient’s real lab requests, prescriptions and recorded updates.</p><div className="acts"><button type="button" className="btn sm" onClick={() => onNewLab(patient.id)}>New lab request</button><button type="button" className="btn sm line" onClick={() => onNewPrescription(patient.id)}>New prescription</button></div></div>
+        <PatientHealthHistory patientId={patient.id} orders={timeline} prescriptions={patientPrescriptions} workspace={workspace} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} />
       </section>}
     </div>
   </Sheet>;

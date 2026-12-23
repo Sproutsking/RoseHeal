@@ -1640,7 +1640,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   right:max(16px,env(safe-area-inset-right));
   bottom:max(16px,env(safe-area-inset-bottom));
   display:grid;
-  grid-template-columns:minmax(0,1fr) 34px;
+  grid-template-columns:minmax(0,1fr);
   gap:10px 12px;
   width:min(390px,calc(100vw - 32px));
   padding:14px;
@@ -1656,11 +1656,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .install-prompt-brand>div{min-width:0}
 .install-prompt-brand strong{display:block;font-size:14px;line-height:1.3}
 .install-prompt-brand p{margin:3px 0 0;color:var(--ink2);font-size:12px;line-height:1.4}
-.install-prompt-close{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink2);font-size:22px;line-height:1;cursor:pointer}
-.install-prompt-close:hover{border-color:var(--line2);color:var(--ink)}
-.install-prompt-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
-.install-prompt-actions .btn{min-height:38px;padding:7px 14px;border-radius:11px;font-size:13px}
-.install-prompt-instructions{grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink2);font-size:12px;line-height:1.45}
+.install-prompt-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.install-prompt-actions .btn{width:100%;min-width:0;min-height:38px;padding:7px 8px;border-radius:11px;font-size:12px;white-space:nowrap}
+.install-prompt-actions .install-prompt-later{border:1px solid var(--line2);background:var(--bg2);color:var(--ink2);box-shadow:none}
+.install-prompt-actions .install-prompt-later:hover:not(:disabled){border-color:var(--line2);background:var(--bg3);color:var(--ink);filter:none}
+.install-prompt-actions .install-prompt-reinstall{border-color:rgba(255,255,255,.24);background:linear-gradient(135deg,#0b8a59,#087f79);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 18px -13px rgba(8,127,121,.8)}
+.install-prompt-actions .install-prompt-reinstall:hover:not(:disabled){filter:brightness(1.08) saturate(1.08)}
 @media(max-width:639px){
   .install-prompt{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:calc(100vw - 24px)}
 }

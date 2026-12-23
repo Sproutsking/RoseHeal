@@ -4534,3 +4534,61 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-wires{z-index:1}
 .hh .hh-note{position:relative;z-index:2;margin-top:20px!important;padding:9px 10px;border:1px solid color-mix(in srgb,var(--c) 16%,var(--line));border-radius:10px;background:var(--card)}
 @media(prefers-reduced-motion:reduce){.hh .hh-card::after{animation:none}}
+.lab-queue-list{gap:8px}
+.lab-queue-list>.lab-workflow-card{margin-bottom:0}
+.lab-workflow-card,.pharmacy-workflow-card{gap:8px;margin-bottom:8px;padding:12px 14px}
+.lab-workflow-tests{padding:8px 10px}
+.lab-workflow-card .workflow-timeline,.pharmacy-workflow-card .workflow-timeline{margin:6px 0 0}
+.workflow-timeline li{padding-bottom:8px}
+.workflow-timeline li:last-child{padding-bottom:0}
+.pharmacy-workflow-card .rx-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+.pharmacy-workflow-card .rx-actions:not(.rx-actions-review)>.btn{width:auto;min-height:36px;padding:7px 12px;border-radius:10px;box-shadow:none}
+.pharmacy-workflow-card .rx-actions-review{display:grid;grid-template-columns:max-content minmax(240px,360px) max-content;align-items:center;gap:8px}
+.pharmacy-workflow-card .rx-actions-review>.rx-accept{grid-column:1}
+.pharmacy-workflow-card .rx-actions-review>.pharmacy-decline{grid-column:2}
+.pharmacy-workflow-card .rx-actions-review>.rx-chat{grid-column:3}
+.pharmacy-workflow-card .rx-actions-review>.btn{width:auto;min-height:36px;padding:7px 12px;border-radius:10px;white-space:nowrap;box-shadow:none}
+.pharmacy-workflow-card .pharmacy-decline{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;min-width:0}
+.pharmacy-workflow-card .pharmacy-decline .in{width:100%;min-width:0;height:36px;min-height:36px;padding:7px 10px;font-size:12px}
+.pharmacy-workflow-card .pharmacy-decline .btn{width:auto;min-width:74px;min-height:36px;padding:7px 12px;border-radius:10px;box-shadow:none}
+.pharmacy-workflow-card .rx-actions-review>.rx-chat{border:1px solid var(--line2);background:var(--card);color:var(--ink2)}
+.pharmacy-medicine-list{gap:4px;margin-top:5px}
+.pharmacy-medicine-list>div{padding:6px 9px}
+.pharmacy-workflow-card .note{margin:4px 0 0}
+.hh .hh-card{padding:8px 7px}
+.hh .hh-card.root{margin-bottom:6px;padding:8px;border-radius:15px}
+.hh .hh-card.root.open{box-shadow:none}
+.hh .hh-track{margin:4px 0 0!important}
+.hh .hh-child{padding:6px 0 0 16px}
+.hh .hh-note{margin-top:12px!important;padding:7px 8px;border-radius:11px}
+.hh .hh-wires .hh-glow{stroke-width:4;opacity:.07}
+.hh .hh-wires .hh-wire{stroke-width:1.2;stroke-dasharray:4 4 1 4}
+.hh .hh-details{gap:4px;margin-top:5px}
+.hh .hh-details>p,.hh .hh-results>p{padding:6px 8px}
+@media(max-width:760px){
+  .pharmacy-workflow-card .rx-actions-review{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:7px}
+  .pharmacy-workflow-card .rx-actions-review>.rx-accept{grid-column:1}
+  .pharmacy-workflow-card .rx-actions-review>.pharmacy-decline{grid-column:2}
+  .pharmacy-workflow-card .rx-actions-review>.rx-chat{grid-column:1/-1;justify-self:start}
+  .pharmacy-workflow-card .rx-actions-review>.rx-accept{width:100%}
+  .pharmacy-workflow-card .rx-actions-review>.rx-chat{width:auto}
+}
+@media(max-width:520px){
+  .hh .hh-child{padding-left:10px}
+  .pharmacy-workflow-card .rx-actions-review{grid-template-areas:"accept chat" "decline decline";grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pharmacy-workflow-card .rx-actions-review>.rx-accept{grid-area:accept}
+  .pharmacy-workflow-card .rx-actions-review>.pharmacy-decline{grid-area:decline}
+  .pharmacy-workflow-card .rx-actions-review>.rx-chat{grid-area:chat;justify-self:stretch}
+}
+.doctor-lab-report,.doctor-lab-pending{display:grid;gap:7px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.doctor-lab-report-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.doctor-lab-report-heading .st{margin:0}
+.doctor-lab-report .res{grid-template-columns:minmax(0,1fr) auto;gap:0;margin:0;overflow:hidden;border:1px solid var(--line);border-radius:9px}
+.doctor-lab-report .res>span,.doctor-lab-report .res>b{padding:7px 9px;border-bottom:1px solid var(--line);font-size:12px}
+.doctor-lab-report .res>span:nth-last-child(2),.doctor-lab-report .res>b:last-child{border-bottom:0}
+.doctor-lab-report .res>b{text-align:right;background:color-mix(in srgb,var(--ok) 5%,var(--card))}
+.doctor-lab-report-rows{display:grid;gap:4px}
+.doctor-lab-report-rows .patient-timeline-result{padding:6px 8px;font-size:12px}
+.doctor-lab-pending p{margin:0;color:var(--ink2);font-size:13px}
+.doctor-case-subheading{margin:14px 0 0!important;font-size:18px!important}
+.hh .hh-results>small{color:var(--c);font-size:9px;font-weight:750;letter-spacing:.08em}

@@ -158,7 +158,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const top = node.bottom - base.top;
       const y = top + 8 + lane * 6;
-      const gutter = 18 - lane * 5;
+      const gutter = Math.max(6, 10 - lane * 3);
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
       return [{
@@ -246,7 +246,7 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
             <div className="hh-details">
               {rec.notes && <p><b>Clinical note</b>{rec.notes}</p>}
               {rec.rejectionReason && <p><b>Reason declined</b>{rec.rejectionReason}</p>}
-              {rec.results?.length > 0 && <div className="hh-results">{rec.results.map((result, index) => <p key={`${rec.id}-result-${index}`}><b>{result.t}</b><span>{result.v}</span></p>)}</div>}
+              {rec.results?.length > 0 && <div className="hh-results" aria-label="Laboratory results"><small>LAB RESULTS</small>{rec.results.map((result, index) => <p key={`${rec.id}-result-${index}`}><b>{result.t}</b><span>{result.v}</span></p>)}</div>}
               {rec.items?.map((item, index) => <p key={`${rec.id}-item-${index}`}><b>{item.drug}</b><span>{item.how}</span></p>)}
               {rec.note && <p><b>Pharmacy update</b>{rec.note}</p>}
               <AttachmentList attachments={rec.attachments} />

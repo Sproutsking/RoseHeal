@@ -82,14 +82,14 @@ export default function Pharmacy({ sec, s, dispatch, setSec, setBadges }) {
           {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
           <AttachmentList attachments={r.attachments} />
           <WorkflowTimeline events={r.timeline} onMessage={() => openDoctorChat(r.id)} />
-          <div className="rx-actions">
-            {r.status === "sent" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
+          <div className={`rx-actions${r.status === "sent" ? " rx-actions-review" : ""}`}>
+            {r.status === "sent" && <button className="btn sm rx-accept" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
             {r.status === "sent" && <div className="pharmacy-decline"><input className="in" maxLength={500} aria-label="Reason for declining this prescription" placeholder="Reason required to decline" value={declineReason[r.id] || ""} onChange={(event) => setDeclineReason((current) => ({ ...current, [r.id]: event.target.value }))} /><button className="btn sm line" disabled={!declineReason[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "rejected", note: declineReason[r.id] } })}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Decline"}</button></div>}
             {r.status === "substitute" && <span className="note">Awaiting doctor approval</span>}
             {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "processing")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Start preparing"}</button>}
             {r.status === "processing" && <label className="spend-field"><span>Patient spend (₦)</span><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[r.id] || ""} onChange={(event) => setSpend({ ...spend, [r.id]: event.target.value })} /></label>}
             {r.status === "processing" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "dispensed")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : r.note ? "Dispense approved alternative" : "Mark dispensed"}</button>}
-            <button className="btn sm line" onClick={() => openDoctorChat(r.id)}>Chat with doctor</button>
+            <button className="btn sm line rx-chat" onClick={() => openDoctorChat(r.id)}>Chat with doctor</button>
           </div>
           {r.status === "processing" && <p className="note">The configured doctor earning percentage is applied after the prescription is dispensed.</p>}
           {r.status === "processing" && spendError && <p className="attachment-error" role="alert">{spendError}</p>}

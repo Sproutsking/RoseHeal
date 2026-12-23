@@ -699,13 +699,15 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
       <p className="sub">{o.age && o.age + " years · "}requested {o.at}</p>
       <div className="acts"><span className="code">{o.orderCode}</span><span className="code">{o.patientCode}</span></div>
       {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
-      <h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Tests</h2>
-      {o.results ? <div className="res">{o.results.map((r) => (<Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>))}</div> : <p className="muted">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p>}
+      {o.results ? <section className="doctor-lab-report" aria-label="Released laboratory results">
+        <div className="doctor-lab-report-heading"><span className="eyebrow">LAB RESULTS</span><span className="st ok">Ready</span></div>
+        <div className="res">{o.results.map((r) => (<Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>))}</div>
+      </section> : <section className="doctor-lab-pending"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p></section>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
       <AttachmentList attachments={o.attachments} />
       <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={() => chat(o.id, "lab", o.labOrganizationId)} />
       {rx.length > 0 && <>
-        <h2 className="serif sp" style={{ fontSize: 22, margin: "28px 0 0" }}>Prescribed</h2>
+        <h2 className="serif sp doctor-case-subheading">Prescriptions</h2>
         {rx.map((r) => (
           <div key={r.id} className="lr">
             <div>
@@ -829,7 +831,10 @@ export default function Doctor({ sec, s, dispatch, user, setSec, setBadges, acti
               <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
               {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
               {o.notes && <p className="workflow-request-notes">{o.notes}</p>}
-              {o.results?.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}
+              {o.results?.length > 0 && <section className="doctor-lab-report" aria-label="Released laboratory results">
+                <div className="doctor-lab-report-heading"><span className="eyebrow">LAB RESULTS</span><span className="st ok">Ready</span></div>
+                <div className="doctor-lab-report-rows">{o.results.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}</div>
+              </section>}
               <AttachmentList attachments={o.attachments} />
               <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? () => setSheet({ k: "new", patientId: o.patientId }) : undefined} onAddPrescription={o.patientId ? () => setSheet({ k: "rx", patientId: o.patientId, id: o.id }) : undefined} onMessage={() => chat(o.id, "lab", o.labOrganizationId)} />
               {s.rx.filter((prescription) => prescription.orderId === o.id).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>

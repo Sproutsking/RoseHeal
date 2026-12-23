@@ -7,6 +7,8 @@ comment on column public.pharmacy_stock.strength is 'Standardised dosage strengt
 comment on column public.pharmacy_stock.price_ngn is 'Optional catalogue price in Nigerian naira.';
 comment on column public.pharmacy_stock.active is 'Whether this medicine is available for doctor prescription selection.';
 
+drop policy if exists "Active doctors read the pharmacy catalogue" on public.pharmacy_stock;
+
 create policy "Active doctors read the pharmacy catalogue"
 on public.pharmacy_stock for select to authenticated using (
   active and public.is_active_doctor()

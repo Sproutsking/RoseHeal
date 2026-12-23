@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import { getInstallApp, getManualInstallPlatform, isStandaloneMode, shouldShowInstallPrompt } from "../lib/pwaInstall.js";
+import { getInstallApp, getManualInstallPlatform, shouldShowInstallPrompt } from "../lib/pwaInstall.js";
 
 const MANUAL_PROMPT_DELAY_MS = 2 * 1000;
-const REFRESH_CAMPAIGN_KEY = "carelink.install.refresh-campaign.20261223";
+const INSTALL_CAMPAIGN_KEY = "carelink.install.reinstall-campaign.20261223";
 
 function getCampaignSeen(app) {
   if (!app) return false;
   try {
-    return window.localStorage.getItem(`${REFRESH_CAMPAIGN_KEY}.${app.key}`) === "seen";
+    return window.localStorage.getItem(`${INSTALL_CAMPAIGN_KEY}.${app.key}`) === "seen";
   } catch (error) {
-    console.warn("Could not read the RoseHeal refresh campaign preference.", error);
+    console.warn("Could not read the RoseHeal install campaign preference.", error);
     return false;
   }
 }
@@ -30,16 +30,11 @@ export default function InstallPrompt() {
   const [app, setApp] = useState(() => getInstallApp(window.location.pathname, window.location.search));
   const [campaignSeen, setCampaignSeen] = useState(() => getCampaignSeen(getInstallApp(window.location.pathname, window.location.search)));
   const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [installed, setInstalled] = useState(() => isStandaloneMode(
-    window.matchMedia?.("(display-mode: standalone)").matches ?? false,
-    window.navigator.standalone,
-  ));
   const [ready, setReady] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [installError, setInstallError] = useState("");
   const [theme, setTheme] = useState(getTheme);
   const [sessionDismissed, setSessionDismissed] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const manualPlatform = getManualInstallPlatform({
     userAgent: window.navigator.userAgent,
     platform: window.navigator.platform,
@@ -75,12 +70,8 @@ export default function InstallPrompt() {
       setReady(true);
     };
     const handleInstalled = () => {
-      setInstalled(true);
       setDeferredPrompt(null);
-    };
-    const mediaQuery = window.matchMedia?.("(display-mode: standalone)");
-    const handleDisplayModeChange = () => {
-      setInstalled(isStandaloneMode(mediaQuery?.matches ?? false, window.navigator.standalone));
+      dismissSession();
     };
     const handleThemeChange = (event) => {
       if (event.detail === "light" || event.detail === "dark") setTheme(event.detail);
@@ -89,12 +80,10 @@ export default function InstallPrompt() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleInstalled);
     window.addEventListener("roseheal:theme-change", handleThemeChange);
-    mediaQuery?.addEventListener?.("change", handleDisplayModeChange);
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleInstalled);
       window.removeEventListener("roseheal:theme-change", handleThemeChange);
-      mediaQuery?.removeEventListener?.("change", handleDisplayModeChange);
     };
   }, [app]);
 
@@ -102,9 +91,9 @@ export default function InstallPrompt() {
     setSessionDismissed(true);
     setCampaignSeen(true);
     try {
-      if (app) window.localStorage.setItem(`${REFRESH_CAMPAIGN_KEY}.${app.key}`, "seen");
+      if (app) window.localStorage.setItem(`${INSTALL_CAMPAIGN_KEY}.${app.key}`, "seen");
     } catch (error) {
-      console.warn("Could not save the RoseHeal refresh campaign preference.", error);
+      console.warn("Could not save the RoseHeal install campaign preference.", error);
     }
   }
 
@@ -117,66 +106,57 @@ export default function InstallPrompt() {
       const choice = await promptEvent.userChoice;
       setDeferredPrompt(null);
       if (choice?.outcome === "accepted") {
-        setInstalled(true);
         dismissSession();
       } else {
-        setInstallError("Installation was canceled. You can try again from the install button.");
+        setInstallError("Installation was canceled. Remove the existing app first if you are replacing it.");
       }
     } catch (error) {
       console.error("The RoseHeal install prompt could not be opened.", error);
       setDeferredPrompt(null);
-      setInstallError("Installation could not start. Try your browser’s Install app option.");
+      setInstallError("The install prompt could not open. Follow the reinstall steps, then use your browser’s Install app option.");
     }
   }
 
-  async function refreshApp() {
-    setRefreshing(true);
+  function installOrShowReplacementSteps() {
     setInstallError("");
-    try {
-      const registration = await navigator.serviceWorker?.getRegistration();
-      await registration?.update();
-      dismissSession();
-      window.location.reload();
-    } catch (error) {
-      console.error("The RoseHeal app could not be refreshed.", error);
-      setInstallError("RoseHeal could not check for an update. Check your connection and refresh the page.");
-      setRefreshing(false);
+    if (deferredPrompt) {
+      void install();
+      return;
     }
+    setInstructionsOpen((open) => !open);
   }
 
   const shouldShow = shouldShowInstallPrompt({ app, ready, sessionDismissed, campaignSeen });
   if (!shouldShow) return null;
 
   const instructions = manualPlatform === "ios"
-    ? "To install or replace RoseHeal, open Safari’s Share menu and choose Add to Home Screen. Remove an older RoseHeal icon first if you want to reinstall."
+    ? "To replace an existing install, remove the RoseHeal web app from your Home Screen first. Then open this page in Safari, tap Share, and choose Add to Home Screen."
     : manualPlatform === "safari"
-      ? "To install or replace RoseHeal, open Safari’s File menu and choose Add to Dock. Remove an older RoseHeal app first if you want to reinstall."
-      : "Open your browser menu and choose Install app or Add to Home screen. If RoseHeal is already installed, remove the existing app in your device settings first; websites cannot uninstall it for you.";
+      ? "To replace an existing install, remove the RoseHeal web app from Applications or the Dock first. Then open this page in Safari and choose File → Add to Dock."
+      : "To replace an existing install, remove RoseHeal from your device’s app settings first. Then open this page in your browser and choose Install app or Add to Home screen. Websites cannot uninstall an app for you.";
 
   return (
     <div className="cl install-prompt-host" data-theme={theme}>
-      <aside className="install-prompt" aria-label={`Refresh or install ${app.name}`} aria-live="polite">
+      <aside className="install-prompt" aria-label={`Install or reinstall ${app.name}`} aria-live="polite">
         <div className="install-prompt-brand">
           <img src="/roseheal-icon-192.png" alt="" width="44" height="44" />
           <div>
-            <strong>{installed ? `Refresh ${app.name}` : `Install or refresh ${app.name}`}</strong>
-            <p>{installError || `${app.description} Refresh to load the latest release; installed copies update in place.`}</p>
+            <strong>Install / reinstall {app.name}</strong>
+            <p>{installError || `${app.description} Existing installs update in place; remove the old copy before reinstalling.`}</p>
           </div>
         </div>
         <button className="install-prompt-close" type="button" onClick={dismissSession} aria-label="Close this install reminder">
           <span aria-hidden="true">×</span>
         </button>
         <div className="install-prompt-actions">
-          <button className="btn sm" type="button" onClick={refreshApp} disabled={refreshing}>{refreshing ? "Checking…" : "Refresh app"}</button>
-          {deferredPrompt && <button className="btn sm line" type="button" onClick={install}>Install</button>}
           <button
-            className="install-prompt-secondary"
+            className="btn sm"
             type="button"
-            aria-expanded={instructionsOpen}
-            aria-controls="install-prompt-instructions"
-            onClick={() => setInstructionsOpen((open) => !open)}
+            aria-expanded={deferredPrompt ? undefined : instructionsOpen}
+            aria-controls={deferredPrompt ? undefined : "install-prompt-instructions"}
+            onClick={installOrShowReplacementSteps}
           >
-            {instructionsOpen ? "Hide steps" : "Install / reinstall steps"}
+            {deferredPrompt ? "Install / reinstall" : instructionsOpen ? "Hide reinstall steps" : "Install / reinstall"}
           </button>
         </div>
         <p

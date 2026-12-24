@@ -4590,6 +4590,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-slot{flex:0 0 32px}
 .hh .hh-child{padding:6px 0 0 14px}
 .hh .hh-note{margin-top:4px!important;padding:7px 8px;border-radius:11px}
+.hh .hh-card>.hh-wires{position:absolute}
 .hh .hh-wires .hh-glow{stroke-width:4;opacity:.07}
 .hh .hh-wires .hh-wire{stroke-width:1.2;stroke-dasharray:4 4 1 4}
 .hh .hh-details{gap:4px;margin-top:5px}

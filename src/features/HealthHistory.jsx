@@ -145,14 +145,12 @@ function Thread({ rec, all, root = false, act }) {
     : rec.steps.reduce((index, step, stepIndex) => step[3] <= peek ? stepIndex : index, 0);
   const selectedEvent = rec.steps[selectedEventIndex] || rec.steps[0];
   const children = all.filter((child) => child.causedBy === rec.id).sort((a, b) => fromStep(rec, a) - fromStep(rec, b));
-  const sources = [...new Set(children.map((child) => fromStep(rec, child)))];
-
   const measure = () => {
     if (!open || !card.current) return;
     const base = card.current.getBoundingClientRect();
     const next = children.flatMap((child) => {
       const step = Math.min(fromStep(rec, child), rec.flow.length - 1);
-      const lane = sources.indexOf(step);
+      const lane = children.indexOf(child);
       const slot = nodes.current[step];
       const plus = slot?.querySelector(".hh-plus");
       const node = (plus || slot)?.getBoundingClientRect();
@@ -162,7 +160,7 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 4, noteBox.top - base.top - 3 - lane * 5)
+        ? Math.max(start + 4, noteBox.bottom - base.top + 4 + lane * 6)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)

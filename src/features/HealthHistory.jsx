@@ -160,7 +160,7 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 4, noteBox.bottom - base.top + 4 + lane * 6)
+        ? Math.max(start + 4, noteBox.top - base.top - 2 - lane * 5)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)

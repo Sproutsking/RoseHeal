@@ -160,7 +160,7 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 4, noteBox.top - base.top - 5 - lane * 5)
+        ? Math.max(start + 8, noteBox.top - base.top - lane * 5)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
@@ -175,7 +175,7 @@ function Thread({ rec, all, root = false, act }) {
         end,
         cy,
         noteD: noteBox ? `M ${gutter} ${noteMiddle} H ${noteLeft}` : null,
-        d: `M ${x} ${start} V ${turn - 4} Q ${x} ${turn} ${x - 4} ${turn} H ${gutter + 4} Q ${gutter} ${turn} ${gutter} ${turn + 4} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
+        d: `M ${x} ${start} V ${turn - 8} Q ${x} ${turn} ${x - 8} ${turn} H ${gutter + 8} Q ${gutter} ${turn} ${gutter} ${turn + 8} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
       }];
     });
     setWires((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
@@ -190,6 +190,9 @@ function Thread({ rec, all, root = false, act }) {
   const active = !["ready", "dispensed", "rejected"].includes(rec.status);
   const selectedStage = selectedEvent?.[3] ?? done;
   const childrenOfRoot = root && !open ? family(rec, all) : [];
+  const hasDetails = Boolean(
+    rec.notes || rec.rejectionReason || rec.results?.length || rec.items?.length || rec.note || rec.attachments?.length,
+  );
 
   return (
     <article className={`hh-card k-${rec.kind} ${root ? "root" : ""} ${open ? "open" : ""}`} style={{ "--c": kind.color }} ref={card} data-id={rec.id}>
@@ -251,7 +254,7 @@ function Thread({ rec, all, root = false, act }) {
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}
           </div>
-          {(rec.notes || rec.rejectionReason || rec.results?.length || rec.items?.length || rec.note || rec.attachments?.length) && (
+          {hasDetails && (
             <div className="hh-details">
               {rec.notes && <p><b>Clinical note</b>{rec.notes}</p>}
               {rec.rejectionReason && <p><b>Reason declined</b>{rec.rejectionReason}</p>}

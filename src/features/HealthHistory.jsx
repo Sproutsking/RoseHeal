@@ -50,7 +50,7 @@ function statusFlow(kind, status, events = []) {
   return [...normalFlow.slice(0, previousStage + 1), "Rejected"];
 }
 
-function toHistoryRecords(orders, prescriptions) {
+function toHistoryRecords(orders, prescriptions, reports = []) {
   const mapEvents = (record, kind, flow) => {
     const events = [...(record.timeline || [])].sort((a, b) => dateValue(a.created_at) - dateValue(b.created_at));
     if (!events.length) {
@@ -73,6 +73,7 @@ function toHistoryRecords(orders, prescriptions) {
     const stage = order.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("lab", order.status), flow.length - 1);
     return {
       id: `lab-${order.id}`,
+      sourceId: order.id,
       orderId: order.id,
       kind: "lab",
       title: order.tests?.length ? order.tests.join(", ") : "Handwritten lab request",
@@ -95,6 +96,7 @@ function toHistoryRecords(orders, prescriptions) {
     const stage = prescription.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("rx", prescription.status), flow.length - 1);
     return {
       id: `rx-${prescription.id}`,
+      sourceId: prescription.id,
       kind: "rx",
       title: prescription.items?.length
         ? prescription.items.map((item) => item.drug).filter(Boolean).join(", ")
@@ -115,7 +117,22 @@ function toHistoryRecords(orders, prescriptions) {
       role: "pharmacy",
     };
   });
-  return [...labRecords, ...rxRecords];
+  const reportRecords = reports.map((report) => ({
+    id: `report-${report.id}`,
+    sourceId: report.id,
+    kind: "report",
+    title: report.title,
+    result: "Patient report",
+    createdAt: report.createdAt,
+    status: "reported",
+    flow: [],
+    stage: 0,
+    steps: [["Report added", report.createdAt, report.body, 0, "report"]],
+    causedBy: report.parentLabRequestId
+      ? `lab-${report.parentLabRequestId}`
+      : report.parentPrescriptionId ? `rx-${report.parentPrescriptionId}` : null,
+  }));
+  return [...labRecords, ...rxRecords, ...reportRecords];
 }
 
 const family = (record, records) => [
@@ -160,15 +177,15 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 8, noteBox.top - base.top - lane * 5)
+        ? Math.max(start + 12, noteBox.top - base.top - 12 - lane * 5)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
         : Math.max(4, 8 - lane * 5);
       const noteLeft = noteBox ? noteBox.left - base.left : null;
       const noteMiddle = noteBox ? noteBox.top - base.top + noteBox.height / 2 : null;
-      const end = box.left - base.left;
-      const cy = box.top - base.top + 26;
+      const end = Math.max(0, box.left - base.left - 8);
+      const cy = box.top - base.top - 12;
       return [{
         id: child.id,
         color: KIND[child.kind].color,
@@ -187,7 +204,7 @@ function Thread({ rec, all, root = false, act }) {
     observer.observe(card.current);
     return () => observer.disconnect();
   });
-  const active = !["ready", "dispensed", "rejected"].includes(rec.status);
+  const active = rec.kind !== "report" && !["ready", "dispensed", "rejected"].includes(rec.status);
   const selectedStage = selectedEvent?.[3] ?? done;
   const childrenOfRoot = root && !open ? family(rec, all) : [];
   const hasDetails = Boolean(
@@ -234,7 +251,7 @@ function Thread({ rec, all, root = false, act }) {
               </g>
             ))}
           </svg>
-          <ol className="hh-track">
+          {rec.kind !== "report" && <ol className="hh-track">
             {rec.flow.map((step, index) => (
               <li key={`${step}-${index}`} className={`${index <= done ? "done" : ""} ${index === (peek ?? done) ? "on" : ""}`}>
                 <button type="button" className="hh-label" disabled={index > done} onClick={() => setPeek(index)}>{step}</button>
@@ -247,8 +264,8 @@ function Thread({ rec, all, root = false, act }) {
                 </span>
               </li>
             ))}
-          </ol>
-          <div className="hh-note" ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+          </ol>}
+          <div className={`hh-note ${rec.kind === "report" ? "hh-report-note" : ""}`} ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
             {children.length > 0 && <span className="hh-note-port" aria-hidden="true" />}
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
@@ -276,7 +293,7 @@ function Thread({ rec, all, root = false, act }) {
   );
 }
 
-function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onMessage, patientId }) {
+function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onCreateReport, patientId }) {
   const rec = target?.rec;
   if (!rec) return null;
   const stage = rec.flow[target.step];
@@ -286,25 +303,63 @@ function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onMessa
         <div className="hh-sheet-heading"><small>CARE JOURNEY</small><b>{rec.title}</b><span>From {stage}</span></div>
         <button type="button" className="hh-choice" style={{ "--c": KIND.lab.color }} onClick={() => onNewLab(patientId)}>Request a lab test</button>
         <button type="button" className="hh-choice" style={{ "--c": KIND.rx.color }} onClick={() => onNewPrescription(patientId, rec.orderId)}>Write a prescription</button>
-        {rec.organizationId && <button type="button" className="hh-choice" style={{ "--c": "#94a3b8" }} onClick={() => onMessage(rec.role, rec.organizationId)}>Message care team</button>}
+        <button type="button" className="hh-choice" style={{ "--c": KIND.report.color }} onClick={() => onCreateReport(rec)}>Add patient report</button>
         <button type="button" className="hh-cancel" onClick={onClose}>Close</button>
       </div>
     </div>
   );
 }
 
-export default function HealthHistory({ patientId, orders, prescriptions, onNewLab, onNewPrescription, onMessage }) {
+function ReportComposer({ patientId, target, onClose, onSave }) {
+  const [title, setTitle] = useState(target?.title ? `Update: ${target.title}` : "");
+  const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event) => {
+    event.preventDefault();
+    if (saving || !title.trim() || !body.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await onSave({
+        patientId,
+        title: title.trim(),
+        body: body.trim(),
+        parentKind: target?.kind === "lab" || target?.kind === "rx" ? target.kind : null,
+        parentId: target?.sourceId || null,
+      });
+      if (saved) onClose();
+      else setError("The report could not be saved. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="hh-shade" onClick={onClose}>
+      <form className="hh-sheet hh-report-form" role="dialog" aria-modal="true" aria-label="Add patient report" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <div className="hh-sheet-heading"><small>HEALTH PROFILE REPORT</small><b>{target ? `Add a report to ${target.title}` : "Add a patient report"}</b><span>{target ? "This comment will appear in the care timeline." : "This report will appear in the patient's health history."}</span></div>
+        <label>Report title<input className="in" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required /></label>
+        <label>Comment<textarea className="in" value={body} onChange={(event) => setBody(event.target.value)} maxLength={3000} rows={5} required placeholder="Add a clinical report or care note…" /></label>
+        {error && <p className="attachment-error" role="alert">{error}</p>}
+        <div className="hh-report-actions"><button type="button" className="hh-cancel" onClick={onClose}>Cancel</button><button type="submit" className="hh-choice" style={{ "--c": KIND.report.color }} disabled={saving || !title.trim() || !body.trim()}>{saving ? "Saving…" : "Save report"}</button></div>
+      </form>
+    </div>
+  );
+}
+
+export default function HealthHistory({ patientId, orders, prescriptions, reports = [], onNewLab, onNewPrescription, onCreateReport }) {
   const [filter, setFilter] = useState("all");
   const [target, setTarget] = useState(null);
+  const [reportTarget, setReportTarget] = useState(undefined);
   useEffect(() => {
     setFilter("all");
     setTarget(null);
   }, [patientId]);
-  const records = toHistoryRecords(orders, prescriptions);
+  const records = toHistoryRecords(orders, prescriptions, reports);
   const act = { add: (rec, step) => setTarget({ rec, step }) };
   const roots = records
     .filter((record) => !records.some((parent) => parent.id === record.causedBy))
-    .filter((record) => filter === "all" || family(record, records).some((item) => item.kind === filter))
+    .filter((record) => filter === "all" || family(record, records).some((item) => item.kind === filter || (filter === "event" && item.kind === "report")))
     .sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt));
   const byYear = (value) => {
     const date = new Date(value);
@@ -319,6 +374,7 @@ export default function HealthHistory({ patientId, orders, prescriptions, onNewL
       <div className="hh-request-actions">
         <button type="button" onClick={() => onNewLab(patientId)}>New lab request</button>
         <button type="button" onClick={() => onNewPrescription(patientId)}>New prescription</button>
+        <button type="button" onClick={() => setReportTarget(null)}>Add report</button>
       </div>
       {keepInMind.map((record) => (
         <div key={record.id} className="hh-keep">
@@ -338,7 +394,8 @@ export default function HealthHistory({ patientId, orders, prescriptions, onNewL
           <Thread root rec={record} all={records} act={act} />
         </Fragment>
       ))}
-      {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} patientId={patientId} />}
+      {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onCreateReport={(record) => { setTarget(null); setReportTarget(record); }} patientId={patientId} />}
+      {reportTarget !== undefined && <ReportComposer patientId={patientId} target={reportTarget} onClose={() => setReportTarget(undefined)} onSave={onCreateReport} />}
     </section>
   );
 }

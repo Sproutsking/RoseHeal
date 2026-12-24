@@ -195,7 +195,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult, workflowEventResult] = await Promise.all([
+  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, patientReportResult, conversationResult, workflowEventResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -231,6 +231,11 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .select("id, doctor_id, patient_identity_id, display_name, patient_age, location, phone, sex, avatar_style, avatar_path, created_at, updated_at, patient_identities(patient_code)")
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    role === "doctor"
+      ? client.from("doctor_patient_reports")
+        .select("id, doctor_patient_id, parent_lab_request_id, parent_prescription_id, title, body, created_at")
+        .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
     conversationQuery,
     client.from("care_workflow_events")
       .select("id, lab_request_id, prescription_id, event_type, status, detail, actor_id, created_at")
@@ -241,6 +246,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   fail(stockResult.error);
   fail(catalogueResult.error);
   fail(patientResult.error);
+  fail(patientReportResult.error);
   fail(conversationResult.error);
   fail(workflowEventResult.error);
   if (pharmacyResult) {
@@ -263,6 +269,15 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     updatedAt: patient.updated_at,
   }));
   const patients = await mapPatientAvatars(client, patientProfiles);
+  const patientReports = (patientReportResult.data || []).map((report) => ({
+    id: report.id,
+    patientId: report.doctor_patient_id,
+    parentLabRequestId: report.parent_lab_request_id,
+    parentPrescriptionId: report.parent_prescription_id,
+    title: report.title,
+    body: report.body,
+    createdAt: report.created_at,
+  }));
   const patientById = new Map(patients.map((patient) => [patient.id, patient]));
   const orders = [];
   const rx = [];
@@ -397,7 +412,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     price: item.price_ngn || 0,
     active: item.active !== false,
   }));
-  return { orders, rx, stock, catalogue, patients, conversations };
+  return { orders, rx, stock, catalogue, patients, patientReports, conversations };
 }
 
 export function workflowCommentQuote(role, action) {
@@ -452,6 +467,21 @@ export async function persistAction(client, action, { role, userId, organization
       });
       fail(error);
       return data;
+    }
+    case "patient-report+": {
+      if (role !== "doctor") throw new Error("Only a doctor can add patient reports");
+      if (!action.report.title?.trim() || !action.report.body?.trim()) {
+        throw new Error("A report title and comment are required.");
+      }
+      const { error } = await client.rpc("create_doctor_patient_report", {
+        p_patient_id: action.report.patientId,
+        p_title: action.report.title.trim(),
+        p_body: action.report.body.trim(),
+        p_lab_request_id: action.report.parentKind === "lab" ? action.report.parentId : null,
+        p_prescription_id: action.report.parentKind === "rx" ? action.report.parentId : null,
+      });
+      fail(error);
+      return;
     }
     case "patient~": {
       if (role !== "doctor") throw new Error("Only a doctor can update patient profiles");

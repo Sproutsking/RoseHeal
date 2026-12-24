@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], patientReports = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
 }))) {
-  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, prescriptions, partner_conversations: partnerConversations };
+  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, doctor_patient_reports: patientReports, prescriptions, partner_conversations: partnerConversations };
   const signedUrlBatches = [];
+  const rpcCalls = [];
   return {
     signedUrlBatches,
+    rpcCalls,
     from(table) {
       const query = {
         select() { return this; },
@@ -33,7 +35,8 @@ function createClient({ cases = [], catalogue = [], patients = [], prescriptions
         };
       },
     },
-    async rpc(name) {
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
       if (name === "ensure_doctor_partner_conversations") return { data: null, error: null };
       if (name === "pharmacy_workspace") return { data: pharmacyWorkspace, error: null };
       return { data: null, error: null };
@@ -222,6 +225,77 @@ test("registers patient profiles with compact profile details", async () => {
       p_sex: null,
     },
   }]);
+});
+
+test("loads patient reports with their care-event links", async () => {
+  const patient = {
+    id: "patient-1",
+    doctor_id: "doctor-1",
+    display_name: "Test Patient",
+    patient_age: 40,
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+  };
+  const record = doctorCase([]);
+  record.doctor_patient_id = patient.id;
+  const report = {
+    id: "report-1",
+    doctor_patient_id: patient.id,
+    parent_lab_request_id: "request-1",
+    parent_prescription_id: null,
+    title: "Follow-up note",
+    body: "Discussed next steps with the patient.",
+    created_at: "2026-12-03T10:00:00Z",
+  };
+  const workspace = await loadWorkspace(createClient({ cases: [record], patients: [patient], patientReports: [report] }), "doctor", "doctor-1", null);
+
+  assert.deepEqual(workspace.patientReports, [{
+    id: "report-1",
+    patientId: patient.id,
+    parentLabRequestId: "request-1",
+    parentPrescriptionId: null,
+    title: "Follow-up note",
+    body: "Discussed next steps with the patient.",
+    createdAt: report.created_at,
+  }]);
+});
+
+test("creates a patient report linked to its care event", async () => {
+  const client = createClient({});
+
+  await persistAction(client, {
+    type: "patient-report+",
+    report: {
+      patientId: "patient-1",
+      title: " Follow-up ",
+      body: " Care note ",
+      parentKind: "lab",
+      parentId: "request-1",
+    },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(client.rpcCalls.find(({ name }) => name === "create_doctor_patient_report"), {
+    name: "create_doctor_patient_report",
+    args: {
+      p_patient_id: "patient-1",
+      p_title: "Follow-up",
+      p_body: "Care note",
+      p_lab_request_id: "request-1",
+      p_prescription_id: null,
+    },
+  });
+});
+
+test("rejects patient reports from non-doctor workspaces", async () => {
+  const client = createClient({});
+
+  await assert.rejects(
+    persistAction(client, {
+      type: "patient-report+",
+      report: { patientId: "patient-1", title: "Report", body: "Note" },
+    }, { role: "pharmacy", userId: "pharmacy-1", organizationId: "pharmacy-org" }),
+    /Only a doctor can add patient reports/,
+  );
+  assert.equal(client.rpcCalls.some(({ name }) => name === "create_doctor_patient_report"), false);
 });
 
 test("sends manually entered test names with a lab request", async () => {

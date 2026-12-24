@@ -165,7 +165,7 @@ function Thread({ rec, all, root = false, act }) {
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
         : Math.max(4, 8 - lane * 5);
-      const noteRight = noteBox ? noteBox.right - base.left : null;
+      const noteLeft = noteBox ? noteBox.left - base.left : null;
       const noteMiddle = noteBox ? noteBox.top - base.top + noteBox.height / 2 : null;
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
@@ -174,7 +174,7 @@ function Thread({ rec, all, root = false, act }) {
         color: KIND[child.kind].color,
         end,
         cy,
-        noteD: noteBox ? `M ${x} ${turn} H ${noteRight} V ${noteMiddle}` : null,
+        noteD: noteBox ? `M ${gutter} ${noteMiddle} H ${noteLeft}` : null,
         d: `M ${x} ${start} V ${turn - 4} Q ${x} ${turn} ${x - 4} ${turn} H ${gutter + 4} Q ${gutter} ${turn} ${gutter} ${turn + 4} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
       }];
     });
@@ -228,7 +228,6 @@ function Thread({ rec, all, root = false, act }) {
                 <path className="hh-glow" d={wire.d} />
                 <path className="hh-wire" d={wire.d} />
                 {wire.noteD && <><path className="hh-glow" d={wire.noteD} /><path className="hh-wire" d={wire.noteD} /></>}
-                <circle cx={wire.end} cy={wire.cy} r="2.2" />
               </g>
             ))}
           </svg>
@@ -247,7 +246,7 @@ function Thread({ rec, all, root = false, act }) {
             ))}
           </ol>
           <div className="hh-note" ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
-            {children.length > 0 && <span className="hh-note-port" aria-hidden="true"><i /></span>}
+            {children.length > 0 && <span className="hh-note-port" aria-hidden="true" />}
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}

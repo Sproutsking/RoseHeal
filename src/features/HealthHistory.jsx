@@ -129,8 +129,8 @@ function fromStep(parent, child) {
   return parent.steps.reduce((step, item) => dateValue(item[1]) <= childCreated ? Math.max(step, item[3]) : step, 0);
 }
 
-function Thread({ rec, all, root = false, defaultOpen = false, act }) {
-  const [open, setOpen] = useState(defaultOpen || !root);
+function Thread({ rec, all, root = false, act }) {
+  const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(null);
   const [wires, setWires] = useState([]);
   const card = useRef(null);
@@ -161,8 +161,12 @@ function Thread({ rec, all, root = false, defaultOpen = false, act }) {
       if (!node || !box) return [];
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
-      const turn = noteBox ? Math.max(start + 4, noteBox.top - base.top - 3) : start + 8 + lane * 6;
-      const gutter = noteBox ? Math.max(2, noteBox.left - base.left - 4) : Math.max(4, 8 - lane * 2);
+      const turn = noteBox
+        ? Math.max(start + 4, noteBox.top - base.top - 3 - lane * 5)
+        : start + 8 + lane * 6;
+      const gutter = noteBox
+        ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
+        : Math.max(4, 8 - lane * 5);
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
       return [{
@@ -327,7 +331,7 @@ export default function HealthHistory({ patientId, orders, prescriptions, onNewL
       {roots.map((record, index) => (
         <Fragment key={record.id}>
           {byYear(record.createdAt) !== byYear(roots[index - 1]?.createdAt) && <h3>{byYear(record.createdAt)}</h3>}
-          <Thread root rec={record} defaultOpen={index === 0} all={records} act={act} />
+          <Thread root rec={record} all={records} act={act} />
         </Fragment>
       ))}
       {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} patientId={patientId} />}

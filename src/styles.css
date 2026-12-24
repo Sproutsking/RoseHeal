@@ -4451,7 +4451,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh-head i{font-style:normal;color:var(--mu)}
 .hh-ico{flex:none;align-self:flex-start;display:grid;place-items:center;width:36px;height:40px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:color-mix(in srgb,var(--c) 18%,var(--card));color:var(--c)}
 .hh-child .hh-ico{width:29px;height:32px}
-.hh .hh-chev{display:grid;place-items:center;width:38px;height:27px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:99px;color:var(--c);transition:transform .25s}
+.hh .hh-chev{display:grid;place-items:center;width:38px;height:27px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:99px;background:color-mix(in srgb,var(--c) 12%,var(--card));color:var(--c);transition:transform .25s,background-color .2s}
+.hh .hh-head:hover .hh-chev{background:color-mix(in srgb,var(--c) 20%,var(--card))}
 .hh-card.open>.hh-head .hh-chev{transform:rotate(180deg)}
 .hh-date{margin-top:0;color:var(--mu)!important}
 .hh-path{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;row-gap:4px;margin-top:0}
@@ -4583,11 +4584,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-card{padding:8px 7px}
 .hh .hh-card.root{margin-bottom:6px;padding:6px;border-radius:15px}
 .hh .hh-card.root.open{box-shadow:none}
-.hh .hh-track{align-items:flex-start;margin:4px 0 0!important}
-.hh .hh-track li{align-self:start}
-.hh .hh-label{flex:0 0 auto;min-height:21px;padding-inline:1px}
+.hh .hh-track{align-items:stretch;height:53px;margin:4px 0 0!important}
+.hh .hh-track li{align-self:stretch;height:53px}
+.hh .hh-label{flex:0 0 21px;min-height:21px;padding-inline:1px}
+.hh .hh-slot{flex:0 0 32px}
 .hh .hh-child{padding:6px 0 0 14px}
-.hh .hh-note{margin-top:8px!important;padding:7px 8px;border-radius:11px}
+.hh .hh-note{margin-top:4px!important;padding:7px 8px;border-radius:11px}
 .hh .hh-wires .hh-glow{stroke-width:4;opacity:.07}
 .hh .hh-wires .hh-wire{stroke-width:1.2;stroke-dasharray:4 4 1 4}
 .hh .hh-details{gap:4px;margin-top:5px}

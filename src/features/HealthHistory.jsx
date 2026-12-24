@@ -244,6 +244,7 @@ function Thread({ rec, all, root = false, act }) {
             ))}
           </ol>
           <div className="hh-note" ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+            {children.length > 0 && <span className="hh-note-port" aria-hidden="true"><i /></span>}
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}

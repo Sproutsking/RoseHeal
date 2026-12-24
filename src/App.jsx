@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { loadWorkspace, persistAction, workflowCommentQuote } from "./data/workspace.js";
+import { createWorkflowReference, serializeWorkflowMessage } from "./data/workflowMessages.js";
 import { Profile, Shell } from "./components/Shell.jsx";
 import AuthFlow from "./features/AuthFlow.jsx";
 import MfaChallenge from "./features/MfaChallenge.jsx";
@@ -685,10 +686,16 @@ export default function App() {
           quoteDeliveryError = "The doctor conversation is unavailable.";
         } else {
           try {
+            const kind = profile.role === "lab" ? "lab" : "rx";
+            const record = (kind === "lab" ? workspace.orders : workspace.rx).find((item) => item.id === action.id);
+            const status = kind === "lab" ? "rejected" : action.patch.status;
+            const reference = createWorkflowReference(kind, record || { id: action.id, status, patient: "Patient" }, { status });
+            reference.eventId = null;
+            reference.eventLabel = kind === "lab" ? "Request declined" : status === "substitute" ? "Alternative proposed" : "Prescription declined";
             await persistAction(client, {
               type: "partner-chat",
               id: doctorConversation.id,
-              msg: { text: workflowQuote },
+              msg: { text: serializeWorkflowMessage(reference, workflowQuote) },
             }, {
               role: profile.role,
               userId: sessionUser.id,

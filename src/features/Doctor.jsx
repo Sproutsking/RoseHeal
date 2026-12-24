@@ -3,6 +3,7 @@ import { ALNUM, now, rand, RX_STATUS, RX_STEPS, STATUS, STEPS, rxStageOf, stageO
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, sentence, Sheet, Tasks, ToggleRow, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 import { canSendPrescription } from "../lib/prescriptionValidation.js";
+import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 import HealthHistory from "./HealthHistory.jsx";
 
 function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = false }) {
@@ -705,29 +706,29 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
       </section> : <section className="doctor-lab-pending"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p></section>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
       <AttachmentList attachments={o.attachments} />
-      <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={() => chat(o.id, "lab", o.labOrganizationId)} />
+      <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={(event) => chat(o.id, "lab", o.labOrganizationId, createWorkflowReference("lab", o, event))} />
       {rx.length > 0 && <>
         <h2 className="serif sp doctor-case-subheading">Prescriptions</h2>
         {rx.map((r) => (
-          <div key={r.id} className="lr">
+          <div key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="lr">
             <div>
               {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
               {r.items.length
                 ? r.items.map((item, index) => <div key={index}><b>{item.drug}</b><div className="muted">{item.how}</div></div>)
                 : <p className="note">Handwritten prescription attached.</p>}
               <AttachmentList attachments={r.attachments} />
-              <WorkflowTimeline events={r.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId)} />
+              <WorkflowTimeline events={r.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={(event) => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r, event))} />
             </div>
             <span className="st">{RX_STATUS[r.status]}</span>
           </div>
         ))}
       </>}
-      <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id)}>Open chat</button>}</div>
+      <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id, "pharmacy", rx[0].pharmacyOrganizationId, createWorkflowReference("rx", rx[0]))}>Open chat</button>}</div>
     </Sheet>
   );
 }
 export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadges, actionError }) {
-  const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
+  const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
   const [legacyLink, setLegacyLink] = useState({}); const [linkingCase, setLinkingCase] = useState(""); const [patientNotice, setPatientNotice] = useState("");
   const [approving, setApproving] = useState(new Set()); const approvalLocks = useRef(new Set());
   const approveSubstitute = async (id) => {
@@ -741,15 +742,35 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
       setApproving(new Set(approvalLocks.current));
     }
   };
-  const chat = (id, partnerRole = "pharmacy", partnerOrganizationId = null) => {
+  const chat = (id, partnerRole = "pharmacy", partnerOrganizationId = null, reference = null) => {
     const conversation = s.conversations?.find((item) =>
       item.partnerRole === partnerRole
       && (!partnerOrganizationId || item.partnerOrganizationId === partnerOrganizationId));
     const fallback = s.rx.some((item) => item.id === id) ? id : null;
     setSheet(null);
+    setChatContext(reference);
     setSel(conversation?.id || fallback || "");
     setSec("msgs");
   };
+  const openWorkflowEvent = (reference) => {
+    setSel(null);
+    setChatContext(null);
+    setSheet(null);
+    setWorkflowFocus(reference);
+    if (reference.kind === "lab") {
+      setQ("");
+      setFlt("all");
+      setSec("requests");
+    } else {
+      setSec("rx");
+    }
+  };
+  useEffect(() => {
+    if (!workflowFocus) return;
+    const targetSection = workflowFocus.kind === "lab" ? "requests" : "rx";
+    if (sec !== targetSection || (workflowFocus.kind === "lab" && (flt !== "all" || q))) return;
+    if (focusWorkflowRecord(workflowFocus)) setWorkflowFocus(null);
+  }, [workflowFocus, sec, flt, q, s.orders, s.rx]);
   const patients = s.patients || [];
   const legacyCases = s.orders.filter((order) => !order.patientId);
   const matchingRegistry = patients.filter((patient) => `${patient.displayName} ${patient.patientCode} ${patient.location}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -771,7 +792,7 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
   };
   const tasks = [
     ...s.orders.filter((o) => o.status === "ready" && !s.rx.some((r) => r.orderId === o.id)).map((o) => ({ k: "o" + o.id, t: `Review results for ${o.patient}`, d: o.tests.join(", "), a: "Review", f: () => setSheet({ k: "case", id: o.id }) })),
-    ...s.rx.filter((r) => r.status === "substitute").map((r) => ({ k: "r" + r.id, t: `Pharmacy proposed a substitute for ${r.patient}`, d: r.note, a: "Reply", f: () => chat(r.id) })),
+    ...s.rx.filter((r) => r.status === "substitute").map((r) => ({ k: "r" + r.id, t: `Pharmacy proposed a substitute for ${r.patient}`, d: r.note, a: "Reply", f: () => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r)) })),
   ];
   useEffect(() => setBadges({ home: tasks.length, msgs: s.rx.filter((r) => r.status === "substitute").length }), [tasks.length, s.rx]);
   const cases = s.orders.filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
@@ -820,7 +841,7 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
         <div className="ph request-toolbar"><div className="seg">{[["all", "All"], ["active", "In progress"], ["ready", "Results back"]].map(([k, l]) => (<button key={k} aria-pressed={flt === k} onClick={() => setFlt(k)}>{l}</button>))}</div><button className="btn request-toolbar-action" onClick={() => setSheet({ k: "new" })}><span className="request-action-full">New request</span><span className="request-action-short">New</span></button></div>
         {reqs.length === 0 && <div className="empty">Nothing here yet.</div>}
         {reqs.map((o) => (
-          <details key={o.id} className="workflow-request-card workflow-request-accordion">
+          <details key={o.id} id={workflowRecordDomId(createWorkflowReference("lab", o))} className="workflow-request-card workflow-request-accordion">
             <summary className="workflow-request-summary">
               <div className="workflow-request-person"><PatientAvatar patient={s.patients.find((item) => item.id === o.patientId) || { displayName: o.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
               <p className="workflow-request-tests">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}</p>
@@ -836,14 +857,14 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
                 <div className="doctor-lab-report-rows">{o.results.map((result) => <div className="patient-timeline-result" key={result.t}><span>{result.t}</span><b>{result.v}</b></div>)}</div>
               </section>}
               <AttachmentList attachments={o.attachments} />
-              <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? () => setSheet({ k: "new", patientId: o.patientId }) : undefined} onAddPrescription={o.patientId ? () => setSheet({ k: "rx", patientId: o.patientId, id: o.id }) : undefined} onMessage={() => chat(o.id, "lab", o.labOrganizationId)} />
-              {s.rx.filter((prescription) => prescription.orderId === o.id).map((prescription) => <div className="patient-timeline-rx" key={prescription.id}>
+              <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? () => setSheet({ k: "new", patientId: o.patientId }) : undefined} onAddPrescription={o.patientId ? () => setSheet({ k: "rx", patientId: o.patientId, id: o.id }) : undefined} onMessage={(event) => chat(o.id, "lab", o.labOrganizationId, createWorkflowReference("lab", o, event))} />
+              {s.rx.filter((prescription) => prescription.orderId === o.id).map((prescription) => <div className="patient-timeline-rx" key={prescription.id} id={workflowRecordDomId(createWorkflowReference("rx", prescription))}>
                 <div className="patient-timeline-branch"><span className="eyebrow">LINKED PRESCRIPTION</span><b>{prescription.interim ? "Started while lab results were pending" : "Started from this care history"}</b><span className={"st" + (prescription.status === "dispensed" ? " ok" : "")}>{RX_STATUS[prescription.status]}</span></div>
                 {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
                 {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
                 {!prescription.items.length && <p className="note">Handwritten prescription attached for pharmacy review.</p>}
                 <AttachmentList attachments={prescription.attachments} />
-                <WorkflowTimeline events={prescription.timeline} onMessage={() => chat(prescription.id, "pharmacy", prescription.pharmacyOrganizationId)} />
+                <WorkflowTimeline events={prescription.timeline} onMessage={(event) => chat(prescription.id, "pharmacy", prescription.pharmacyOrganizationId, createWorkflowReference("rx", prescription, event))} />
               </div>)}
               <button type="button" className="btn sm line" onClick={() => setSheet({ k: "case", id: o.id })}>Open full request</button>
             </div>
@@ -854,7 +875,7 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
         <div className="ph prescription-toolbar"><span className="section-toolbar-title">Prescription history</span><button className="btn prescription-toolbar-action" onClick={() => setSheet({ k: "rx" })}>New prescription</button></div>
         {s.rx.length === 0 && <div className="empty">Prescriptions you send appear here.</div>}
         {s.rx.map((r) => (
-          <article key={r.id} className="workflow-prescription-card">
+          <article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="workflow-prescription-card">
             <div className="workflow-prescription-main">
               <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
               {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
@@ -863,17 +884,17 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
                 : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
               {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
               <AttachmentList attachments={r.attachments} />
-              <WorkflowTimeline events={r.timeline} onMessage={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId)} />
+              <WorkflowTimeline events={r.timeline} onMessage={(event) => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r, event))} />
             </div>
             <div className="workflow-prescription-side">
               <span className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span>
               {r.status === "substitute" && <button className="btn sm" disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}
-              <button className="btn sm line" onClick={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId)}>Chat pharmacy</button>
+              <button className="btn sm line" onClick={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r))}>Chat pharmacy</button>
             </div>
           </article>
         ))}
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} theme={theme} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} theme={theme} workflowContext={chatContext} setWorkflowContext={setChatContext} onOpenWorkflowEvent={openWorkflowEvent} />}
       {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} initialPatientId={sheet.patientId} />}
       {sheet?.k === "patient-new" && <NewPatient s={s} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} onExisting={(patient) => setSheet({ k: "patient", id: patient.id })} actionError={actionError} />}
       {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}

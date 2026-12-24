@@ -2,12 +2,15 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
+import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 
 export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState("");
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [resultAttachments, setResultAttachments] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
   const [sel, setSel] = useState(null);
+  const [chatContext, setChatContext] = useState(null);
+  const [workflowFocus, setWorkflowFocus] = useState(null);
   const [queueTab, setQueueTab] = useState("new");
   const [chatError, setChatError] = useState("");
   const runAction = async (key, action) => {
@@ -23,16 +26,29 @@ export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, action
   };
   const by = (st) => s.orders.filter((o) => o.status === st);
   const open = by("sent").length + by("accepted").length + by("verified").length + by("processing").length;
-  const messageDoctor = () => {
+  const messageDoctor = (order, event = order.timeline?.at(-1)) => {
     const conversation = s.conversations?.find((item) => item.partnerRole === "doctor");
     if (!conversation) {
       setChatError("The doctor conversation is not available yet. Try again after the request refreshes.");
       return;
     }
     setChatError("");
+    setChatContext(createWorkflowReference("lab", order, event));
     setSel(conversation.id);
     setSec("msgs");
   };
+  const openWorkflowEvent = (reference) => {
+    const tabByStatus = { sent: "new", accepted: "accepted", verified: "start", processing: "processing", ready: "released", rejected: "declined" };
+    setSel(null);
+    setChatContext(null);
+    setWorkflowFocus(reference);
+    setQueueTab(tabByStatus[reference.status] || "new");
+    setSec("queue");
+  };
+  useEffect(() => {
+    if (!workflowFocus || sec !== "queue") return;
+    if (focusWorkflowRecord(workflowFocus)) setWorkflowFocus(null);
+  }, [workflowFocus, sec, queueTab, s.orders]);
   useEffect(() => setBadges({ queue: open }), [open]);
   const verify = async (e) => {
     e.preventDefault();
@@ -67,15 +83,15 @@ export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, action
     setResultErr("");
     if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount, attachments: resultAttachments[o.id] || [] } })) setEnt(null);
   };
-  const Card = ({ o, children }) => (<article className="lab-workflow-card">
+  const Card = ({ o, children }) => (<article id={workflowRecordDomId(createWorkflowReference("lab", o))} className="lab-workflow-card">
     <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
     {o.status !== "rejected" && <Journey n={stageOf(o)} steps={STEPS} />}
     <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} />
-    <WorkflowTimeline events={o.timeline} onMessage={messageDoctor} />
+    <WorkflowTimeline events={o.timeline} onMessage={(event) => messageDoctor(o, event)} />
     {chatError && <p className="attachment-error" role="alert">{chatError}</p>}
-    <div className="acts"><button type="button" className="btn sm line" onClick={messageDoctor}>Message doctor</button></div>
+    <div className="acts"><button type="button" className="btn sm line" onClick={() => messageDoctor(o)}>Message doctor</button></div>
     {children}
   </article>);
   const entO = s.orders.find((o) => o.id === ent);
@@ -219,7 +235,7 @@ export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, action
           if (await runAction("catalogue:add", { type: "cat+", test })) setNt("");
         }}><input className="in" placeholder="Add a test" aria-label="New test" value={nt} onChange={(event) => setNt(event.target.value)} /><button type="submit" className="btn sm" disabled={!nt.trim() || busyActions.has("catalogue:add")}>{busyActions.has("catalogue:add") ? "Adding…" : "Add"}</button></form>
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} theme={theme} />}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="lab" sel={sel} setSel={setSel} theme={theme} workflowContext={chatContext} setWorkflowContext={setChatContext} onOpenWorkflowEvent={openWorkflowEvent} />}
       {entO && (
         <Sheet title="Enter lab results" onClose={() => { setEnt(null); setResultErr(""); }} className="lab-results-sheet">
           <div className="lab-result-content">

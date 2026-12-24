@@ -3,9 +3,10 @@ import { RX_STATUS, RX_STEPS, rxStageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
+import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 
 export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges }) {
-  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
+  const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
   const runAction = async (key, action) => {
@@ -20,11 +21,31 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
     }
   };
   const waiting = s.rx.filter((r) => r.status === "sent" || r.status === "substitute");
-  const openDoctorChat = (prescriptionId) => {
+  const openDoctorChat = (prescription, event = prescription.timeline?.at(-1)) => {
     const conversation = s.conversations?.find((item) => item.partnerRole === "doctor");
-    setSel(conversation?.id || prescriptionId);
+    setChatContext(createWorkflowReference("rx", prescription, event));
+    setSel(conversation?.id || prescription.id);
     setSec("msgs");
   };
+  const openWorkflowEvent = (reference) => {
+    const status = reference.status;
+    setSel(null);
+    setChatContext(null);
+    setWorkflowFocus(reference);
+    if (status === "dispensed") {
+      setSec("done");
+    } else {
+      const tabByStatus = { sent: "new", accepted: "accepted", processing: "processing", substitute: "review", rejected: "declined" };
+      setIncomingTab(tabByStatus[status] || "new");
+      setSec("incoming");
+    }
+  };
+  useEffect(() => {
+    if (!workflowFocus) return;
+    const targetSection = workflowFocus.status === "dispensed" ? "done" : "incoming";
+    if (sec !== targetSection) return;
+    if (focusWorkflowRecord(workflowFocus)) setWorkflowFocus(null);
+  }, [workflowFocus, sec, incomingTab, s.rx]);
   useEffect(() => setBadges({ incoming: waiting.length }), [waiting.length]);
   const low = s.stock.filter((x) => x.qty < 10);
   const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub((current) => ({ ...current, [r.id]: "" })); };
@@ -94,6 +115,7 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
             { key: "accepted", label: "Accepted", short: "Accepted", status: "accepted" },
             { key: "processing", label: "In progress", short: "Working", status: "processing" },
             { key: "review", label: "Doctor reply", short: "Reply", status: "substitute" },
+            { key: "declined", label: "Declined", short: "Declined", status: "rejected" },
           ].map((tab) => {
             const count = s.rx.filter((request) => request.status === tab.status).length;
             return <button type="button" role="tab" aria-selected={incomingTab === tab.key} key={tab.key} onClick={() => setIncomingTab(tab.key)}>
@@ -101,8 +123,8 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
             </button>;
           })}
         </div>
-        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute" })[incomingTab] === r.status).length === 0 && <div className="empty">No prescriptions in this stage.</div>}
-        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute" })[incomingTab] === r.status).map((r) => (<article key={r.id} className="pharmacy-workflow-card">
+        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected" })[incomingTab] === r.status).length === 0 && <div className="empty">No prescriptions in this stage.</div>}
+        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected" })[incomingTab] === r.status).map((r) => (<article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="pharmacy-workflow-card">
           <div className="pharmacy-workflow-head"><div className="pharmacy-workflow-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Tests still running</small>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
           <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />
           {r.items.length > 0
@@ -110,7 +132,7 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
             : <p className="note">Review the attached handwritten prescription and confirm the medicines with the doctor before dispensing.</p>}
           {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
           <AttachmentList attachments={r.attachments} />
-          <WorkflowTimeline events={r.timeline} onMessage={() => openDoctorChat(r.id)} />
+          <WorkflowTimeline events={r.timeline} onMessage={(event) => openDoctorChat(r, event)} />
           <div className={`rx-actions${r.status === "sent" ? " rx-actions-review" : ""}`}>
             {r.status === "sent" && <button className="btn sm rx-accept" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}
             {r.status === "sent" && <button type="button" className="btn sm line rx-decline" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => { setDeclineError(""); setDeclineRequest(r); }}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Decline"}</button>}
@@ -118,15 +140,15 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
             {r.status === "accepted" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "processing")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Start preparing"}</button>}
             {r.status === "processing" && <label className="spend-field"><span>Patient spend (₦)</span><input className="in" type="number" min="1" step="1" inputMode="numeric" value={spend[r.id] || ""} onChange={(event) => setSpend({ ...spend, [r.id]: event.target.value })} /></label>}
             {r.status === "processing" && <button className="btn sm" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "dispensed")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : r.note ? "Dispense approved alternative" : "Mark dispensed"}</button>}
-            <button className="btn sm line rx-chat" onClick={() => openDoctorChat(r.id)}>Chat with doctor</button>
+            <button className="btn sm line rx-chat" onClick={() => openDoctorChat(r)}>Chat with doctor</button>
           </div>
           {r.status === "processing" && <p className="note">The configured doctor earning percentage is applied after the prescription is dispensed.</p>}
           {r.status === "processing" && spendError && <p className="attachment-error" role="alert">{spendError}</p>}
           {r.status === "sent" && <div className="send rx-propose"><input className="in" placeholder="Alternative medicine, strength and directions" aria-label="Substitute medicine, strength and directions" value={sub[r.id] || ""} onChange={(e) => setSub({ ...sub, [r.id]: e.target.value })} /><button className="btn sm line" disabled={!sub[r.id]?.trim() || busyActions.has(`prescription:${r.id}`)} onClick={() => propose(r)}>{busyActions.has(`prescription:${r.id}`) ? "Sending…" : "Propose"}</button></div>}
         </article>))}
       </>)}
-      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} theme={theme} />}
-      {sec === "done" && (<>{s.rx.filter((r) => r.status === "dispensed").map((r) => (<div key={r.id} className="lr"><div><b>{r.patient}</b>{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}</div>))}</div><span className="st ok">Dispensed</span></div>))}{!s.rx.some((r) => r.status === "dispensed") && <div className="empty">Dispensed prescriptions are kept here.</div>}</>)}
+      {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="pharmacy" sel={sel} setSel={setSel} theme={theme} workflowContext={chatContext} setWorkflowContext={setChatContext} onOpenWorkflowEvent={openWorkflowEvent} />}
+      {sec === "done" && (<>{s.rx.filter((r) => r.status === "dispensed").map((r) => (<article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="lr pharmacy-completed-card"><div><b>{r.patient}</b>{r.items.map((i, k) => (<div key={k} className="muted">{i.drug}</div>))}<WorkflowTimeline events={r.timeline} onMessage={(event) => openDoctorChat(r, event)} /><button type="button" className="btn sm line" onClick={() => openDoctorChat(r)}>Chat with doctor</button></div><span className="st ok">Dispensed</span></article>))}{!s.rx.some((r) => r.status === "dispensed") && <div className="empty">Dispensed prescriptions are kept here.</div>}</>)}
       {sec === "stock" && (<>
         <div className="catalogue-toolbar">
           <div className="srch"><Icon n="search" /><input className="in" placeholder="Search medicine catalogue" aria-label="Search medicine catalogue" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} /></div>

@@ -160,11 +160,13 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 4, noteBox.top - base.top - 2 - lane * 5)
+        ? Math.max(start + 4, noteBox.top - base.top - 5 - lane * 5)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
         : Math.max(4, 8 - lane * 5);
+      const noteRight = noteBox ? noteBox.right - base.left : null;
+      const noteMiddle = noteBox ? noteBox.top - base.top + noteBox.height / 2 : null;
       const end = box.left - base.left;
       const cy = box.top - base.top + 26;
       return [{
@@ -172,6 +174,7 @@ function Thread({ rec, all, root = false, act }) {
         color: KIND[child.kind].color,
         end,
         cy,
+        noteD: noteBox ? `M ${x} ${turn} H ${noteRight} V ${noteMiddle}` : null,
         d: `M ${x} ${start} V ${turn - 4} Q ${x} ${turn} ${x - 4} ${turn} H ${gutter + 4} Q ${gutter} ${turn} ${gutter} ${turn + 4} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
       }];
     });
@@ -224,7 +227,7 @@ function Thread({ rec, all, root = false, act }) {
               <g key={wire.id} style={{ color: wire.color }}>
                 <path className="hh-glow" d={wire.d} />
                 <path className="hh-wire" d={wire.d} />
-                <circle className="hh-port" cx={wire.end} cy={wire.cy} r="5.5" />
+                {wire.noteD && <><path className="hh-glow" d={wire.noteD} /><path className="hh-wire" d={wire.noteD} /></>}
                 <circle cx={wire.end} cy={wire.cy} r="2.2" />
               </g>
             ))}

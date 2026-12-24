@@ -4589,8 +4589,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-label{flex:0 0 21px;min-height:21px;padding-inline:1px}
 .hh .hh-slot{flex:0 0 32px}
 .hh .hh-child{padding:2px 0 0 8px}
-.hh .hh-note{margin-top:6px!important;padding:7px 8px;border-radius:11px}
-.hh-note-port{position:absolute;top:-2px;left:0;z-index:5;display:grid;width:11px;height:11px;place-items:center;border:1.6px solid var(--c);border-radius:50%;background:var(--card);transform:translate(-50%,-50%)}
+.hh .hh-note{margin-top:9px!important;padding:7px 8px;border-radius:11px}
+.hh-note-port{position:absolute;top:50%;right:0;z-index:5;display:grid;width:11px;height:11px;place-items:center;border:1.6px solid var(--c);border-radius:50%;background:var(--card);transform:translate(50%,-50%)}
 .hh-note-port i{width:3.5px;height:3.5px;border-radius:50%;background:var(--c)}
 .hh .hh-card>.hh-wires{position:absolute}
 .hh .hh-wires .hh-glow{stroke-width:6;opacity:.15}

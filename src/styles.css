@@ -5433,7 +5433,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .cl .app .workflow-tabs{margin-bottom:5px}
   .app .page:has(.workflow-tabs){padding-top:0}
   .cl .page:has(>.m2){padding-top:0;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
-  .cl .m2:not(.open) .thread-search{margin-top:5px}
+  .cl .m2:not(.open) .tl{padding:5px 2% 0}
+  .cl .m2:not(.open) .thread-search{margin:0 0 10px}
+  .cl .m2:not(.open) .tlh{padding:0 0 10px}
   .app-lab .lab-queue>.workflow-tabs,
   .app-pharmacy .workflow-tabs{
     width:calc(100% + 16px);

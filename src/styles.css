@@ -5092,3 +5092,15 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .admin-app .admin-welcome{padding:17px}
   .admin-app .admin-metric{min-height:96px;padding:12px}
 }
+
+.attachment-row:has(.attachment-image-card){align-items:flex-start}
+.attachment-image-card{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0;
+  padding:2px;overflow:hidden
+}
+.attachment-image-card .attachment-thumb{
+  grid-column:1/-1;width:100%;height:clamp(180px,48vh,520px);max-width:100%;
+  padding:1px;border-radius:10px;background:var(--card);object-fit:contain;object-position:center
+}
+.attachment-image-card .attachment-copy{grid-column:1;padding:6px 8px}
+.attachment-image-card .attachment-open{grid-column:2;grid-row:2;margin:0;padding:0 9px}

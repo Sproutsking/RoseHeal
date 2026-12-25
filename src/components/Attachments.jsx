@@ -30,7 +30,7 @@ function AttachmentItem({ attachment }) {
     </div>
   );
   return (
-    <a className="attachment-item" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
+    <a className={`attachment-item${isImage && !imageFailed ? " attachment-image-card" : ""}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
       {isImage && !imageFailed ? <img className="attachment-thumb" src={url} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span className="attachment-icon"><Icon n={file?.type === "application/pdf" || attachment.contentType === "application/pdf" ? "doc" : "box"} s={18} /></span>}
       <span className="attachment-copy"><b>{attachment.name}</b><small>{file ? fileSize(file.size) : `Shared link · ${new URL(url).hostname}`}</small></span>
       <span className="attachment-open" aria-hidden="true">↗</span>

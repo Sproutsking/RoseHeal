@@ -1,9 +1,13 @@
 import { Fragment, useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import { now, P, ROLES, RX_STATUS, STATUS, STEPS } from "../data/config.js";
-import { parseWorkflowMessage, serializeWorkflowMessage, workflowMessagePreview } from "../data/workflowMessages.js";
+import { parseWorkflowMessage, serializeReplyMessage, serializeWorkflowMessage, workflowMessagePreview } from "../data/workflowMessages.js";
 
-const messageText = (value) => typeof value === "string" ? workflowMessagePreview(value) : "Message content unavailable";
+const messageText = (value) => {
+  if (typeof value !== "string") return "Message content unavailable";
+  const parsed = parseWorkflowMessage(value);
+  return parsed ? parsed.body || parsed.quote || workflowMessagePreview(value) : value;
+};
 const messageDayLabel = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
@@ -295,10 +299,34 @@ function WorkflowQuoteCard({ reference, quote, onOpen, compact = false }) {
   </button>;
 }
 
+function makeReplySnapshot(message, me, partnerLabel) {
+  const parsed = parseWorkflowMessage(message.text);
+  const reference = parsed?.reference || parsed?.reply?.reference || null;
+  const quote = parsed?.quote || parsed?.reply?.quote || "";
+  const text = parsed
+    ? parsed.body || (reference ? "" : parsed.reply?.text || parsed.quote)
+    : messageText(message.text);
+  return {
+    author: message.from === me ? "You" : message.from === "doctor" ? "Doctor" : partnerLabel,
+    text,
+    reference,
+    quote,
+  };
+}
+
+function ReplyQuoteCard({ reply, onOpen, compact = false }) {
+  return <div className={`chat-reply-embed${compact ? " compact" : ""}`}>
+    <span className="chat-reply-embed-label">REPLY · {reply.author}</span>
+    {reply.text && <p>{reply.text}</p>}
+    {reply.reference && <WorkflowQuoteCard reference={reply.reference} quote={reply.quote} onOpen={onOpen} compact />}
+  </div>;
+}
+
 export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner", workflowContext, setWorkflowContext, onOpenWorkflowEvent }) {
   const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editingWorkflow, setEditingWorkflow] = useState(null); const [editText, setEditText] = useState(""); const [replyTo, setReplyTo] = useState(null); const [actionError, setActionError] = useState(""); const end = useRef(null); const composer = useRef(null);
   const serverMessages = rx.chat.map((message) => messageOverrides[message.id] ? { ...message, ...messageOverrides[message.id] } : message).filter((message) => !deletedIds.has(message.id));
   const combinedMessages = [...new Map([...serverMessages, ...optimisticMessages].map((message) => [message.id, message])).values()];
+  const replyPreview = replyTo ? makeReplySnapshot(replyTo, me, partnerLabel) : null;
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [combinedMessages.length, rx.id]);
   useEffect(() => {
     setOptimisticMessages([]);
@@ -311,13 +339,13 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
   }, [rx.id]);
   const go = async (e) => {
     e.preventDefault();
-    const replyWorkflow = replyTo ? parseWorkflowMessage(replyTo.text) : null;
-    const reference = workflowContext || replyWorkflow?.reference;
-    const quoteText = workflowContext?.quote ?? replyWorkflow?.quote;
-    const replyText = replyTo ? messageText(replyTo.text) : "";
-    const quote = replyTo && !replyWorkflow ? `↪ ${replyTo.from === me ? "You" : partnerLabel}: ${replyText.slice(0, 360)}${replyText.length > 360 ? "…" : ""}\n\n` : "";
-    const body = `${quote}${t.trim()}`;
-    const text = reference ? serializeWorkflowMessage(reference, quoteText, body) : body;
+    const body = t.trim();
+    const reply = replyTo ? makeReplySnapshot(replyTo, me, partnerLabel) : null;
+    const text = reply
+      ? serializeReplyMessage(reply, body)
+      : workflowContext
+        ? serializeWorkflowMessage(workflowContext, workflowContext.quote, body)
+        : body;
     if (!text || sending) return;
     if (text.length > 4000) {
       setActionError("Shorten the reply before sending.");
@@ -363,7 +391,9 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     if (!body) return;
     setActionError("");
     const text = editingWorkflow
-      ? serializeWorkflowMessage(editingWorkflow.reference, editingWorkflow.quote, body)
+      ? editingWorkflow.reply
+        ? serializeReplyMessage(editingWorkflow.reply, body)
+        : serializeWorkflowMessage(editingWorkflow.reference, editingWorkflow.quote, body)
       : body;
     const previous = messageOverrides[messageId];
     setMessageOverrides((current) => ({ ...current, [messageId]: { text, editedAt: new Date().toISOString() } }));
@@ -409,7 +439,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
                 own={m.from === me}
                 text={messageText(m.text)}
                 onReply={() => { setReplyTo(m); setWorkflowContext?.(null); composer.current?.focus(); }}
-                onEdit={dispatchType === "partner-chat" && m.from === me ? () => { setEditingId(m.id); setEditingWorkflow(workflowMessage); setEditText(workflowMessage?.body || m.text); } : undefined}
+                onEdit={dispatchType === "partner-chat" && m.from === me ? () => { setEditingId(m.id); setEditingWorkflow(workflowMessage); setEditText(workflowMessage ? workflowMessage.body : m.text); } : undefined}
                 onDelete={dispatchType === "partner-chat" && m.from === me ? () => deleteMessage(m.id) : undefined}
               >
                 <div className={"msg" + (m.from === me ? " me" : "")}>
@@ -419,7 +449,8 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
                       <div className="message-edit-actions"><button type="button" className="btn sm" disabled={!editText.trim()} onClick={() => saveEdit(m.id)}>Save</button><button type="button" className="btn sm line" onClick={() => { setEditingId(null); setEditingWorkflow(null); }}>Cancel</button></div>
                     </div>
                   ) : <>
-                    {workflowMessage && <WorkflowQuoteCard reference={workflowMessage.reference} quote={workflowMessage.quote} onOpen={onOpenWorkflowEvent} />}
+                    {workflowMessage?.reply && <ReplyQuoteCard reply={workflowMessage.reply} onOpen={onOpenWorkflowEvent} />}
+                    {workflowMessage?.reference && <WorkflowQuoteCard reference={workflowMessage.reference} quote={workflowMessage.quote} onOpen={onOpenWorkflowEvent} />}
                     {visibleBody && <span className="msg-body">{visibleBody}</span>}
                   </>}
                   <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
@@ -433,8 +464,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
       {actionError && <p className="chat-action-error" role="alert">{actionError}</p>}
       {(workflowContext || replyTo) && <div className="chat-reply-context"><span><b>{workflowContext ? "Replying to this care update" : `Replying to ${replyTo.from === me ? "your message" : partnerLabel}`}</b><button type="button" aria-label="Cancel reply" onClick={() => { setReplyTo(null); setWorkflowContext?.(null); }}>×</button></span>
         {workflowContext && <WorkflowQuoteCard reference={workflowContext} quote={workflowContext.quote} onOpen={onOpenWorkflowEvent} compact />}
-        {!workflowContext && parseWorkflowMessage(replyTo.text) && <WorkflowQuoteCard reference={parseWorkflowMessage(replyTo.text).reference} quote={parseWorkflowMessage(replyTo.text).quote} onOpen={onOpenWorkflowEvent} compact />}
-        {!workflowContext && !parseWorkflowMessage(replyTo.text) && <p>{messageText(replyTo.text)}</p>}
+        {!workflowContext && replyPreview && <ReplyQuoteCard reply={replyPreview} onOpen={onOpenWorkflowEvent} compact />}
       </div>}
       <form className="chat-compose" onSubmit={go}>
         <input ref={composer} className="in" value={t} maxLength={workflowContext || replyTo ? 3000 : 4000} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />

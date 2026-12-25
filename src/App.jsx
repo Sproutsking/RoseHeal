@@ -21,7 +21,16 @@ import { FeedbackDialog, Icon, NetworkStatusBanner, ThemeToggle } from "./compon
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
-const EMPTY_WORKSPACE = { orders: [], rx: [], stock: [], catalogue: [], patients: [] };
+const EMPTY_WORKSPACE = {
+  orders: [],
+  rx: [],
+  stock: [],
+  catalogue: [],
+  patients: [],
+  patientComments: [],
+  patientReports: [],
+  patientRecordsError: "",
+};
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],

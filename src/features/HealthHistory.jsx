@@ -287,7 +287,166 @@ function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onMessa
   );
 }
 
-export default function HealthHistory({ patientId, orders, prescriptions, onNewLab, onNewPrescription, onMessage }) {
+function localDateValue(date = new Date()) {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+}
+
+function PatientNotesAndReports({ patientId, comments = [], reports = [], recordsError = "", actionError = "", dispatch }) {
+  const [comment, setComment] = useState("");
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [reportDate, setReportDate] = useState(() => localDateValue());
+  const [file, setFile] = useState(null);
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const reportId = useRef(null);
+  const today = localDateValue();
+
+  useEffect(() => {
+    setComment("");
+    setTitle("");
+    setNote("");
+    setReportDate(localDateValue());
+    setFile(null);
+    setFormError("");
+    setSaving(false);
+    reportId.current = null;
+  }, [patientId]);
+
+  const addComment = async (event) => {
+    event.preventDefault();
+    const body = comment.trim();
+    if (!body || saving) return;
+    setSaving(true);
+    setFormError("");
+    try {
+      if (await dispatch({ type: "patient-comment+", patientId, body })) setComment("");
+      else setFormError("Comment was not saved. Review the error message and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addReport = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    const cleanTitle = title.trim();
+    const cleanNote = note.trim();
+    if (!cleanTitle || (!cleanNote && !file)) {
+      setFormError("Enter a report title and either a note or an attachment.");
+      return;
+    }
+    if (!reportDate || reportDate > today) {
+      setFormError("Choose a valid report date that is not in the future.");
+      return;
+    }
+    if (file && (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size <= 0 || file.size > 10 * 1024 * 1024)) {
+      setFormError("Choose a non-empty PDF, JPEG, PNG, or WebP file that is 10 MB or smaller.");
+      return;
+    }
+    reportId.current ||= globalThis.crypto?.randomUUID?.();
+    if (!reportId.current) {
+      setFormError("Secure patient report storage is unavailable on this device.");
+      return;
+    }
+    setSaving(true);
+    setFormError("");
+    try {
+      const saved = await dispatch({
+        type: "patient-report+",
+        patientId,
+        report: { id: reportId.current, title: cleanTitle, note: cleanNote, reportDate, file },
+      });
+      if (saved) {
+        reportId.current = null;
+        setTitle("");
+        setNote("");
+        setReportDate(localDateValue());
+        setFile(null);
+      } else {
+        setFormError("Report was not saved. Review the error message and try again.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const chooseFile = (event) => {
+    const selected = event.currentTarget.files?.[0] || null;
+    event.currentTarget.value = "";
+    setFormError("");
+    if (!selected) return;
+    if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(selected.type)) {
+      setFormError("Choose a PDF, JPEG, PNG, or WebP file.");
+      return;
+    }
+    if (selected.size <= 0 || selected.size > 10 * 1024 * 1024) {
+      setFormError("Patient report files must be non-empty and 10 MB or smaller.");
+      return;
+    }
+    setFile(selected);
+  };
+
+  return (
+    <section className="patient-records" aria-label="Private patient comments and reports">
+      <div className="patient-records-heading">
+        <h3>Doctor comments</h3>
+        <p>Private to your account. Comments are append-only; add a follow-up to correct an earlier entry.</p>
+      </div>
+      {recordsError && <p className="attachment-error" role="alert">{recordsError}</p>}
+      {!recordsError && <form className="patient-record-form" onSubmit={addComment}>
+        <label htmlFor="patient-comment">Add a comment</label>
+        <textarea id="patient-comment" className="in" maxLength={4000} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Add a private note to this patient profile" disabled={saving} />
+        <div className="patient-record-form-footer"><small>{comment.trim().length}/4000</small><button className="btn sm" disabled={saving || !comment.trim()}>{saving ? "Saving…" : "Add comment"}</button></div>
+      </form>}
+      {actionError && <p className="attachment-error" role="alert">{actionError}</p>}
+      {formError && <p className="attachment-error" role="alert">{formError}</p>}
+      {!recordsError && comments.length === 0 && <p className="patient-record-empty">No comments have been recorded for this patient.</p>}
+      {!recordsError && comments.map((entry) => (
+        <article className="patient-comment" key={entry.id}>
+          <time>{stamp(entry.createdAt)}</time>
+          <p>{entry.body}</p>
+          <small>Added by you · cannot be edited</small>
+        </article>
+      ))}
+
+      <div className="patient-records-heading patient-reports-heading">
+        <h3>Patient reports</h3>
+        <p>Add a report note, a private PDF/image, or both. Reports are append-only and are not shared with labs or pharmacies.</p>
+      </div>
+      {!recordsError && <form className="patient-record-form" onSubmit={addReport}>
+        <label htmlFor="patient-report-title">Report title</label>
+        <input id="patient-report-title" className="in" maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Previous clinic report" disabled={saving} />
+        <label htmlFor="patient-report-date">Report date</label>
+        <input id="patient-report-date" className="in" type="date" max={today} value={reportDate} onChange={(event) => setReportDate(event.target.value)} disabled={saving} />
+        <label htmlFor="patient-report-note">Report note <span>(optional when a file is attached)</span></label>
+        <textarea id="patient-report-note" className="in" maxLength={10000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Summarize what this report records" disabled={saving} />
+        <label className="patient-report-file">
+          <span>{file ? file.name : "Choose PDF or image · up to 10 MB"}</span>
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={chooseFile} disabled={saving} />
+          {file && <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setFile(null); }}>Remove file</button>}
+        </label>
+        <div className="patient-record-form-footer"><small>{note.trim().length}/10000</small><button className="btn sm" disabled={saving || !title.trim() || (!note.trim() && !file)}>{saving ? "Saving…" : "Add report"}</button></div>
+      </form>}
+      {!recordsError && reports.length === 0 && <p className="patient-record-empty">No reports have been recorded for this patient.</p>}
+      {!recordsError && reports.map((report) => (
+        <article className="patient-report" key={report.id}>
+          <div className="patient-report-heading"><b>{report.title}</b><time>{dateHeading(report.reportDate)}</time></div>
+          {report.note && <p>{report.note}</p>}
+          {report.attachment && (
+            report.attachment.url
+              ? <a className="patient-report-attachment" href={report.attachment.url} target="_blank" rel="noopener noreferrer">{report.attachment.name}<span>Open private file ↗</span></a>
+              : <p className="patient-report-unavailable" role="status">{report.attachment.name} — private file unavailable; reload workspace to retry.</p>
+          )}
+          <small>Added {stamp(report.createdAt)} · private to your account</small>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+export default function HealthHistory({ patientId, orders, prescriptions, patientComments, patientReports, patientRecordsError, actionError, dispatch, onNewLab, onNewPrescription, onMessage }) {
   const [filter, setFilter] = useState("all");
   const [target, setTarget] = useState(null);
   useEffect(() => {
@@ -332,6 +491,14 @@ export default function HealthHistory({ patientId, orders, prescriptions, onNewL
           <Thread root rec={record} all={records} act={act} />
         </Fragment>
       ))}
+      <PatientNotesAndReports
+        patientId={patientId}
+        comments={patientComments}
+        reports={patientReports}
+        recordsError={patientRecordsError}
+        actionError={actionError}
+        dispatch={dispatch}
+      />
       {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} patientId={patientId} />}
     </section>
   );

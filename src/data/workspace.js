@@ -44,13 +44,18 @@ const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [
 
 const firstRelated = (relation) => Array.isArray(relation) ? relation[0] : relation;
 
-async function mapAttachments(client, records = []) {
+const isMissingPatientRecordSchema = (error) => (
+  ["PGRST205", "42P01"].includes(error?.code)
+  || /doctor_patient_(comments|reports).*(not found|schema cache)|could not find the table.*doctor_patient_(comments|reports)/i.test(error?.message || "")
+);
+
+async function mapAttachments(client, records = [], bucket = "care-files") {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
   const signedUrls = new Map();
   const unavailablePaths = new Set();
   for (let offset = 0; offset < objectPaths.length; offset += 100) {
     const paths = objectPaths.slice(offset, offset + 100);
-    const { data, error } = await client.storage.from("care-files").createSignedUrls(paths, 3600);
+    const { data, error } = await client.storage.from(bucket).createSignedUrls(paths, 3600);
     if (error) {
       paths.forEach((path) => unavailablePaths.add(path));
       continue;
@@ -157,6 +162,28 @@ async function removePatientAvatar(client, path) {
   fail(error);
 }
 
+async function uploadPatientReport(client, userId, patientId, reportId, file) {
+  const extensions = new Map([
+    ["application/pdf", "pdf"],
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+    ["image/webp", "webp"],
+  ]);
+  const extension = extensions.get(file?.type);
+  if (!extension) throw new Error("Choose a PDF, JPEG, PNG, or WebP patient report.");
+  if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+    throw new Error("Patient report files must be 10 MB or smaller.");
+  }
+  if (!globalThis.crypto?.randomUUID) throw new Error("Secure patient report storage is unavailable.");
+  const path = `${userId}/${patientId}/${reportId}/${globalThis.crypto.randomUUID()}.${extension}`;
+  const { error } = await client.storage.from("patient-reports").upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  fail(error);
+  return path;
+}
+
 async function updatePatientProfile(client, patient, avatarPath) {
   const { error } = await client.rpc("update_doctor_patient_profile", {
     p_patient_id: patient.id,
@@ -246,6 +273,54 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   if (pharmacyResult) {
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
+  }
+
+  let patientComments = [];
+  let patientReports = [];
+  let patientRecordsError = "";
+  if (role === "doctor") {
+    const [commentResult, reportResult] = await Promise.all([
+      client.from("doctor_patient_comments")
+        .select("id, doctor_patient_id, body, created_at")
+        .order("created_at", { ascending: false }),
+      client.from("doctor_patient_reports")
+        .select("id, doctor_patient_id, title, note, report_date, object_path, attachment_name, content_type, byte_size, created_at")
+        .order("report_date", { ascending: false })
+        .order("created_at", { ascending: false }),
+    ]);
+    const schemaError = [commentResult.error, reportResult.error].find(isMissingPatientRecordSchema);
+    if (schemaError) {
+      patientRecordsError = "Patient comments and reports are unavailable until the patient profile comments and reports migration is applied and the Supabase schema cache is refreshed.";
+    } else {
+      fail(commentResult.error);
+      fail(reportResult.error);
+      patientComments = (commentResult.data || []).map((comment) => ({
+        id: comment.id,
+        patientId: comment.doctor_patient_id,
+        body: comment.body,
+        createdAt: comment.created_at,
+      }));
+      const reportRows = reportResult.data || [];
+      const reportAttachments = await mapAttachments(client, reportRows
+        .filter((report) => report.object_path)
+        .map((report) => ({
+          id: report.id,
+          name: report.attachment_name,
+          object_path: report.object_path,
+          content_type: report.content_type,
+          byte_size: report.byte_size,
+        })), "patient-reports");
+      const reportAttachmentById = new Map(reportAttachments.map((attachment) => [attachment.id, attachment]));
+      patientReports = reportRows.map((report) => ({
+        id: report.id,
+        patientId: report.doctor_patient_id,
+        title: report.title,
+        note: report.note,
+        reportDate: report.report_date,
+        createdAt: report.created_at,
+        attachment: report.object_path ? reportAttachmentById.get(report.id) : null,
+      }));
+    }
   }
 
   const cases = caseResult.data || [];
@@ -397,7 +472,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     price: item.price_ngn || 0,
     active: item.active !== false,
   }));
-  return { orders, rx, stock, catalogue, patients, conversations };
+  return { orders, rx, stock, catalogue, patients, conversations, patientComments, patientReports, patientRecordsError };
 }
 
 export function workflowCommentQuote(role, action) {
@@ -477,6 +552,51 @@ export async function persistAction(client, action, { role, userId, organization
         } catch (cleanupError) {
           throw new Error(`Patient profile was saved, but its previous photo could not be removed: ${cleanupError.message}`);
         }
+      }
+      return;
+    }
+    case "patient-comment+": {
+      if (role !== "doctor") throw new Error("Only a doctor can add patient comments");
+      const { error } = await client.rpc("add_doctor_patient_comment", {
+        p_patient_id: action.patientId,
+        p_body: action.body,
+      });
+      fail(error);
+      return;
+    }
+    case "patient-report+": {
+      if (role !== "doctor") throw new Error("Only a doctor can add patient reports");
+      const reportId = action.report.id || globalThis.crypto?.randomUUID?.();
+      if (!reportId) {
+        throw new Error("Secure patient report storage is unavailable.");
+      }
+      let objectPath = null;
+      if (action.report.file) {
+        objectPath = await uploadPatientReport(client, userId, action.patientId, reportId, action.report.file);
+      }
+      try {
+        const { error } = await client.rpc("add_doctor_patient_report", {
+          p_report_id: reportId,
+          p_patient_id: action.patientId,
+          p_title: action.report.title,
+          p_note: action.report.note,
+          p_report_date: action.report.reportDate,
+          p_object_path: objectPath,
+          p_attachment_name: action.report.file?.name.trim().slice(0, 255) || null,
+          p_content_type: action.report.file?.type || null,
+          p_byte_size: action.report.file?.size || null,
+        });
+        fail(error);
+      } catch (caught) {
+        if (objectPath) {
+          try {
+            const { error } = await client.storage.from("patient-reports").remove([objectPath]);
+            fail(error);
+          } catch (cleanupError) {
+            throw new Error(`${caught.message || "Patient report could not be saved."} The report may already exist; reload before retrying. The uploaded file could not be cleaned up: ${cleanupError.message}`);
+          }
+        }
+        throw caught;
       }
       return;
     }

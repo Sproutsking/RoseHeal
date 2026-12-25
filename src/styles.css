@@ -1835,6 +1835,17 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .workflow-chat-quote.compact .workflow-chat-quote-mark{width:26px;height:26px}
 .workflow-chat-quote.compact .workflow-chat-quote-copy>span{-webkit-line-clamp:2}
 .chat-reply-context .workflow-chat-quote{max-width:100%;margin:0}
+.cl .message-row .msg{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:7px}
+.cl .message-row .msg-body{display:block;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.cl .message-row .msg>small{display:block;margin:0}
+.cl .message-row .workflow-chat-quote{margin:0}
+.chat-reply-embed{display:grid;gap:5px;min-width:0;width:100%;padding:8px 10px;border:1px solid color-mix(in srgb,var(--v) 24%,var(--line));border-left:3px solid var(--v);border-radius:11px;background:color-mix(in srgb,var(--bg2) 88%,var(--card));color:var(--ink);text-align:left}
+.chat-reply-embed-label{color:var(--v);font-size:9px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.chat-reply-embed>p{display:-webkit-box;overflow:hidden;margin:0;color:var(--ink2);font-size:11px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.chat-reply-embed.compact{padding:7px 9px}
+.chat-reply-context .chat-reply-embed{max-width:100%}
+.cl .msg.me .chat-reply-embed{color:var(--ink)}
+.cl .msg.me .chat-reply-embed>p{color:var(--ink2)}
 .workflow-timeline li[id],.workflow-request-card[id],.workflow-prescription-card[id],.pharmacy-workflow-card[id],.lab-workflow-card[id]{scroll-margin-block:28px}
 .workflow-target-highlight{outline:2px solid color-mix(in srgb,var(--v) 55%,transparent);outline-offset:3px;background-color:color-mix(in srgb,var(--v) 7%,var(--card));transition:background-color .2s,outline-color .2s}
 @media(max-width:520px){
@@ -4496,6 +4507,31 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh-sheet-heading span{color:var(--ink2);font-size:11px}
 .hh .hh-choice{min-height:42px;padding:0 12px;border-left:3px solid var(--c);border-radius:10px;background:color-mix(in srgb,var(--ink) 5%,var(--bg2));text-align:left;font-size:12px}
 .hh .hh-cancel{min-height:36px;margin-top:2px;border-radius:10px;background:var(--bg2);font-size:12px}
+.patient-records{display:grid;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.patient-records-heading h3{margin:0;font-size:15px}
+.patient-records-heading p{margin:3px 0 0;color:var(--mu);font-size:11px;line-height:1.45}
+.patient-reports-heading{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.patient-record-form{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
+.patient-record-form>label{margin-top:3px;color:var(--ink2);font-size:11px;font-weight:650}
+.patient-record-form>label span{color:var(--mu);font-weight:400}
+.patient-record-form .in{min-height:38px;padding:8px 10px;font-size:12px}
+.patient-record-form textarea.in{min-height:78px;resize:vertical}
+.patient-record-form-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.patient-record-form-footer small{color:var(--mu);font-size:10px}
+.patient-record-form-footer .btn{min-height:34px;padding:0 12px;font-size:11px}
+.patient-record-file,.patient-record-form .patient-report-file{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;color:var(--ink2);font-size:11px;overflow-wrap:anywhere}
+.patient-report-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.patient-report-file button{position:relative;z-index:1;flex:none;color:var(--v);font-size:10px;text-decoration:underline}
+.patient-comment,.patient-report{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,var(--card));overflow-wrap:anywhere}
+.patient-comment time,.patient-report-heading time{color:var(--v);font-size:10px}
+.patient-comment p,.patient-report p{margin:0;color:var(--ink);font-size:12px;line-height:1.5;white-space:pre-wrap}
+.patient-comment small,.patient-report>small{color:var(--mu);font-size:10px}
+.patient-report-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.patient-report-heading b{font-size:12px}
+.patient-report-attachment{display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:9px;background:var(--bg2);color:var(--ink);font-size:11px;overflow-wrap:anywhere}
+.patient-report-attachment span{flex:none;color:var(--v)}
+.patient-report-unavailable{color:var(--mu)!important;font-size:11px!important}
+.patient-record-empty{margin:0;padding:8px 2px;color:var(--mu);font-size:11px}
 @keyframes hh-beat{to{box-shadow:0 0 0 12px #fbbf2400}}
 @keyframes hh-drift{to{transform:translate3d(5%,4%,0) scale(1.08)}}
 @keyframes hh-breathe{0%,100%{opacity:.05}50%{opacity:.15}}

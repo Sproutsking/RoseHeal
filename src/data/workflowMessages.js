@@ -28,15 +28,45 @@ export function serializeWorkflowMessage(reference, quote, body = "") {
   return `${WORKFLOW_MESSAGE_PREFIX}${payload}]]\n${body}`;
 }
 
+export function serializeReplyMessage(reply, body = "") {
+  const snapshot = {
+    author: String(reply?.author || "Message").slice(0, 80),
+    text: String(reply?.text || "").slice(0, 360),
+    reference: reply?.reference || null,
+    quote: String(reply?.quote || "").slice(0, 500),
+  };
+  const payload = encodeURIComponent(JSON.stringify({ reply: snapshot }));
+  return `${WORKFLOW_MESSAGE_PREFIX}${payload}]]\n${body}`;
+}
+
 export function parseWorkflowMessage(value) {
   if (typeof value !== "string" || !value.startsWith(WORKFLOW_MESSAGE_PREFIX)) return null;
   const markerEnd = value.indexOf("]]\n", WORKFLOW_MESSAGE_PREFIX.length);
   if (markerEnd < 0) return null;
   try {
     const payload = JSON.parse(decodeURIComponent(value.slice(WORKFLOW_MESSAGE_PREFIX.length, markerEnd)));
-    const { reference, quote } = payload;
-    if (!reference || !["lab", "rx"].includes(reference.kind) || typeof reference.recordId !== "string") return null;
-    return { reference, quote: typeof quote === "string" ? quote : "", body: value.slice(markerEnd + 3) };
+    const body = value.slice(markerEnd + 3);
+    const { reference, quote, reply } = payload;
+    const validReference = reference && ["lab", "rx"].includes(reference.kind) && typeof reference.recordId === "string"
+      ? reference
+      : null;
+    const validReply = reply && typeof reply.author === "string" && typeof reply.text === "string"
+      ? {
+        author: reply.author.slice(0, 80),
+        text: reply.text.slice(0, 360),
+        reference: reply.reference && ["lab", "rx"].includes(reply.reference.kind) && typeof reply.reference.recordId === "string"
+          ? reply.reference
+          : null,
+        quote: typeof reply.quote === "string" ? reply.quote.slice(0, 500) : "",
+      }
+      : null;
+    if (!validReference && !validReply) return null;
+    return {
+      reference: validReference,
+      quote: typeof quote === "string" ? quote : "",
+      ...(validReply ? { reply: validReply } : {}),
+      body,
+    };
   } catch {
     return null;
   }
@@ -70,5 +100,10 @@ export function focusWorkflowRecord(reference) {
 export function workflowMessagePreview(value) {
   const parsed = parseWorkflowMessage(value);
   if (!parsed) return value;
+  if (parsed.reply) {
+    const quoted = parsed.reply.text || parsed.reply.quote;
+    const reply = [quoted && `↪ ${parsed.reply.author}: ${quoted}`, parsed.body].filter(Boolean).join(" ");
+    return reply || "Replied to a message";
+  }
   return [parsed.quote, parsed.body].filter(Boolean).join("\n");
 }

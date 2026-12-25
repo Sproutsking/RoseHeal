@@ -2,15 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
 
-function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [] }, signFiles = async (paths) => paths.map((path) => ({
+function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [], patientComments = [], patientReports = [], errors = {} }, signFiles = async (paths) => paths.map((path) => ({
   path,
   signedUrl: `https://files.example/${encodeURIComponent(path)}`,
   error: null,
 }))) {
-  const rows = { cases, lab_catalogue: catalogue, doctor_patients: patients, prescriptions, partner_conversations: partnerConversations };
+  const rows = {
+    cases,
+    lab_catalogue: catalogue,
+    doctor_patients: patients,
+    prescriptions,
+    partner_conversations: partnerConversations,
+    doctor_patient_comments: patientComments,
+    doctor_patient_reports: patientReports,
+  };
   const signedUrlBatches = [];
+  const signedUrlBuckets = [];
   return {
     signedUrlBatches,
+    signedUrlBuckets,
     from(table) {
       const query = {
         select() { return this; },
@@ -18,13 +28,14 @@ function createClient({ cases = [], catalogue = [], patients = [], prescriptions
         eq() { return this; },
         or() { return this; },
         then(resolve, reject) {
-          return Promise.resolve({ data: rows[table] || [], error: null }).then(resolve, reject);
+          return Promise.resolve({ data: rows[table] || [], error: errors[table] || null }).then(resolve, reject);
         },
       };
       return query;
     },
     storage: {
-      from() {
+      from(bucket) {
+        signedUrlBuckets.push(bucket);
         return {
           async createSignedUrls(paths) {
             signedUrlBatches.push(paths);
@@ -181,6 +192,58 @@ test("uses the default avatar if a private patient photo cannot be signed", asyn
   assert.equal(workspace.patients[0].avatarUnavailable, true);
 });
 
+test("loads patient comments and signs report files from their private bucket", async () => {
+  const report = {
+    id: "report-1",
+    doctor_patient_id: "patient-1",
+    title: "Previous report",
+    note: "Reviewed",
+    report_date: "2026-12-01",
+    object_path: "doctor-1/patient-1/report-1/attachment.pdf",
+    attachment_name: "clinic-report.pdf",
+    content_type: "application/pdf",
+    byte_size: 1024,
+    created_at: "2026-12-02T10:00:00Z",
+  };
+  const client = createClient({
+    patientComments: [{
+      id: "comment-1",
+      doctor_patient_id: "patient-1",
+      body: "Follow up next week.",
+      created_at: "2026-12-02T09:00:00Z",
+    }],
+    patientReports: [report],
+  });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.deepEqual(workspace.patientComments, [{
+    id: "comment-1",
+    patientId: "patient-1",
+    body: "Follow up next week.",
+    createdAt: "2026-12-02T09:00:00Z",
+  }]);
+  assert.equal(workspace.patientReports[0].patientId, "patient-1");
+  assert.equal(workspace.patientReports[0].attachment.name, "clinic-report.pdf");
+  assert.equal(workspace.patientReports[0].attachment.url, "https://files.example/doctor-1%2Fpatient-1%2Freport-1%2Fattachment.pdf");
+  assert.ok(client.signedUrlBuckets.includes("patient-reports"));
+});
+
+test("a missing patient records migration does not block the rest of the workspace", async () => {
+  const client = createClient({
+    cases: [doctorCase([])],
+    errors: {
+      doctor_patient_reports: { code: "PGRST205", message: "Could not find the table in the schema cache" },
+    },
+  });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.orders.length, 1);
+  assert.match(workspace.patientRecordsError, /migration/i);
+  assert.deepEqual(workspace.patientReports, []);
+});
+
 test("maps one-to-one lab request embeds returned as objects", async () => {
   const record = doctorCase([]);
   record.lab_requests = {
@@ -222,6 +285,75 @@ test("registers patient profiles with compact profile details", async () => {
       p_sex: null,
     },
   }]);
+});
+
+test("adds patient comments through the append-only database function", async () => {
+  const calls = [];
+  const client = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: "comment-1", error: null };
+    },
+  };
+
+  await persistAction(client, {
+    type: "patient-comment+",
+    patientId: "patient-1",
+    body: "  Follow up next week.  ",
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(calls, [{
+    name: "add_doctor_patient_comment",
+    args: { p_patient_id: "patient-1", p_body: "  Follow up next week.  " },
+  }]);
+  await assert.rejects(
+    persistAction(client, { type: "patient-comment+", patientId: "patient-1", body: "Comment" }, { role: "lab", userId: "lab-1", organizationId: "lab-org" }),
+    /Only a doctor can add patient comments/,
+  );
+});
+
+test("uploads report files privately and stores their metadata with the report", async () => {
+  const uploads = [];
+  const calls = [];
+  const client = {
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, "patient-reports");
+        return {
+          async upload(path, file, options) {
+            uploads.push({ path, file, options });
+            return { error: null };
+          },
+        };
+      },
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: args.p_report_id, error: null };
+    },
+  };
+  const file = { name: "clinic-report.pdf", type: "application/pdf", size: 1024 };
+
+  await persistAction(client, {
+    type: "patient-report+",
+    patientId: "patient-1",
+    report: {
+      id: "00000000-0000-4000-8000-000000000001",
+      title: "Previous clinic report",
+      note: "Reviewed.",
+      reportDate: "2026-12-01",
+      file,
+    },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0].path, /^doctor-1\/patient-1\/00000000-0000-4000-8000-000000000001\/.+\.pdf$/);
+  assert.deepEqual(uploads[0].options, { contentType: "application/pdf", upsert: false });
+  assert.equal(calls[0].name, "add_doctor_patient_report");
+  assert.equal(calls[0].args.p_report_id, "00000000-0000-4000-8000-000000000001");
+  assert.equal(calls[0].args.p_attachment_name, "clinic-report.pdf");
+  assert.equal(calls[0].args.p_content_type, "application/pdf");
+  assert.equal(calls[0].args.p_byte_size, 1024);
 });
 
 test("sends manually entered test names with a lab request", async () => {

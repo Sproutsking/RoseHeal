@@ -324,7 +324,7 @@ function NewPatient({ s, dispatch, onClose, onCreated, onExisting, actionError }
   </Sheet>;
 }
 
-function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, actionError, onNewLab, onNewPrescription, onMessage }) {
+function PatientRecord({ patient, orders, prescriptions, patientComments, patientReports, patientRecordsError, dispatch, onClose, actionError, onNewLab, onNewPrescription, onMessage }) {
   const [name, setName] = useState(patient.displayName);
   const [age, setAge] = useState(patient.age);
   const [location, setLocation] = useState(patient.location || "");
@@ -349,6 +349,8 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
   const timeline = orders.filter((order) => order.patientId === patient.id)
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
   const patientPrescriptions = prescriptions.filter((prescription) => prescription.patientId === patient.id);
+  const patientCommentRecords = (patientComments || []).filter((entry) => entry.patientId === patient.id);
+  const patientReportRecords = (patientReports || []).filter((entry) => entry.patientId === patient.id);
   const save = async (event) => {
     event.preventDefault();
     if (saving || !name.trim() || (age && (Number(age) < 0 || Number(age) > 130))) return;
@@ -455,7 +457,19 @@ function PatientRecord({ patient, orders, prescriptions, dispatch, onClose, acti
         </form>
       </section>}
       {tab === "health" && <section id="patient-panel-health" className="patient-tab-panel" role="tabpanel" aria-labelledby="patient-tab-health">
-        <HealthHistory patientId={patient.id} orders={timeline} prescriptions={patientPrescriptions} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} />
+        <HealthHistory
+          patientId={patient.id}
+          orders={timeline}
+          prescriptions={patientPrescriptions}
+          patientComments={patientCommentRecords}
+          patientReports={patientReportRecords}
+          patientRecordsError={patientRecordsError}
+          actionError={actionError}
+          dispatch={dispatch}
+          onNewLab={onNewLab}
+          onNewPrescription={onNewPrescription}
+          onMessage={onMessage}
+        />
       </section>}
     </div>
   </Sheet>;
@@ -897,7 +911,7 @@ export default function Doctor({ sec, s, dispatch, user, theme, setSec, setBadge
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} theme={theme} workflowContext={chatContext} setWorkflowContext={setChatContext} onOpenWorkflowEvent={openWorkflowEvent} />}
       {sheet?.k === "new" && <NewRequest s={s} user={user} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("requests"); }} actionError={actionError} initialPatientId={sheet.patientId} />}
       {sheet?.k === "patient-new" && <NewPatient s={s} dispatch={dispatch} onClose={() => setSheet(null)} onCreated={patientCreated} onExisting={(patient) => setSheet({ k: "patient", id: patient.id })} actionError={actionError} />}
-      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}
+      {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} patientComments={s.patientComments} patientReports={s.patientReports} patientRecordsError={s.patientRecordsError} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} onMessage={(partnerRole, organizationId) => chat("", partnerRole, organizationId)} />}
       {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} patientId={sheet.patientId} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} onNewLab={() => setSheet({ k: "new", patientId: caseO.patientId })} onNewPrescription={() => setSheet({ k: "rx", patientId: caseO.patientId, id: caseO.id })} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
     </>

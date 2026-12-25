@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createWorkflowReference,
   parseWorkflowMessage,
+  serializeReplyMessage,
   serializeWorkflowMessage,
   workflowMessagePreview,
 } from "./workflowMessages.js";
@@ -32,4 +33,44 @@ test("workflow message parsing leaves legacy and malformed chat text intact", ()
   assert.equal(parseWorkflowMessage("A legacy message"), null);
   assert.equal(parseWorkflowMessage("[[roseheal-workflow:v1:bad]]\ntext"), null);
   assert.equal(workflowMessagePreview("A legacy message"), "A legacy message");
+});
+
+test("replies preserve an embedded message snapshot above the new reply text", () => {
+  const text = serializeReplyMessage({
+    author: "Albany Pharmacy",
+    text: "The doctor approved the alternative.",
+  }, "Thank you for confirming.");
+
+  assert.deepEqual(parseWorkflowMessage(text), {
+    reference: null,
+    quote: "",
+    reply: {
+      author: "Albany Pharmacy",
+      text: "The doctor approved the alternative.",
+      reference: null,
+      quote: "",
+    },
+    body: "Thank you for confirming.",
+  });
+  assert.equal(workflowMessagePreview(text), "↪ Albany Pharmacy: The doctor approved the alternative. Thank you for confirming.");
+});
+
+test("replies to workflow updates keep the update link inside the embedded reply", () => {
+  const reference = createWorkflowReference("rx", {
+    id: "prescription-1",
+    patient: "Ada Patient",
+    status: "accepted",
+  });
+  const text = serializeReplyMessage({
+    author: "Doctor",
+    text: "",
+    reference,
+    quote: "Prescription accepted.",
+  }, "Please proceed.");
+  const parsed = parseWorkflowMessage(text);
+
+  assert.equal(parsed.reply.reference.recordId, "prescription-1");
+  assert.equal(parsed.reply.quote, "Prescription accepted.");
+  assert.equal(parsed.body, "Please proceed.");
+  assert.match(workflowMessagePreview(text), /↪ Doctor: Prescription accepted\. Please proceed\./);
 });

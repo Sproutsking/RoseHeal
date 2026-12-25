@@ -3,10 +3,11 @@
 ## Phase A: doctor-owned records
 
 - A RoseHeal card ID identifies a patient identity; it is not an access token.
-- Each doctor has a separate profile for that identity and owns their cases, results, prescriptions, notes, and attachments.
+- Each doctor has a separate profile for that identity and owns their cases, results, prescriptions, profile comments, patient reports, and attachments.
 - Supplying an existing card ID links the doctor's own profile to the identity. It does not reveal or copy another doctor's profile or clinical records.
 - RLS policies and database functions enforce the doctor/partner relationship. UI visibility and a card number are never authorization.
-- Labs and pharmacies see only requests assigned to their organization. Private files are stored in private buckets and shown through short-lived signed URLs.
+- Labs and pharmacies see only requests assigned to their organization. Patient profile reports use a separate private storage bucket and are shown only to the doctor who owns the profile; case and prescription files retain their existing sharing policies.
+- Patient profile comments and reports are append-only and doctor-private. They are not included in lab/pharmacy workflows or shared through a RoseHeal card ID.
 - Operational status notifications go to the accounts participating in the workflow. The current platform has no patient account or patient notification channel.
 
 ## Phase B: patient-authorized sharing

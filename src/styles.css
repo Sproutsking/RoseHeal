@@ -4298,6 +4298,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .cl .lab-queue-list{grid-template-columns:minmax(0,1fr)}
   .cl .workflow-timeline li{grid-template-columns:14px minmax(0,1fr) 34px}
 }
+
 @keyframes sheet-rise{from{transform:translateY(32px);opacity:.7}to{transform:translateY(var(--sheet-drag-y,0px));opacity:1}}
 .network-status-banner{position:fixed;top:0;left:0;right:0;z-index:300;display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 16px;background:#1a2030;color:#fff;font-size:13px;text-align:center;box-shadow:0 6px 20px -12px rgba(0,0,0,.7)}
 .network-status-banner b{font-weight:750}
@@ -4824,4 +4825,41 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .admin-app .admin-content{padding:10px}
   .admin-app .admin-support-inbox{border-radius:0}
   .admin-app .admin-support-message{padding:8px 9px}
+}
+
+.cl .msg:has(>.chat-reply-embed){gap:4px;padding:7px 9px}
+.cl .msg .chat-reply-embed{gap:3px;padding:5px 7px;border-radius:8px}
+.cl .msg .chat-reply-embed.compact{padding:5px 7px}
+.admin-support-message:has(>.chat-reply-embed){gap:4px;padding:7px 9px}
+.admin-support-message .chat-reply-embed{gap:3px;padding:5px 7px;border-radius:8px}
+.admin-support-message .chat-reply-embed.compact{padding:5px 7px}
+.workflow-request-accordion[open]>.workflow-request-summary{position:relative}
+.workflow-request-accordion[open]>.workflow-request-summary::after{
+  position:absolute;right:0;bottom:0;left:0;height:2px;background:var(--line2);content:""
+}
+.workflow-request-details{border-top:0;padding-top:12px}
+.doctor-case-subheading{
+  margin:14px -16px 0!important;padding:14px 16px 0;border-top:2px solid var(--line2);
+}
+
+@media(max-width:639px){
+  .app .page{padding-top:0}
+  .lab-queue>.workflow-tabs{
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin-inline:-8px;padding:4px 8px;
+    overflow:visible;border-right:0;border-left:0;border-radius:0
+  }
+  .lab-queue>.workflow-tabs>button{
+    min-width:0;min-height:42px;flex:none;flex-direction:column;gap:2px;padding:4px 1px;
+    font-size:10px;line-height:1.1;white-space:nowrap
+  }
+  .lab-queue>.workflow-tabs .workflow-tab-count{
+    position:static;min-width:17px;height:17px;padding:0 3px;font-size:9px
+  }
+}
+
+@media(min-width:640px){
+  .doctor-case-subheading{
+    margin-inline:calc(-1 * clamp(18px,3vw,30px))!important;
+    padding-inline:clamp(18px,3vw,30px)
+  }
 }

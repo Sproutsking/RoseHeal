@@ -222,7 +222,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, conversationResult, workflowEventResult] = await Promise.all([
+  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, patientReportResult, conversationResult, workflowEventResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -258,6 +258,12 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .select("id, doctor_id, patient_identity_id, display_name, patient_age, location, phone, sex, avatar_style, avatar_path, created_at, updated_at, patient_identities(patient_code)")
         .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    role === "doctor"
+      ? client.from("doctor_patient_reports")
+        .select("id, doctor_patient_id, parent_lab_request_id, parent_prescription_id, title, note, report_date, object_path, attachment_name, content_type, byte_size, created_at")
+        .order("report_date", { ascending: false })
+        .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
     conversationQuery,
     client.from("care_workflow_events")
       .select("id, lab_request_id, prescription_id, event_type, status, detail, actor_id, created_at")
@@ -279,28 +285,22 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   let patientReports = [];
   let patientRecordsError = "";
   if (role === "doctor") {
-    const [commentResult, reportResult] = await Promise.all([
-      client.from("doctor_patient_comments")
-        .select("id, doctor_patient_id, body, created_at")
-        .order("created_at", { ascending: false }),
-      client.from("doctor_patient_reports")
-        .select("id, doctor_patient_id, title, note, report_date, object_path, attachment_name, content_type, byte_size, created_at")
-        .order("report_date", { ascending: false })
-        .order("created_at", { ascending: false }),
-    ]);
-    const schemaError = [commentResult.error, reportResult.error].find(isMissingPatientRecordSchema);
+    const commentResult = await client.from("doctor_patient_comments")
+      .select("id, doctor_patient_id, body, created_at")
+      .order("created_at", { ascending: false });
+    const schemaError = [commentResult.error, patientReportResult.error].find(isMissingPatientRecordSchema);
     if (schemaError) {
       patientRecordsError = "Patient comments and reports are unavailable until the patient profile comments and reports migration is applied and the Supabase schema cache is refreshed.";
     } else {
       fail(commentResult.error);
-      fail(reportResult.error);
+      fail(patientReportResult.error);
       patientComments = (commentResult.data || []).map((comment) => ({
         id: comment.id,
         patientId: comment.doctor_patient_id,
         body: comment.body,
         createdAt: comment.created_at,
       }));
-      const reportRows = reportResult.data || [];
+      const reportRows = patientReportResult.data || [];
       const reportAttachments = await mapAttachments(client, reportRows
         .filter((report) => report.object_path)
         .map((report) => ({
@@ -314,7 +314,10 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       patientReports = reportRows.map((report) => ({
         id: report.id,
         patientId: report.doctor_patient_id,
+        parentLabRequestId: report.parent_lab_request_id,
+        parentPrescriptionId: report.parent_prescription_id,
         title: report.title,
+        body: report.note,
         note: report.note,
         reportDate: report.report_date,
         createdAt: report.created_at,
@@ -575,7 +578,7 @@ export async function persistAction(client, action, { role, userId, organization
         objectPath = await uploadPatientReport(client, userId, action.patientId, reportId, action.report.file);
       }
       try {
-        const { error } = await client.rpc("add_doctor_patient_report", {
+        const { error } = await client.rpc("add_doctor_patient_report_to_event", {
           p_report_id: reportId,
           p_patient_id: action.patientId,
           p_title: action.report.title,
@@ -585,6 +588,8 @@ export async function persistAction(client, action, { role, userId, organization
           p_attachment_name: action.report.file?.name.trim().slice(0, 255) || null,
           p_content_type: action.report.file?.type || null,
           p_byte_size: action.report.file?.size || null,
+          p_lab_request_id: action.report.parentKind === "lab" ? action.report.parentId : null,
+          p_prescription_id: action.report.parentKind === "rx" ? action.report.parentId : null,
         });
         fail(error);
       } catch (caught) {

@@ -50,7 +50,7 @@ function statusFlow(kind, status, events = []) {
   return [...normalFlow.slice(0, previousStage + 1), "Rejected"];
 }
 
-function toHistoryRecords(orders, prescriptions) {
+function toHistoryRecords(orders, prescriptions, reports = []) {
   const mapEvents = (record, kind, flow) => {
     const events = [...(record.timeline || [])].sort((a, b) => dateValue(a.created_at) - dateValue(b.created_at));
     if (!events.length) {
@@ -73,6 +73,7 @@ function toHistoryRecords(orders, prescriptions) {
     const stage = order.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("lab", order.status), flow.length - 1);
     return {
       id: `lab-${order.id}`,
+      sourceId: order.id,
       orderId: order.id,
       kind: "lab",
       title: order.tests?.length ? order.tests.join(", ") : "Handwritten lab request",
@@ -95,6 +96,7 @@ function toHistoryRecords(orders, prescriptions) {
     const stage = prescription.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("rx", prescription.status), flow.length - 1);
     return {
       id: `rx-${prescription.id}`,
+      sourceId: prescription.id,
       kind: "rx",
       title: prescription.items?.length
         ? prescription.items.map((item) => item.drug).filter(Boolean).join(", ")
@@ -115,7 +117,23 @@ function toHistoryRecords(orders, prescriptions) {
       role: "pharmacy",
     };
   });
-  return [...labRecords, ...rxRecords];
+  const reportRecords = reports.map((report) => ({
+    id: `report-${report.id}`,
+    sourceId: report.id,
+    kind: "report",
+    title: report.title,
+    result: "Patient report",
+    createdAt: report.createdAt,
+    status: "reported",
+    flow: [],
+    stage: 0,
+    steps: [["Report added", report.createdAt, report.note || report.body, 0, "report"]],
+    attachments: report.attachment ? [report.attachment] : [],
+    causedBy: report.parentLabRequestId
+      ? `lab-${report.parentLabRequestId}`
+      : report.parentPrescriptionId ? `rx-${report.parentPrescriptionId}` : null,
+  }));
+  return [...labRecords, ...rxRecords, ...reportRecords];
 }
 
 const family = (record, records) => [
@@ -160,19 +178,22 @@ function Thread({ rec, all, root = false, act }) {
       const x = node.left - base.left + node.width / 2;
       const start = node.bottom - base.top;
       const turn = noteBox
-        ? Math.max(start + 4, noteBox.bottom - base.top + 4 + lane * 6)
+        ? Math.max(start + 12, noteBox.top - base.top - 12 - lane * 5)
         : start + 8 + lane * 6;
       const gutter = noteBox
         ? Math.max(2, noteBox.left - base.left - 4 - lane * 5)
         : Math.max(4, 8 - lane * 5);
-      const end = box.left - base.left;
-      const cy = box.top - base.top + 26;
+      const noteLeft = noteBox ? noteBox.left - base.left : null;
+      const noteMiddle = noteBox ? noteBox.top - base.top + noteBox.height / 2 : null;
+      const end = Math.max(0, box.left - base.left - 8);
+      const cy = box.top - base.top - 12;
       return [{
         id: child.id,
         color: KIND[child.kind].color,
         end,
         cy,
-        d: `M ${x} ${start} V ${turn - 4} Q ${x} ${turn} ${x - 4} ${turn} H ${gutter + 4} Q ${gutter} ${turn} ${gutter} ${turn + 4} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
+        noteD: noteBox ? `M ${gutter} ${noteMiddle} H ${noteLeft}` : null,
+        d: `M ${x} ${start} V ${turn - 8} Q ${x} ${turn} ${x - 8} ${turn} H ${gutter + 8} Q ${gutter} ${turn} ${gutter} ${turn + 8} V ${cy - 8} Q ${gutter} ${cy} ${gutter + 8} ${cy} H ${end}`,
       }];
     });
     setWires((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
@@ -184,9 +205,12 @@ function Thread({ rec, all, root = false, act }) {
     observer.observe(card.current);
     return () => observer.disconnect();
   });
-  const active = !["ready", "dispensed", "rejected"].includes(rec.status);
+  const active = rec.kind !== "report" && !["ready", "dispensed", "rejected"].includes(rec.status);
   const selectedStage = selectedEvent?.[3] ?? done;
   const childrenOfRoot = root && !open ? family(rec, all) : [];
+  const hasDetails = Boolean(
+    rec.notes || rec.rejectionReason || rec.results?.length || rec.items?.length || rec.note || rec.attachments?.length,
+  );
 
   return (
     <article className={`hh-card k-${rec.kind} ${root ? "root" : ""} ${open ? "open" : ""}`} style={{ "--c": kind.color }} ref={card} data-id={rec.id}>
@@ -224,12 +248,11 @@ function Thread({ rec, all, root = false, act }) {
               <g key={wire.id} style={{ color: wire.color }}>
                 <path className="hh-glow" d={wire.d} />
                 <path className="hh-wire" d={wire.d} />
-                <circle className="hh-port" cx={wire.end} cy={wire.cy} r="5.5" />
-                <circle cx={wire.end} cy={wire.cy} r="2.2" />
+                {wire.noteD && <><path className="hh-glow" d={wire.noteD} /><path className="hh-wire" d={wire.noteD} /></>}
               </g>
             ))}
           </svg>
-          <ol className="hh-track">
+          {rec.kind !== "report" && <ol className="hh-track">
             {rec.flow.map((step, index) => (
               <li key={`${step}-${index}`} className={`${index <= done ? "done" : ""} ${index === (peek ?? done) ? "on" : ""}`}>
                 <button type="button" className="hh-label" disabled={index > done} onClick={() => setPeek(index)}>{step}</button>
@@ -242,13 +265,14 @@ function Thread({ rec, all, root = false, act }) {
                 </span>
               </li>
             ))}
-          </ol>
-          <div className="hh-note" ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+          </ol>}
+          <div className={`hh-note ${rec.kind === "report" ? "hh-report-note" : ""}`} ref={note} key={`${rec.id}-${selectedEventIndex}`} aria-live="polite">
+            {children.length > 0 && <span className="hh-note-port" aria-hidden="true" />}
             <time>{selectedEvent?.[0] || rec.flow[done]}, {stamp(selectedEvent?.[1])}</time>
             {selectedEvent?.[2] && <p>{selectedEvent[2]}</p>}
             {peek !== null && peek < done && <button type="button" onClick={() => act.add(rec, peek)}>Continue from this past step</button>}
           </div>
-          {(rec.notes || rec.rejectionReason || rec.results?.length || rec.items?.length || rec.note || rec.attachments?.length) && (
+          {hasDetails && (
             <div className="hh-details">
               {rec.notes && <p><b>Clinical note</b>{rec.notes}</p>}
               {rec.rejectionReason && <p><b>Reason declined</b>{rec.rejectionReason}</p>}
@@ -270,7 +294,7 @@ function Thread({ rec, all, root = false, act }) {
   );
 }
 
-function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onMessage, patientId }) {
+function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onCreateReport, patientId }) {
   const rec = target?.rec;
   if (!rec) return null;
   const stage = rec.flow[target.step];
@@ -280,7 +304,7 @@ function TimelineActions({ target, onClose, onNewLab, onNewPrescription, onMessa
         <div className="hh-sheet-heading"><small>CARE JOURNEY</small><b>{rec.title}</b><span>From {stage}</span></div>
         <button type="button" className="hh-choice" style={{ "--c": KIND.lab.color }} onClick={() => onNewLab(patientId)}>Request a lab test</button>
         <button type="button" className="hh-choice" style={{ "--c": KIND.rx.color }} onClick={() => onNewPrescription(patientId, rec.orderId)}>Write a prescription</button>
-        {rec.organizationId && <button type="button" className="hh-choice" style={{ "--c": "#94a3b8" }} onClick={() => onMessage(rec.role, rec.organizationId)}>Message care team</button>}
+        <button type="button" className="hh-choice" style={{ "--c": KIND.report.color }} onClick={() => onCreateReport(rec)}>Add patient report</button>
         <button type="button" className="hh-cancel" onClick={onClose}>Close</button>
       </div>
     </div>
@@ -292,7 +316,7 @@ function localDateValue(date = new Date()) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function PatientNotesAndReports({ patientId, comments = [], reports = [], recordsError = "", actionError = "", dispatch }) {
+function PatientNotesAndReports({ patientId, comments = [], recordsError = "", actionError = "", dispatch, reportTarget, onClearReportTarget }) {
   const [comment, setComment] = useState("");
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -305,14 +329,14 @@ function PatientNotesAndReports({ patientId, comments = [], reports = [], record
 
   useEffect(() => {
     setComment("");
-    setTitle("");
+    setTitle(reportTarget?.title ? `Update: ${reportTarget.title}` : "");
     setNote("");
     setReportDate(localDateValue());
     setFile(null);
     setFormError("");
     setSaving(false);
     reportId.current = null;
-  }, [patientId]);
+  }, [patientId, reportTarget]);
 
   const addComment = async (event) => {
     event.preventDefault();
@@ -356,7 +380,15 @@ function PatientNotesAndReports({ patientId, comments = [], reports = [], record
       const saved = await dispatch({
         type: "patient-report+",
         patientId,
-        report: { id: reportId.current, title: cleanTitle, note: cleanNote, reportDate, file },
+        report: {
+          id: reportId.current,
+          title: cleanTitle,
+          note: cleanNote,
+          reportDate,
+          file,
+          parentKind: reportTarget?.kind === "lab" || reportTarget?.kind === "rx" ? reportTarget.kind : null,
+          parentId: reportTarget?.sourceId || null,
+        },
       });
       if (saved) {
         reportId.current = null;
@@ -364,6 +396,7 @@ function PatientNotesAndReports({ patientId, comments = [], reports = [], record
         setNote("");
         setReportDate(localDateValue());
         setFile(null);
+        onClearReportTarget();
       } else {
         setFormError("Report was not saved. Review the error message and try again.");
       }
@@ -414,6 +447,7 @@ function PatientNotesAndReports({ patientId, comments = [], reports = [], record
       <div className="patient-records-heading patient-reports-heading">
         <h3>Patient reports</h3>
         <p>Add a report note, a private PDF/image, or both. Reports are append-only and are not shared with labs or pharmacies.</p>
+        {reportTarget && <p className="patient-report-context">Linked to {reportTarget.title} in the care timeline.</p>}
       </div>
       {!recordsError && <form className="patient-record-form" onSubmit={addReport}>
         <label htmlFor="patient-report-title">Report title</label>
@@ -429,35 +463,23 @@ function PatientNotesAndReports({ patientId, comments = [], reports = [], record
         </label>
         <div className="patient-record-form-footer"><small>{note.trim().length}/10000</small><button className="btn sm" disabled={saving || !title.trim() || (!note.trim() && !file)}>{saving ? "Saving…" : "Add report"}</button></div>
       </form>}
-      {!recordsError && reports.length === 0 && <p className="patient-record-empty">No reports have been recorded for this patient.</p>}
-      {!recordsError && reports.map((report) => (
-        <article className="patient-report" key={report.id}>
-          <div className="patient-report-heading"><b>{report.title}</b><time>{dateHeading(report.reportDate)}</time></div>
-          {report.note && <p>{report.note}</p>}
-          {report.attachment && (
-            report.attachment.url
-              ? <a className="patient-report-attachment" href={report.attachment.url} target="_blank" rel="noopener noreferrer">{report.attachment.name}<span>Open private file ↗</span></a>
-              : <p className="patient-report-unavailable" role="status">{report.attachment.name} — private file unavailable; reload workspace to retry.</p>
-          )}
-          <small>Added {stamp(report.createdAt)} · private to your account</small>
-        </article>
-      ))}
     </section>
   );
 }
 
-export default function HealthHistory({ patientId, orders, prescriptions, patientComments, patientReports, patientRecordsError, actionError, dispatch, onNewLab, onNewPrescription, onMessage }) {
+export default function HealthHistory({ patientId, orders, prescriptions, reports = [], patientComments, patientRecordsError, actionError, dispatch, onNewLab, onNewPrescription }) {
   const [filter, setFilter] = useState("all");
   const [target, setTarget] = useState(null);
+  const [reportTarget, setReportTarget] = useState(undefined);
   useEffect(() => {
     setFilter("all");
     setTarget(null);
   }, [patientId]);
-  const records = toHistoryRecords(orders, prescriptions);
+  const records = toHistoryRecords(orders, prescriptions, reports);
   const act = { add: (rec, step) => setTarget({ rec, step }) };
   const roots = records
     .filter((record) => !records.some((parent) => parent.id === record.causedBy))
-    .filter((record) => filter === "all" || family(record, records).some((item) => item.kind === filter))
+    .filter((record) => filter === "all" || family(record, records).some((item) => item.kind === filter || (filter === "event" && item.kind === "report")))
     .sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt));
   const byYear = (value) => {
     const date = new Date(value);
@@ -472,6 +494,7 @@ export default function HealthHistory({ patientId, orders, prescriptions, patien
       <div className="hh-request-actions">
         <button type="button" onClick={() => onNewLab(patientId)}>New lab request</button>
         <button type="button" onClick={() => onNewPrescription(patientId)}>New prescription</button>
+        <button type="button" onClick={() => setReportTarget(null)}>Add report</button>
       </div>
       {keepInMind.map((record) => (
         <div key={record.id} className="hh-keep">
@@ -494,12 +517,13 @@ export default function HealthHistory({ patientId, orders, prescriptions, patien
       <PatientNotesAndReports
         patientId={patientId}
         comments={patientComments}
-        reports={patientReports}
         recordsError={patientRecordsError}
         actionError={actionError}
         dispatch={dispatch}
+        reportTarget={reportTarget}
+        onClearReportTarget={() => setReportTarget(undefined)}
       />
-      {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onMessage={onMessage} patientId={patientId} />}
+      {target && <TimelineActions target={target} onClose={() => setTarget(null)} onNewLab={onNewLab} onNewPrescription={onNewPrescription} onCreateReport={(record) => { setTarget(null); setReportTarget(record); }} patientId={patientId} />}
     </section>
   );
 }

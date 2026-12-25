@@ -4510,6 +4510,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .patient-records{display:grid;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .patient-records-heading h3{margin:0;font-size:15px}
 .patient-records-heading p{margin:3px 0 0;color:var(--mu);font-size:11px;line-height:1.45}
+.patient-records-heading .patient-report-context{margin-top:7px;padding:7px 9px;border-left:2px solid #fb923c;border-radius:0 7px 7px 0;background:color-mix(in srgb,#fb923c 8%,var(--card));color:var(--ink2)}
 .patient-reports-heading{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .patient-record-form{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
 .patient-record-form>label{margin-top:3px;color:var(--ink2);font-size:11px;font-weight:650}
@@ -4532,6 +4533,15 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .patient-report-attachment span{flex:none;color:var(--v)}
 .patient-report-unavailable{color:var(--mu)!important;font-size:11px!important}
 .patient-record-empty{margin:0;padding:8px 2px;color:var(--mu);font-size:11px}
+.hh-card.k-report{border-color:color-mix(in srgb,var(--c) 32%,var(--line));background:linear-gradient(140deg,color-mix(in srgb,var(--c) 7%,var(--card)),var(--card) 72%)}
+.hh .hh-card.k-report::after{display:none}
+.hh .hh-report-note{margin-top:0!important;border-left:3px solid color-mix(in srgb,var(--c) 65%,var(--line));background:color-mix(in srgb,var(--c) 5%,var(--card));line-height:1.55;white-space:pre-wrap}
+.hh-report-form>label{display:grid;gap:5px;color:var(--ink2);font-size:11px;font-weight:650}
+.hh-report-form textarea{min-height:112px;resize:vertical;line-height:1.5}
+.hh-report-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+.hh-report-actions>*{min-width:100px}
+.hh-report-actions .hh-choice{text-align:center}
+.hh .hh-choice:disabled{opacity:.55}
 @keyframes hh-beat{to{box-shadow:0 0 0 12px #fbbf2400}}
 @keyframes hh-drift{to{transform:translate3d(5%,4%,0) scale(1.08)}}
 @keyframes hh-breathe{0%,100%{opacity:.05}50%{opacity:.15}}
@@ -4624,11 +4634,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hh .hh-track li{align-self:stretch;height:53px}
 .hh .hh-label{flex:0 0 21px;min-height:21px;padding-inline:1px}
 .hh .hh-slot{flex:0 0 32px}
-.hh .hh-child{padding:6px 0 0 14px}
-.hh .hh-note{margin-top:4px!important;padding:7px 8px;border-radius:11px}
+.hh .hh-child{padding:7px 0 0 8px}
+.hh .hh-note{margin-top:24px!important;padding:7px 8px;border-radius:11px}
+.hh-note-port{position:absolute;top:50%;left:0;z-index:5;width:7px;height:7px;border-radius:50%;background:var(--c);transform:translate(-50%,-50%)}
 .hh .hh-card>.hh-wires{position:absolute}
-.hh .hh-wires .hh-glow{stroke-width:4;opacity:.07}
-.hh .hh-wires .hh-wire{stroke-width:1.2;stroke-dasharray:4 4 1 4}
+.hh .hh-wires .hh-glow{stroke-width:6;opacity:.15}
+.hh .hh-wires .hh-wire{stroke-width:1.6;stroke-dasharray:7 5 1.5 5}
 .hh .hh-details{gap:4px;margin-top:5px}
 .hh .hh-details>p,.hh .hh-results>p{padding:6px 8px}
 @media(max-width:760px){

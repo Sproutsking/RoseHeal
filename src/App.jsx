@@ -485,7 +485,7 @@ export default function App() {
     if (!client || !workspaceIdentity || !currentWorkspaceKey) return undefined;
     let active = true;
     const tables = workspaceIdentity.role === "doctor"
-      ? ["cases", "doctor_patients", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "care_workflow_events", "partner_conversations", "partner_messages"]
+      ? ["cases", "doctor_patients", "doctor_patient_reports", "lab_requests", "lab_results", "prescriptions", "prescription_items", "messages", "attachments", "lab_catalogue", "care_workflow_events", "partner_conversations", "partner_messages"]
       : workspaceIdentity.role === "lab"
         ? ["cases", "lab_requests", "lab_results", "attachments", "lab_catalogue", "care_workflow_events", "partner_conversations", "partner_messages"]
         : ["prescriptions", "prescription_items", "messages", "attachments", "pharmacy_stock", "care_workflow_events", "partner_conversations", "partner_messages"];
@@ -729,6 +729,7 @@ export default function App() {
         const messages = {
           "order+": ["Lab request sent", "The laboratory has received the request."],
           "rx+": ["Prescription sent", "The pharmacy has received the prescription."],
+          "patient-report+": ["Patient report saved", "The report has been added to the health profile."],
           "stock:import": ["Catalogue updated", "Medicine entries are ready for doctors to search."],
           "order:review": [action.accept ? "Request accepted" : "Request declined", action.accept ? "The doctor will see the updated status." : "The decline reason is recorded for the doctor."],
           "order~": ["Lab request updated", "The doctor will see the latest progress."],

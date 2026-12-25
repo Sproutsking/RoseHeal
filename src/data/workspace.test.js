@@ -18,9 +18,11 @@ function createClient({ cases = [], catalogue = [], patients = [], prescriptions
   };
   const signedUrlBatches = [];
   const signedUrlBuckets = [];
+  const rpcCalls = [];
   return {
     signedUrlBatches,
     signedUrlBuckets,
+    rpcCalls,
     from(table) {
       const query = {
         select() { return this; },
@@ -44,7 +46,8 @@ function createClient({ cases = [], catalogue = [], patients = [], prescriptions
         };
       },
     },
-    async rpc(name) {
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
       if (name === "ensure_doctor_partner_conversations") return { data: null, error: null };
       if (name === "pharmacy_workspace") return { data: pharmacyWorkspace, error: null };
       return { data: null, error: null };
@@ -343,17 +346,69 @@ test("uploads report files privately and stores their metadata with the report",
       note: "Reviewed.",
       reportDate: "2026-12-01",
       file,
+      parentKind: "lab",
+      parentId: "request-1",
     },
   }, { role: "doctor", userId: "doctor-1", organizationId: null });
 
   assert.equal(uploads.length, 1);
   assert.match(uploads[0].path, /^doctor-1\/patient-1\/00000000-0000-4000-8000-000000000001\/.+\.pdf$/);
   assert.deepEqual(uploads[0].options, { contentType: "application/pdf", upsert: false });
-  assert.equal(calls[0].name, "add_doctor_patient_report");
+  assert.equal(calls[0].name, "add_doctor_patient_report_to_event");
   assert.equal(calls[0].args.p_report_id, "00000000-0000-4000-8000-000000000001");
   assert.equal(calls[0].args.p_attachment_name, "clinic-report.pdf");
   assert.equal(calls[0].args.p_content_type, "application/pdf");
   assert.equal(calls[0].args.p_byte_size, 1024);
+  assert.equal(calls[0].args.p_lab_request_id, "request-1");
+});
+
+test("loads patient reports with their care-event links", async () => {
+  const patient = {
+    id: "patient-1",
+    doctor_id: "doctor-1",
+    display_name: "Test Patient",
+    patient_age: 40,
+    patient_identities: { patient_code: "RH-1234567890ABCDEF" },
+  };
+  const record = doctorCase([]);
+  record.doctor_patient_id = patient.id;
+  const report = {
+    id: "report-1",
+    doctor_patient_id: patient.id,
+    parent_lab_request_id: "request-1",
+    parent_prescription_id: null,
+    title: "Follow-up note",
+    note: "Discussed next steps with the patient.",
+    report_date: "2026-12-03",
+    created_at: "2026-12-03T10:00:00Z",
+  };
+  const workspace = await loadWorkspace(createClient({ cases: [record], patients: [patient], patientReports: [report] }), "doctor", "doctor-1", null);
+
+  assert.deepEqual(workspace.patientReports, [{
+    id: "report-1",
+    patientId: patient.id,
+    parentLabRequestId: "request-1",
+    parentPrescriptionId: null,
+    title: "Follow-up note",
+    body: "Discussed next steps with the patient.",
+    note: "Discussed next steps with the patient.",
+    reportDate: "2026-12-03",
+    createdAt: report.created_at,
+    attachment: null,
+  }]);
+});
+
+test("rejects patient reports from non-doctor workspaces", async () => {
+  const client = createClient({});
+
+  await assert.rejects(
+    persistAction(client, {
+      type: "patient-report+",
+      patientId: "patient-1",
+      report: { title: "Report", note: "Note", reportDate: "2026-12-01" },
+    }, { role: "pharmacy", userId: "pharmacy-1", organizationId: "pharmacy-org" }),
+    /Only a doctor can add patient reports/,
+  );
 });
 
 test("sends manually entered test names with a lab request", async () => {

@@ -4863,3 +4863,232 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
     padding-inline:clamp(18px,3vw,30px)
   }
 }
+
+@media(max-width:639px){
+  .app .page{padding-top:5px}
+  .app .ph{margin-bottom:5px}
+  .app .workflow-tabs,
+  .app .request-toolbar,
+  .app .prescription-toolbar{margin-bottom:5px}
+  .admin-app .admin-content{padding-top:5px}
+  .app-pharmacy .workflow-tabs{
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;width:100%;min-width:0;
+    max-width:none;margin-inline:0;overflow:visible;box-sizing:border-box
+  }
+  .app-pharmacy .workflow-tabs>button{
+    min-width:0;min-height:42px;flex:none;flex-direction:column;gap:2px;padding:4px 1px;
+    font-size:10px;line-height:1.1;white-space:nowrap
+  }
+  .app-pharmacy .workflow-tabs .workflow-tab-count{
+    position:static;min-width:17px;height:17px;padding:0 3px;font-size:9px
+  }
+  .app-lab .lab-queue>.workflow-tabs{width:100%;margin-inline:0}
+  .app-lab .lab-queue>.workflow-tabs>button{padding-inline:1px}
+}
+
+.m2[data-chat-theme=lab] .msgs{
+  background:
+    radial-gradient(ellipse at 86% 0%,color-mix(in srgb,#1ba88e 12%,transparent),transparent 42%),
+    radial-gradient(ellipse at 0% 100%,color-mix(in srgb,#765ce9 8%,transparent),transparent 48%),
+    linear-gradient(155deg,color-mix(in srgb,#142a36 18%,var(--page)),var(--page) 54%,color-mix(in srgb,#102a2b 18%,var(--page)));
+  background-repeat:no-repeat;
+}
+.m2[data-chat-theme=pharmacy] .msgs{
+  background:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,#c86483 13%,transparent),transparent 43%),
+    radial-gradient(ellipse at 0% 100%,color-mix(in srgb,#258c9b 8%,transparent),transparent 48%),
+    linear-gradient(155deg,color-mix(in srgb,#301d31 12%,var(--page)),var(--page) 56%,color-mix(in srgb,#172c3c 16%,var(--page)));
+  background-repeat:no-repeat;
+}
+
+.admin-app{
+  --admin-ink:#20283a;
+  --admin-muted:#697386;
+  --admin-line:#e2e6ee;
+  --admin-canvas:#f5f6f9;
+  --admin-card:#fff;
+  --admin-violet:#6554c0;
+  background:var(--admin-canvas);
+}
+.admin-app[data-theme=dark]{
+  --admin-ink:#edf0f7;
+  --admin-muted:#a2acbd;
+  --admin-line:#283244;
+  --admin-canvas:#0d121b;
+  --admin-card:#141b27;
+  --admin-violet:#b9a9ff;
+  background:var(--admin-canvas);
+}
+.admin-app .admin-sidebar,
+.admin-app[data-theme=light] .admin-sidebar{
+  border-right:1px solid var(--admin-line);
+  background:var(--admin-card);
+  box-shadow:none;
+  color:var(--admin-ink);
+}
+.admin-app[data-theme=dark] .admin-sidebar{
+  border-right-color:var(--admin-line);
+  background:#101722;
+  color:var(--admin-ink);
+}
+.admin-app .admin-sidebar-label,
+.admin-app .admin-sidebar-bottom{color:var(--admin-muted)}
+.admin-app .admin-nav button{min-height:42px;border:1px solid transparent;border-radius:10px;color:var(--admin-muted)}
+.admin-app .admin-nav button:hover{transform:none;background:color-mix(in srgb,var(--admin-violet) 7%,var(--admin-card));color:var(--admin-ink)}
+.admin-app .admin-nav button.active{
+  border-color:color-mix(in srgb,var(--admin-violet) 16%,var(--admin-line));
+  background:color-mix(in srgb,var(--admin-violet) 9%,var(--admin-card));
+  box-shadow:inset 2px 0 var(--admin-violet);
+  color:var(--admin-violet)
+}
+.admin-app .admin-topbar{
+  border-bottom-color:var(--admin-line);
+  background:color-mix(in srgb,var(--admin-card) 94%,transparent);
+  box-shadow:none;
+}
+.admin-app .admin-welcome,
+.admin-app .admin-partner-hub,
+.admin-app .admin-panel,
+.admin-app .admin-chart-card,
+.admin-app .admin-profile-hero,
+.admin-app .admin-profile-editor,
+.admin-app .admin-profile-account,
+.admin-app .admin-inspector-record,
+.admin-app .admin-application,
+.admin-app .admin-tier-editor,
+.admin-app .admin-doctor-account,
+.admin-app .admin-partner-staff-row,
+.admin-app .admin-partner-access-request,
+.admin-app .admin-metric{
+  border:1px solid var(--admin-line);
+  border-radius:14px;
+  background:var(--admin-card);
+  box-shadow:0 4px 16px -14px rgba(20,30,50,.36);
+}
+.admin-app .admin-welcome{padding:22px 24px}
+.admin-app .admin-welcome h2{font-size:clamp(24px,3vw,32px)}
+.admin-app .admin-metric{
+  min-height:118px;
+  gap:8px;
+  padding:15px 16px;
+  border-top:1px solid var(--admin-line);
+}
+.admin-app .admin-metric span{color:var(--admin-muted);font-size:11px;font-weight:650}
+.admin-app .admin-metric strong{font-size:32px;letter-spacing:-.045em}
+.admin-app .admin-metric small{color:var(--admin-muted);font-size:10px}
+.admin-app .admin-metric:before,
+.admin-app .admin-panel:before,
+.admin-app .admin-chart-card:before,
+.admin-app .admin-partner-hub:before,
+.admin-app .admin-profile-hero:before,
+.admin-app .admin-profile-editor:before,
+.admin-app .admin-profile-account:before{display:none}
+.admin-app .admin-panel{padding:16px}
+.admin-app .admin-panel-heading{margin-bottom:13px}
+.admin-app .admin-panel-heading h2{font-size:17px;letter-spacing:-.02em}
+.admin-app .admin-chart-card{gap:12px;padding:16px}
+.admin-app .admin-chart-heading h3{font-size:18px}
+.admin-app .admin-partner-tabs{border-color:var(--admin-line);border-radius:11px;background:var(--admin-card);box-shadow:none}
+.admin-app .admin-partner-tabs button{border-radius:8px}
+.admin-app .admin-partner-tabs button.active{
+  background:color-mix(in srgb,var(--admin-violet) 10%,var(--admin-card));
+  color:var(--admin-violet);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--admin-violet) 18%,transparent)
+}
+.admin-app .admin-activity-row,
+.admin-app .admin-team-row,
+.admin-app .admin-partner-row,
+.admin-app .admin-compact-row{border-color:var(--admin-line)}
+.admin-app .admin-team-summary>span,
+.admin-app .admin-profile-details>div,
+.admin-app .admin-inspector-medicine-list>div{
+  border-color:var(--admin-line);border-radius:10px;background:var(--admin-canvas)
+}
+.admin-app .admin-application,
+.admin-app .admin-tier-editor,
+.admin-app .admin-doctor-account,
+.admin-app .admin-partner-access-request{padding:14px}
+.admin-app .admin-tier-editor{min-height:0}
+.admin-app .admin-form .in,
+.admin-app .admin-tier-editor .in,
+.admin-app .admin-profile-form .in,
+.admin-app .admin-partner-name .in,
+.admin-app .admin-existing-partner-form .in,
+.admin-app .admin-doctor-account .in,
+.admin-app .admin-tier-select{
+  border-color:var(--admin-line);border-radius:9px;background:var(--admin-canvas);color:var(--admin-ink)
+}
+.admin-app .btn{
+  min-height:38px;border:1px solid var(--admin-violet);border-radius:9px;
+  background:var(--admin-violet);color:#fff;box-shadow:none
+}
+.admin-app .btn:hover:not(:disabled){
+  transform:none;filter:none;background:color-mix(in srgb,var(--admin-violet) 88%,#000)
+}
+.admin-app .btn.line{
+  border-color:var(--admin-line);background:var(--admin-canvas);color:var(--admin-ink)
+}
+.admin-app .btn.line:hover:not(:disabled){
+  border-color:color-mix(in srgb,var(--admin-violet) 36%,var(--admin-line));
+  background:color-mix(in srgb,var(--admin-violet) 6%,var(--admin-canvas))
+}
+.admin-app .admin-sidebar-bottom .signout-button{
+  border-color:#a53b4a;background:#a53b4a;color:#fff
+}
+.admin-app .admin-notification-button,
+.admin-app .admin-profile-menu>.admin-identity,
+.admin-app .admin-menu-toggle{border-color:var(--admin-line);border-radius:10px;background:var(--admin-card);box-shadow:none}
+.admin-app .admin-inspector-panel{border-color:var(--admin-line);border-radius:16px;background:var(--admin-canvas)}
+.admin-app .admin-inspector-header{border-color:var(--admin-line);background:var(--admin-card)}
+.admin-app .admin-inspector-body{gap:10px;padding:14px}
+.admin-app .admin-inspector-record{gap:10px;padding:13px}
+.admin-app .admin-alert,.admin-app .admin-notice{border-radius:10px}
+.admin-app .admin-metric:hover,.admin-app .admin-panel:hover{
+  transform:none;border-color:color-mix(in srgb,var(--admin-violet) 28%,var(--admin-line));
+  box-shadow:0 7px 20px -16px color-mix(in srgb,var(--admin-violet) 38%,transparent)
+}
+.admin-app .admin-btn:focus-visible,
+.admin-app button:focus-visible,
+.admin-app input:focus-visible,
+.admin-app select:focus-visible,
+.admin-app textarea:focus-visible{outline-color:var(--admin-violet)}
+.admin-app[data-theme=dark] .admin-welcome,
+.admin-app[data-theme=dark] .admin-partner-hub,
+.admin-app[data-theme=dark] .admin-panel,
+.admin-app[data-theme=dark] .admin-chart-card,
+.admin-app[data-theme=dark] .admin-profile-hero,
+.admin-app[data-theme=dark] .admin-profile-editor,
+.admin-app[data-theme=dark] .admin-profile-account,
+.admin-app[data-theme=dark] .admin-inspector-record,
+.admin-app[data-theme=dark] .admin-application,
+.admin-app[data-theme=dark] .admin-tier-editor,
+.admin-app[data-theme=dark] .admin-doctor-account,
+.admin-app[data-theme=dark] .admin-partner-staff-row,
+.admin-app[data-theme=dark] .admin-partner-access-request,
+.admin-app[data-theme=dark] .admin-metric{
+  border-color:var(--admin-line);
+  background:var(--admin-card);
+  box-shadow:0 4px 18px -15px rgba(0,0,0,.7)
+}
+.admin-app[data-theme=dark] .admin-inspector-header,
+.admin-app[data-theme=dark] .admin-inspector-contact,
+.admin-app[data-theme=dark] .admin-notification-button,
+.admin-app[data-theme=dark] .admin-profile-menu>.admin-identity,
+.admin-app[data-theme=dark] .admin-menu-toggle{
+  border-color:var(--admin-line);background:var(--admin-card);color:var(--admin-ink)
+}
+.admin-app[data-theme=dark] .admin-form .in,
+.admin-app[data-theme=dark] .admin-tier-editor .in,
+.admin-app[data-theme=dark] .admin-profile-form .in,
+.admin-app[data-theme=dark] .admin-partner-name .in,
+.admin-app[data-theme=dark] .admin-existing-partner-form .in,
+.admin-app[data-theme=dark] .admin-doctor-account .in,
+.admin-app[data-theme=dark] .admin-tier-select{
+  border-color:var(--admin-line);background:var(--admin-canvas);color:var(--admin-ink)
+}
+@media(max-width:639px){
+  .admin-app .admin-content{gap:10px;padding:5px 10px 12px}
+  .admin-app .admin-panel,.admin-app .admin-chart-card{padding:13px}
+  .admin-app .admin-welcome{padding:17px}
+  .admin-app .admin-metric{min-height:96px;padding:12px}
+}

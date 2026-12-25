@@ -5,7 +5,7 @@ import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 
-export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges }) {
+export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setBadges }) {
   const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
@@ -131,7 +131,7 @@ export default function Pharmacy({ sec, s, dispatch, theme, setSec, setBadges })
             ? <div className="pharmacy-medicine-list">{r.items.map((i, k) => (<div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>))}</div>
             : <p className="note">Review the attached handwritten prescription and confirm the medicines with the doctor before dispensing.</p>}
           {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
-          <AttachmentList attachments={r.attachments} />
+          <AttachmentList attachments={r.attachments} client={client} />
           <WorkflowTimeline events={r.timeline} onMessage={(event) => openDoctorChat(r, event)} />
           <div className={`rx-actions${r.status === "sent" ? " rx-actions-review" : ""}`}>
             {r.status === "sent" && <button className="btn sm rx-accept" disabled={busyActions.has(`prescription:${r.id}`)} onClick={() => updatePrescription(r, "accepted")}>{busyActions.has(`prescription:${r.id}`) ? "Saving…" : "Accept as written"}</button>}

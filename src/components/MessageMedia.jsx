@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { isImageAttachment } from "../lib/attachmentMedia.js";
 
 const clampZoom = (value) => Math.min(5, Math.max(1, value));
 const distance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
@@ -162,7 +163,7 @@ export function MessageMedia({ attachments = [] }) {
   if (!attachments.length) return null;
   return <div className="chat-message-media" aria-label="Message attachments">
     {attachments.map((attachment) => {
-      const isImage = String(attachment.contentType || "").startsWith("image/");
+      const isImage = isImageAttachment(attachment);
       if (!attachment.url && !attachment.file) return <span key={attachment.id} className="chat-media-unavailable">{attachment.name} · unavailable</span>;
       return isImage
         ? <MessageImage key={attachment.id} attachment={attachment} />

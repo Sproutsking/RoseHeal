@@ -4,7 +4,7 @@ import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBar
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 
-export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, actionError }) {
+export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges, actionError }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState("");
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [resultAttachments, setResultAttachments] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
@@ -88,7 +88,7 @@ export default function Lab({ sec, s, dispatch, theme, setSec, setBadges, action
     {o.status !== "rejected" && <Journey n={stageOf(o)} steps={STEPS} />}
     <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
-    <AttachmentList attachments={o.attachments} />
+    <AttachmentList attachments={o.attachments} client={client} />
     <WorkflowTimeline events={o.timeline} onMessage={(event) => messageDoctor(o, event)} />
     {chatError && <p className="attachment-error" role="alert">{chatError}</p>}
     <div className="acts"><button type="button" className="btn sm line" onClick={() => messageDoctor(o)}>Message doctor</button></div>

@@ -280,7 +280,7 @@ function Thread({ rec, all, root = false, act }) {
               {rec.results?.length > 0 && <div className="hh-results" aria-label="Laboratory results"><small>LAB RESULTS</small>{rec.results.map((result, index) => <p key={`${rec.id}-result-${index}`}><b>{result.t}</b><span>{result.v}</span></p>)}</div>}
               {rec.items?.map((item, index) => <p key={`${rec.id}-item-${index}`}><b>{item.drug}</b><span>{item.how}</span></p>)}
               {rec.note && <p><b>Pharmacy update</b>{rec.note}</p>}
-              <AttachmentList attachments={rec.attachments} />
+              <AttachmentList attachments={rec.attachments} client={client} />
             </div>
           )}
           {children.map((child) => (
@@ -468,7 +468,7 @@ function PatientNotesAndReports({ patientId, comments = [], recordsError = "", a
   );
 }
 
-export default function HealthHistory({ patientId, orders, prescriptions, reports = [], patientComments, patientRecordsError, actionError, dispatch, onNewLab, onNewPrescription }) {
+export default function HealthHistory({ client, patientId, orders, prescriptions, reports = [], patientComments, patientRecordsError, actionError, dispatch, onNewLab, onNewPrescription }) {
   const [filter, setFilter] = useState("all");
   const [target, setTarget] = useState(null);
   const [reportTarget, setReportTarget] = useState(undefined);

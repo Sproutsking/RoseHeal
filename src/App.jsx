@@ -848,7 +848,7 @@ export default function App() {
                 ? <DoctorDashboard client={client} />
                 : sec === "profile"
                   ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
-                  : <Screen sec={sec} s={workspace} dispatch={dispatch} user={user} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
+                  : <Screen sec={sec} s={workspace} dispatch={dispatch} client={client} user={user} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
           </>}
         </Shell>
         <NetworkStatusBanner offline={networkOffline} />

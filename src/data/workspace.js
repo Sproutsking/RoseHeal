@@ -76,6 +76,8 @@ export async function mapAttachments(client, records = [], bucket = "care-files"
     unavailable: Boolean(record.object_path && (unavailablePaths.has(record.object_path) || !signedUrls.has(record.object_path))),
     contentType: record.content_type,
     size: record.byte_size,
+    objectPath: record.object_path || null,
+    bucket: record.object_path ? bucket : null,
   }));
 }
 

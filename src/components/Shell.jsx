@@ -164,7 +164,7 @@ export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, 
               <button className="ic notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} aria-expanded={notificationOpen} onClick={openNotifications}><Icon n="bell" />{unreadCount > 0 && <em>{unreadCount > 99 ? "99+" : unreadCount}</em>}</button>
             </div>
             <div>
-              <button ref={profileButtonRef} className="me" onClick={toggleProfileMenu} aria-label="Profile menu" title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /><span className="meT"><b>Profile</b></span></button>
+              <button ref={profileButtonRef} className="me" onClick={toggleProfileMenu} aria-label={`Profile menu, ${user.name}`} title="Profile" aria-haspopup="menu" aria-expanded={menu}><Avatar name={user.name} cls="sm" src={avatarUrl} /></button>
               {menu && menuPosition && createPortal(<>
                 <div className={`workspace-menu-theme cl app-${role}`} data-theme={theme}>
                   <div className="ov workspace-menu-overlay" onClick={() => setMenu(false)} />

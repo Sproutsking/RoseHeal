@@ -511,7 +511,9 @@ export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext,
     ? "lab"
     : me === "pharmacy" || cur?.partnerRole === "pharmacy" || cur?.items?.length
       ? "pharmacy"
-      : null;
+      : me === "doctor"
+        ? "doctor"
+        : null;
   useEffect(() => {
     const media = window.matchMedia("(max-width: 639px)");
     const updateLayout = () => setPhoneLayout(media.matches);

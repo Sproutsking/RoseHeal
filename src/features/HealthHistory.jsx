@@ -185,8 +185,8 @@ function Thread({ rec, all, root = false, act }) {
         : Math.max(4, 8 - lane * 5);
       const noteLeft = noteBox ? noteBox.left - base.left : null;
       const noteMiddle = noteBox ? noteBox.top - base.top + noteBox.height / 2 : null;
-      const end = Math.max(0, box.left - base.left - 8);
-      const cy = box.top - base.top - 12;
+      const end = box.left - base.left;
+      const cy = box.top - base.top + 26;
       return [{
         id: child.id,
         color: KIND[child.kind].color,
@@ -249,6 +249,7 @@ function Thread({ rec, all, root = false, act }) {
                 <path className="hh-glow" d={wire.d} />
                 <path className="hh-wire" d={wire.d} />
                 {wire.noteD && <><path className="hh-glow" d={wire.noteD} /><path className="hh-wire" d={wire.noteD} /></>}
+                <circle className="hh-port" cx={wire.end} cy={wire.cy} r="3" />
               </g>
             ))}
           </svg>

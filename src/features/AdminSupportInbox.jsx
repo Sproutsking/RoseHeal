@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon, MessageActionable } from "../components/ui.jsx";
+import { Icon, makeReplySnapshot, MessageActionable, ReplyQuoteCard, WorkflowQuoteCard } from "../components/ui.jsx";
+import { parseWorkflowMessage, serializeReplyMessage, workflowMessagePreview } from "../data/workflowMessages.js";
 
 function roleLabel(role) {
   if (role === "doctor") return "Doctor";
@@ -39,6 +40,7 @@ export default function AdminSupportInbox({ client, user }) {
   const [messages, setMessages] = useState([]);
   const [filter, setFilter] = useState("");
   const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
   const [threadsLoading, setThreadsLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -113,22 +115,29 @@ export default function AdminSupportInbox({ client, user }) {
       return;
     }
     setDraft("");
+    setReplyTo(null);
     void loadConversation(selectedId);
   }, [loadConversation, selectedId]);
 
   useEffect(() => {
     if (!selectedId) return undefined;
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const phoneLayout = window.matchMedia("(max-width: 639px)");
+    const updateOverflow = () => {
+      document.body.style.overflow = phoneLayout.matches ? "hidden" : previousOverflow;
+    };
+    updateOverflow();
     const closeOnEscape = (event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && phoneLayout.matches) {
         selectedIdRef.current = null;
         setSelectedId(null);
       }
     };
+    phoneLayout.addEventListener?.("change", updateOverflow);
     window.addEventListener("keydown", closeOnEscape);
     return () => {
       document.body.style.overflow = previousOverflow;
+      phoneLayout.removeEventListener?.("change", updateOverflow);
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [selectedId]);
@@ -177,15 +186,21 @@ export default function AdminSupportInbox({ client, user }) {
   const sendReply = async (event) => {
     event.preventDefault();
     if (!selectedId || !draft.trim() || sending) return;
+    const body = replyTo ? serializeReplyMessage(replyTo, draft.trim()) : draft.trim();
+    if (body.length > 4000) {
+      setConversationError("Shorten the reply before sending.");
+      return;
+    }
     setSending(true);
     setConversationError("");
     try {
       const { error } = await client.rpc("admin_send_support_message", {
         p_conversation_id: selectedId,
-        p_body: draft.trim(),
+        p_body: body,
       });
       if (error) throw error;
       setDraft("");
+      setReplyTo(null);
       await Promise.all([loadConversation(selectedId, true), loadThreads(true)]);
     } catch (caught) {
       setConversationError(getInboxError(caught, "Could not send this reply."));
@@ -242,7 +257,7 @@ export default function AdminSupportInbox({ client, user }) {
                     <span className="admin-support-thread-meta">
                       {roleLabel(thread.partner_role)}{thread.organization_name ? ` · ${thread.organization_name}` : ""}
                     </span>
-                    <span className="admin-support-thread-preview">{thread.latest_message || "No messages yet"}</span>
+                    <span className="admin-support-thread-preview">{thread.latest_message ? workflowMessagePreview(thread.latest_message) : "No messages yet"}</span>
                   </span>
                   {Number(thread.unread_count) > 0 && <span className="admin-support-unread">{thread.unread_count}</span>}
                 </button>
@@ -255,7 +270,7 @@ export default function AdminSupportInbox({ client, user }) {
           </div>
         </aside>
 
-        <section className="admin-support-conversation" aria-label="Selected support conversation">
+        <section className="admin-support-conversation" data-partner-role={selectedThread?.partner_role || undefined} aria-label="Selected support conversation">
           {selectedThread ? <>
             <header className="admin-support-conversation-heading">
               <button
@@ -280,49 +295,55 @@ export default function AdminSupportInbox({ client, user }) {
             <div className="admin-support-messages" role="log" aria-live="polite" aria-label="Conversation messages">
               {messagesLoading && !messages.length
                 ? <p className="admin-support-empty">Loading messages…</p>
-                : messages.map((message) => (
-                  <MessageActionable
-                    key={message.message_id}
-                    own={message.is_admin}
-                    text={message.body}
-                    className="admin-support-message-row"
-                    onReply={() => {
-                      const sender = message.is_admin
-                        ? message.sender_id === user?.id ? "You" : `RoseHeal Support · ${message.sender_name}`
-                        : message.sender_name;
-                      const quoted = String(message.body || "");
-                      const excerpt = `${quoted.slice(0, 360)}${quoted.length > 360 ? "…" : ""}`;
-                      const reply = `↪ ${sender}: ${excerpt}\n`;
-                      setDraft((current) => {
-                        const existing = current.trim();
-                        const separator = existing ? "\n\n" : "";
-                        return `${existing}${separator}${reply.slice(0, Math.max(0, 4000 - existing.length - separator.length))}`;
-                      });
-                      replyInputRef.current?.focus();
-                    }}
-                  >
-                    <article className={`admin-support-message${message.is_admin ? " from-admin" : ""}`}>
-                      <span className="admin-support-message-sender">
-                        {message.is_admin
-                          ? message.sender_id === user?.id ? "You" : `RoseHeal Support · ${message.sender_name}`
-                          : message.sender_name}
-                      </span>
-                      <p>{message.body}</p>
-                      <time>{formatMessageTime(message.created_at)}</time>
-                    </article>
-                  </MessageActionable>
-                ))}
+                : messages.map((message) => {
+                  const parsed = parseWorkflowMessage(message.body);
+                  const messageRole = message.is_admin
+                    ? message.sender_id === user?.id ? "admin" : "support"
+                    : selectedThread.partner_role || "partner";
+                  const senderLabel = message.is_admin
+                    ? `RoseHeal Support · ${message.sender_name || "Support"}`
+                    : `${roleLabel(selectedThread.partner_role)} · ${message.sender_name || "Partner"}`;
+                  const visibleBody = parsed ? parsed.body : message.body;
+                  return (
+                    <MessageActionable
+                      key={message.message_id}
+                      own={message.is_admin}
+                      text={workflowMessagePreview(message.body)}
+                      className="admin-support-message-row"
+                      onReply={() => {
+                        setReplyTo(makeReplySnapshot({ from: messageRole, text: message.body }, "admin", senderLabel));
+                        replyInputRef.current?.focus();
+                      }}
+                    >
+                      <article className={`admin-support-message${message.is_admin ? " from-admin" : ""}`}>
+                        <span className="admin-support-message-sender">
+                          {message.is_admin
+                            ? message.sender_id === user?.id ? "You" : senderLabel
+                            : senderLabel}
+                        </span>
+                        {parsed?.reply && <ReplyQuoteCard reply={parsed.reply} />}
+                        {parsed?.reference && <WorkflowQuoteCard reference={parsed.reference} quote={parsed.quote} />}
+                        {visibleBody && <p>{visibleBody}</p>}
+                        <time>{formatMessageTime(message.created_at)}</time>
+                      </article>
+                    </MessageActionable>
+                  );
+                })}
               {!messagesLoading && !messages.length && <p className="admin-support-empty">Start the conversation with a reply.</p>}
               <div ref={messageEndRef} />
             </div>
 
+            {replyTo && <div className="admin-support-reply-context">
+              <span><b>Replying to {replyTo.author}</b><button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>×</button></span>
+              <ReplyQuoteCard reply={replyTo} compact />
+            </div>}
             <form className="admin-support-reply" onSubmit={sendReply}>
               <label className="sr-only" htmlFor="admin-support-reply">Write a reply</label>
               <textarea
                 ref={replyInputRef}
                 id="admin-support-reply"
                 value={draft}
-                maxLength={4000}
+                maxLength={replyTo ? 3000 : 4000}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="Write a reply…"
                 rows={2}

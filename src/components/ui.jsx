@@ -290,16 +290,17 @@ export function MessageActionable({ own = false, text, onReply, onEdit, onDelete
   );
 }
 
-function WorkflowQuoteCard({ reference, quote, onOpen, compact = false }) {
+export function WorkflowQuoteCard({ reference, quote, onOpen, compact = false }) {
   const kindLabel = reference.kind === "lab" ? "LAB REQUEST" : "PRESCRIPTION";
-  return <button type="button" className={`workflow-chat-quote${compact ? " compact" : ""}`} onClick={() => onOpen?.(reference)}>
+  const Tag = onOpen ? "button" : "div";
+  return <Tag {...(onOpen ? { type: "button", onClick: () => onOpen(reference) } : {})} className={`workflow-chat-quote${compact ? " compact" : ""}`}>
     <span className="workflow-chat-quote-mark"><Icon n={reference.kind === "lab" ? "flask" : "pill"} s={15} /></span>
     <span className="workflow-chat-quote-copy"><small>{kindLabel} · {reference.eventLabel || "Care update"}</small><b>{reference.patient || "Patient"}</b>{quote && <span>{quote}</span>}</span>
-    <span className="workflow-chat-quote-open">View update <span aria-hidden="true">→</span></span>
-  </button>;
+    {onOpen && <span className="workflow-chat-quote-open">View update <span aria-hidden="true">→</span></span>}
+  </Tag>;
 }
 
-function makeReplySnapshot(message, me, partnerLabel) {
+export function makeReplySnapshot(message, me, partnerLabel) {
   const parsed = parseWorkflowMessage(message.text);
   const reference = parsed?.reference || parsed?.reply?.reference || null;
   const quote = parsed?.quote || parsed?.reply?.quote || "";
@@ -314,7 +315,7 @@ function makeReplySnapshot(message, me, partnerLabel) {
   };
 }
 
-function ReplyQuoteCard({ reply, onOpen, compact = false }) {
+export function ReplyQuoteCard({ reply, onOpen, compact = false }) {
   return <div className={`chat-reply-embed${compact ? " compact" : ""}`}>
     <span className="chat-reply-embed-label">REPLY · {reply.author}</span>
     {reply.text && <p>{reply.text}</p>}
@@ -476,14 +477,27 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
 export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext, setWorkflowContext, onOpenWorkflowEvent }) {
   const sourceConversations = s.conversations?.length ? s.conversations : s.rx;
   const cur = sourceConversations.find((r) => r.id === sel);
+  const [phoneLayout, setPhoneLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches);
   const [query, setQuery] = useState("");
   const conversations = sourceConversations.filter((r) => `${r.patient} ${r.context || r.items?.map((item) => item.drug).join(" ") || ""}`.toLowerCase().includes(query.toLowerCase()));
   const partner = cur?.partnerName || (me === "doctor" ? ROLES.find((role) => role.key === "pharmacy").name : "Doctor");
   const partnerRoleLabel = cur?.partnerRole === "lab" ? "Laboratory" : cur?.partnerRole === "pharmacy" ? "Pharmacy" : cur?.partnerRole === "support" ? "RoseHeal Support" : "Doctor";
+  const chatTheme = me === "lab" || cur?.partnerRole === "lab"
+    ? "lab"
+    : me === "pharmacy" || cur?.partnerRole === "pharmacy" || cur?.items?.length
+      ? "pharmacy"
+      : null;
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 639px)");
+    const updateLayout = () => setPhoneLayout(media.matches);
+    updateLayout();
+    media.addEventListener?.("change", updateLayout);
+    return () => media.removeEventListener?.("change", updateLayout);
+  }, []);
   const selectConversation = (id) => { setWorkflowContext?.(null); setSel(id); };
   const closeConversation = () => { setWorkflowContext?.(null); setSel(null); };
   useEffect(() => {
-    if (!cur) return undefined;
+    if (!cur || !phoneLayout) return undefined;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event) => {
@@ -494,9 +508,9 @@ export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext,
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [cur?.id, setSel]);
+  }, [cur?.id, phoneLayout, setSel]);
   const panel = (
-    <section className={"m2" + (cur ? " open" : "")} aria-label="Messages">
+    <section className={`m2${cur ? " open" : ""}`} data-chat-theme={chatTheme || undefined} aria-label="Messages">
       <aside className="tl">
         <label className="thread-search"><Icon n="search" s={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a patient" aria-label="Find a conversation" /></label>
         <div className="tlh"><div><span className="eyebrow">CARE TEAM</span><b className="serif">Conversations</b></div><span className="thread-count">{sourceConversations.length}</span></div>
@@ -517,7 +531,7 @@ export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext,
       </section>
     </section>
   );
-  return cur
+  return cur && phoneLayout
     ? createPortal(<div className={`workspace-chat-portal cl app-${me}`} data-theme={theme}>{panel}</div>, document.body)
     : panel;
 }

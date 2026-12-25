@@ -4741,3 +4741,87 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .cl .sheet.pharmacy-decline-sheet{top:auto;right:0;bottom:0;left:0;width:100%;height:min(88dvh,680px);max-height:calc(100dvh - env(safe-area-inset-top));padding:0 0 env(safe-area-inset-bottom);overflow:hidden;border:1px solid var(--line2);border-bottom:0;border-radius:22px 22px 0 0}
   .admin-support-inbox.has-selection{z-index:10000}
 }
+
+.m2[data-chat-theme=lab]{--chat-accent:#168f84}
+.m2[data-chat-theme=pharmacy]{--chat-accent:#b85d78}
+.m2[data-chat-theme=lab] .msgs{
+  background:
+    radial-gradient(circle at 1px 1px,color-mix(in srgb,#8b7bff 14%,transparent) 1px,transparent 1.7px) 0 0/24px 24px,
+    radial-gradient(ellipse at 92% 0%,color-mix(in srgb,#23a990 15%,transparent),transparent 42%),
+    linear-gradient(145deg,color-mix(in srgb,#7d6bf3 5%,var(--page)),var(--page) 56%,color-mix(in srgb,#1ca58f 5%,var(--page)));
+}
+.m2[data-chat-theme=pharmacy] .msgs{
+  background:
+    linear-gradient(135deg,transparent 46%,color-mix(in srgb,#39b9a5 12%,transparent) 48% 51%,transparent 53%) 0 0/76px 54px,
+    radial-gradient(ellipse 20px 9px at 38px 27px,transparent 66%,color-mix(in srgb,#bd6789 13%,transparent) 70% 76%,transparent 80%) 0 0/76px 54px,
+    radial-gradient(ellipse at 92% 0%,color-mix(in srgb,#d36b8c 12%,transparent),transparent 42%),
+    linear-gradient(145deg,color-mix(in srgb,#258c9b 4%,var(--page)),var(--page) 58%,color-mix(in srgb,#c86483 5%,var(--page)));
+}
+.m2[data-chat-theme=lab] .msg:not(.me){border-color:color-mix(in srgb,#19a58f 24%,var(--line));background:color-mix(in srgb,#e8fbf7 92%,var(--card))}
+.m2[data-chat-theme=lab] .msg.me{background:linear-gradient(135deg,#5947dc,#178e9b);box-shadow:0 10px 24px -16px #138f93}
+.m2[data-chat-theme=pharmacy] .msg:not(.me){border-color:color-mix(in srgb,#b85d78 24%,var(--line));background:color-mix(in srgb,#fff2f5 90%,var(--card))}
+.m2[data-chat-theme=pharmacy] .msg.me{background:linear-gradient(135deg,#7654dc,#c25f83);box-shadow:0 10px 24px -16px #a95087}
+.cl[data-theme=dark] .m2[data-chat-theme=lab] .msg:not(.me),
+.cl[data-theme=dark] .m2[data-chat-theme=pharmacy] .msg:not(.me){background:color-mix(in srgb,var(--card) 92%,var(--chat-accent,#8b7bff))}
+.admin-support-message{--v:var(--admin-violet);--line:var(--admin-line);--line2:var(--admin-line);--card:var(--admin-card);--bg2:var(--admin-canvas);--ink:var(--admin-ink);--ink2:var(--admin-muted);--tint:color-mix(in srgb,var(--admin-violet) 12%,transparent)}
+.admin-support-reply-context{display:grid;gap:7px;padding:8px 12px;border-top:1px solid var(--admin-line);background:color-mix(in srgb,var(--admin-violet) 5%,var(--admin-card))}
+.admin-support-reply-context>span{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--admin-violet);font-size:11px}
+.admin-support-reply-context>span button{width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:var(--admin-muted);font-size:20px;cursor:pointer}
+.admin-support-message .workflow-chat-quote{cursor:default}
+.admin-support-conversation[data-partner-role=lab] .admin-support-messages{
+  background:radial-gradient(circle at 1px 1px,color-mix(in srgb,#168f84 13%,transparent) 1px,transparent 1.7px) 0 0/22px 22px,radial-gradient(ellipse at 95% 0%,color-mix(in srgb,#168f84 12%,transparent),transparent 48%),var(--admin-card)
+}
+.admin-support-conversation[data-partner-role=pharmacy] .admin-support-messages{
+  background:linear-gradient(135deg,transparent 46%,color-mix(in srgb,#b85d78 12%,transparent) 48% 51%,transparent 53%) 0 0/72px 52px,radial-gradient(ellipse 18px 8px at 36px 26px,transparent 66%,color-mix(in srgb,#b85d78 13%,transparent) 70% 76%,transparent 80%) 0 0/72px 52px,radial-gradient(ellipse at 95% 0%,color-mix(in srgb,#b85d78 12%,transparent),transparent 48%),var(--admin-card)
+}
+.cl .lab-workflow-card,.cl .workflow-request-accordion{
+  border-color:color-mix(in srgb,#168f84 23%,var(--line));
+  background:radial-gradient(circle at 1px 1px,color-mix(in srgb,#168f84 10%,transparent) 1px,transparent 1.7px) 0 0/22px 22px,radial-gradient(ellipse at 100% 0%,color-mix(in srgb,#168f84 13%,transparent),transparent 48%),linear-gradient(145deg,color-mix(in srgb,#168f84 5%,var(--card)),var(--card) 62%);
+  box-shadow:0 10px 26px -25px color-mix(in srgb,#168f84 52%,transparent)
+}
+.cl .pharmacy-workflow-card,.cl .workflow-prescription-card{
+  border-color:color-mix(in srgb,#b85d78 22%,var(--line));
+  background:linear-gradient(135deg,transparent 46%,color-mix(in srgb,#b85d78 8%,transparent) 48% 51%,transparent 53%) 0 0/76px 54px,radial-gradient(ellipse 20px 9px at 38px 27px,transparent 66%,color-mix(in srgb,#b85d78 11%,transparent) 70% 76%,transparent 80%) 0 0/76px 54px,radial-gradient(ellipse at 100% 0%,color-mix(in srgb,#b85d78 12%,transparent),transparent 48%),linear-gradient(145deg,color-mix(in srgb,#b85d78 5%,var(--card)),var(--card) 62%);
+  box-shadow:0 10px 26px -25px color-mix(in srgb,#b85d78 52%,transparent)
+}
+.admin-app .admin-inspector-record,.admin-app .admin-application{
+  background:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--admin-violet) 7%,transparent) 1px,transparent 1.7px) 100% 0/20px 20px,linear-gradient(145deg,color-mix(in srgb,var(--admin-violet) 5%,var(--admin-card)),var(--admin-card) 64%)
+}
+
+@media(min-width:640px){
+  .cl .m2,.cl .m2.open{
+    position:relative;inset:auto;z-index:auto;display:grid;grid-template-columns:minmax(250px,30%) minmax(0,1fr);
+    width:100%;height:calc(100dvh - 122px);min-height:480px;margin:0;padding:0;overflow:hidden;border:0;border-radius:0;background:var(--page);box-shadow:none
+  }
+  .cl .m2.open .tl{display:flex;position:relative;inset:auto;width:auto;height:100%;min-height:0;border-right:1px solid var(--line)}
+  .cl .m2.open .cv{position:relative;inset:auto;display:flex;width:auto;height:100%;min-height:0;padding:0;overflow:hidden;border:0;border-radius:0}
+  .admin-support-inbox.has-selection{
+    position:relative;inset:auto;z-index:auto;width:100%;height:min(76vh,860px);min-height:520px;margin:0;
+    border:1px solid var(--admin-line);border-radius:16px
+  }
+}
+@media(min-width:701px){
+  .admin-support-inbox.has-selection{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.42fr)}
+  .admin-support-inbox.has-selection .admin-support-threads{display:flex}
+  .admin-support-inbox.has-selection .admin-support-conversation{display:flex}
+  .admin-support-inbox.has-selection .admin-support-back{display:none}
+}
+@media(max-width:639px){
+  .cl .page:not(:has(>.m2)){padding-inline:8px}
+  .cl .workflow-tabs{margin-inline:-8px;padding-inline:8px;border-right:0;border-left:0;border-radius:0}
+  .cl .lab-workflow-card,.cl .pharmacy-workflow-card{padding:9px 10px}
+  .cl .workflow-request-card,.cl .workflow-prescription-card{padding:10px}
+  .cl .m2.open .msgs{padding-inline:6px}
+  .cl .m2.open .msg{padding:8px 9px}
+  .admin-support-messages{gap:8px;padding:10px 6px}
+  .admin-support-reply{padding-inline:8px}
+  .cl .sheet.patient-sheet .sheet-content{padding:0 0 calc(12px + env(safe-area-inset-bottom))}
+  .patient-detail{gap:0}
+  .patient-tabs{gap:2px;margin:0;padding:4px 8px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  .patient-tabs button{border-radius:8px}
+  .patient-tab-panel[aria-labelledby=patient-tab-health]{gap:0}
+  .patient-tab-panel[aria-labelledby=patient-tab-health] .hh{padding:10px 2px 0;border:0;border-radius:0;background-color:transparent}
+  .admin-app .admin-content{padding:10px}
+  .admin-app .admin-support-inbox{border-radius:0}
+  .admin-app .admin-support-message{padding:8px 9px}
+}

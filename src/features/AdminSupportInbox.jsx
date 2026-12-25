@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, makeReplySnapshot, MessageActionable, ReplyQuoteCard, WorkflowQuoteCard } from "../components/ui.jsx";
 import { parseWorkflowMessage, serializeReplyMessage, workflowMessagePreview } from "../data/workflowMessages.js";
+import { ChatAttachmentButton, ChatPendingAttachments, MAX_CHAT_ATTACHMENTS, MessageMedia, prepareChatAttachments } from "../components/MessageMedia.jsx";
+import { mapAttachments, throwAfterChatCleanup, uploadChatAttachments } from "../data/workspace.js";
 
 function roleLabel(role) {
   if (role === "doctor") return "Doctor";
@@ -41,6 +43,8 @@ export default function AdminSupportInbox({ client, user }) {
   const [filter, setFilter] = useState("");
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState(null);
+  const [messageAttachments, setMessageAttachments] = useState([]);
+  const [attachmentError, setAttachmentError] = useState("");
   const [threadsLoading, setThreadsLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -83,7 +87,17 @@ export default function AdminSupportInbox({ client, user }) {
       if (error) throw error;
       if (selectedIdRef.current !== conversationId) return;
 
-      const nextMessages = data || [];
+      const rawMessages = data || [];
+      const signedAttachments = await mapAttachments(
+        client,
+        rawMessages.flatMap((message) => message.attachments || []),
+        "chat-files",
+      );
+      const attachmentById = new Map(signedAttachments.map((attachment) => [attachment.id, attachment]));
+      const nextMessages = rawMessages.map((message) => ({
+        ...message,
+        attachments: (message.attachments || []).map((attachment) => attachmentById.get(attachment.id)),
+      }));
       setMessages(nextMessages);
       const lastMessage = nextMessages[nextMessages.length - 1];
       if (lastMessage) {
@@ -112,10 +126,14 @@ export default function AdminSupportInbox({ client, user }) {
     if (!selectedId) {
       setMessages([]);
       setConversationError("");
+      setMessageAttachments([]);
+      setAttachmentError("");
       return;
     }
     setDraft("");
     setReplyTo(null);
+    setMessageAttachments([]);
+    setAttachmentError("");
     void loadConversation(selectedId);
   }, [loadConversation, selectedId]);
 
@@ -183,9 +201,15 @@ export default function AdminSupportInbox({ client, user }) {
     setSelectedId(conversationId);
   };
 
+  const addMessageAttachments = (files) => {
+    const selection = prepareChatAttachments(files, messageAttachments.length);
+    setMessageAttachments((current) => [...current, ...selection.attachments]);
+    setAttachmentError(selection.error);
+  };
+
   const sendReply = async (event) => {
     event.preventDefault();
-    if (!selectedId || !draft.trim() || sending) return;
+    if (!selectedId || (!draft.trim() && !messageAttachments.length) || sending) return;
     const body = replyTo ? serializeReplyMessage(replyTo, draft.trim()) : draft.trim();
     if (body.length > 4000) {
       setConversationError("Shorten the reply before sending.");
@@ -193,14 +217,33 @@ export default function AdminSupportInbox({ client, user }) {
     }
     setSending(true);
     setConversationError("");
+    let uploadedPaths = [];
     try {
-      const { error } = await client.rpc("admin_send_support_message", {
-        p_conversation_id: selectedId,
-        p_body: body,
+      const uploaded = await uploadChatAttachments(client, messageAttachments, {
+        targetId: selectedId,
+        targetType: "partner",
+        userId: user.id,
       });
-      if (error) throw error;
+      uploadedPaths = uploaded.uploadedPaths;
+      let result;
+      try {
+        result = await client.rpc("admin_send_support_message", {
+          p_conversation_id: selectedId,
+          p_body: body,
+          p_attachments: uploaded.metadata,
+        });
+      } catch (error) {
+        await throwAfterChatCleanup(client, uploadedPaths, error);
+      }
+      if (!result) {
+        await throwAfterChatCleanup(client, uploadedPaths, new Error("Message could not be sent."));
+      }
+      const { error } = result;
+      if (error) await throwAfterChatCleanup(client, uploadedPaths, error);
       setDraft("");
       setReplyTo(null);
+      setMessageAttachments([]);
+      setAttachmentError("");
       await Promise.all([loadConversation(selectedId, true), loadThreads(true)]);
     } catch (caught) {
       setConversationError(getInboxError(caught, "Could not send this reply."));
@@ -304,6 +347,7 @@ export default function AdminSupportInbox({ client, user }) {
                     ? `RoseHeal Support · ${message.sender_name || "Support"}`
                     : `${roleLabel(selectedThread.partner_role)} · ${message.sender_name || "Partner"}`;
                   const visibleBody = parsed ? parsed.body : message.body;
+                  const richContent = Boolean(parsed?.reply || parsed?.reference || message.attachments?.length);
                   return (
                     <MessageActionable
                       key={message.message_id}
@@ -311,11 +355,11 @@ export default function AdminSupportInbox({ client, user }) {
                       text={workflowMessagePreview(message.body)}
                       className="admin-support-message-row"
                       onReply={() => {
-                        setReplyTo(makeReplySnapshot({ from: messageRole, text: message.body }, "admin", senderLabel));
+                        setReplyTo(makeReplySnapshot({ from: messageRole, text: message.body, attachments: message.attachments }, "admin", senderLabel));
                         replyInputRef.current?.focus();
                       }}
                     >
-                      <article className={`admin-support-message${message.is_admin ? " from-admin" : ""}`}>
+                      <article className={`admin-support-message${message.is_admin ? " from-admin" : ""}${richContent ? " has-rich-content" : ""}`}>
                         <span className="admin-support-message-sender">
                           {message.is_admin
                             ? message.sender_id === user?.id ? "You" : senderLabel
@@ -323,7 +367,8 @@ export default function AdminSupportInbox({ client, user }) {
                         </span>
                         {parsed?.reply && <ReplyQuoteCard reply={parsed.reply} />}
                         {parsed?.reference && <WorkflowQuoteCard reference={parsed.reference} quote={parsed.quote} />}
-                        {visibleBody && <p>{visibleBody}</p>}
+                        {visibleBody?.trim() && <p>{visibleBody}</p>}
+                        <MessageMedia attachments={message.attachments || []} />
                         <time>{formatMessageTime(message.created_at)}</time>
                       </article>
                     </MessageActionable>
@@ -338,6 +383,8 @@ export default function AdminSupportInbox({ client, user }) {
               <ReplyQuoteCard reply={replyTo} compact />
             </div>}
             <form className="admin-support-reply" onSubmit={sendReply}>
+              <ChatPendingAttachments attachments={messageAttachments} onRemove={(id) => setMessageAttachments((current) => current.filter((attachment) => attachment.id !== id))} />
+              {attachmentError && <p className="chat-attachment-error" role="alert">{attachmentError}</p>}
               <label className="sr-only" htmlFor="admin-support-reply">Write a reply</label>
               <textarea
                 ref={replyInputRef}
@@ -350,8 +397,9 @@ export default function AdminSupportInbox({ client, user }) {
                 disabled={sending}
               />
               <div className="admin-support-reply-footer">
+                <ChatAttachmentButton disabled={sending || messageAttachments.length >= MAX_CHAT_ATTACHMENTS} onFiles={addMessageAttachments} />
                 <small>Replies are sent to the partner’s workspace and notification inbox.</small>
-                <button className="btn" type="submit" disabled={sending || !draft.trim()}>
+                <button className="btn" type="submit" disabled={sending || (!draft.trim() && !messageAttachments.length)}>
                   <Icon n="send" s={16} />{sending ? "Sending…" : "Send reply"}
                 </button>
               </div>

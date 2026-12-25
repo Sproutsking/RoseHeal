@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./ui.jsx";
+import { ImageLightbox } from "./MessageMedia.jsx";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
@@ -10,6 +11,7 @@ const fileSize = (size) => size < 1024 * 1024 ? `${Math.max(1, Math.round(size /
 function AttachmentItem({ attachment }) {
   const [href, setHref] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const file = attachment.file;
 
   useEffect(() => {
@@ -29,9 +31,17 @@ function AttachmentItem({ attachment }) {
       <span className="attachment-copy"><b>{attachment.name}</b><small>{attachment.unavailable ? "File unavailable; reload workspace to retry." : "File link unavailable."}</small></span>
     </div>
   );
+  if (isImage && !imageFailed) return <>
+    <button type="button" className="attachment-item attachment-image-card" onClick={() => setViewOpen(true)} aria-label={`View full image: ${attachment.name}`}>
+      <img className="attachment-thumb" src={url} alt={attachment.name} loading="lazy" onError={() => setImageFailed(true)} />
+      <span className="attachment-copy"><b>{attachment.name}</b><small>{file ? fileSize(file.size) : `Shared image · ${new URL(url).hostname}`}</small></span>
+      <span className="attachment-open" aria-hidden="true">↗</span>
+    </button>
+    {viewOpen && <ImageLightbox src={url} name={attachment.name} onClose={() => setViewOpen(false)} />}
+  </>;
   return (
-    <a className={`attachment-item${isImage && !imageFailed ? " attachment-image-card" : ""}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
-      {isImage && !imageFailed ? <img className="attachment-thumb" src={url} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span className="attachment-icon"><Icon n={file?.type === "application/pdf" || attachment.contentType === "application/pdf" ? "doc" : "box"} s={18} /></span>}
+    <a className="attachment-item" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}>
+      <span className="attachment-icon"><Icon n={file?.type === "application/pdf" || attachment.contentType === "application/pdf" ? "doc" : "box"} s={18} /></span>
       <span className="attachment-copy"><b>{attachment.name}</b><small>{file ? fileSize(file.size) : `Shared link · ${new URL(url).hostname}`}</small></span>
       <span className="attachment-open" aria-hidden="true">↗</span>
     </a>

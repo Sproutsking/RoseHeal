@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect, useRef, useId } from "react";
 import { createPortal } from "react-dom";
 import { now, P, ROLES, RX_STATUS, STATUS, STEPS } from "../data/config.js";
 import { parseWorkflowMessage, serializeReplyMessage, serializeWorkflowMessage, workflowMessagePreview } from "../data/workflowMessages.js";
+import { ChatAttachmentButton, ChatPendingAttachments, MAX_CHAT_ATTACHMENTS, MessageMedia, prepareChatAttachments } from "./MessageMedia.jsx";
 
 const messageText = (value) => {
   if (typeof value !== "string") return "Message content unavailable";
@@ -304,9 +305,14 @@ export function makeReplySnapshot(message, me, partnerLabel) {
   const parsed = parseWorkflowMessage(message.text);
   const reference = parsed?.reference || parsed?.reply?.reference || null;
   const quote = parsed?.quote || parsed?.reply?.quote || "";
-  const text = parsed
+  const messageBody = parsed
     ? parsed.body || (reference ? "" : parsed.reply?.text || parsed.quote)
     : messageText(message.text);
+  const text = messageBody || (message.attachments?.length
+    ? message.attachments.some((attachment) => String(attachment.contentType || attachment.file?.type || "").startsWith("image/"))
+      ? "Image attachment"
+      : "File attachment"
+    : "");
   return {
     author: message.from === me ? "You" : message.from === "doctor" ? "Doctor" : partnerLabel,
     text,
@@ -324,7 +330,7 @@ export function ReplyQuoteCard({ reply, onOpen, compact = false }) {
 }
 
 export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLabel = "Partner", workflowContext, setWorkflowContext, onOpenWorkflowEvent }) {
-  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editingWorkflow, setEditingWorkflow] = useState(null); const [editText, setEditText] = useState(""); const [replyTo, setReplyTo] = useState(null); const [actionError, setActionError] = useState(""); const end = useRef(null); const composer = useRef(null);
+  const [t, setT] = useState(""); const [sending, setSending] = useState(false); const [optimisticMessages, setOptimisticMessages] = useState([]); const [messageOverrides, setMessageOverrides] = useState({}); const [deletedIds, setDeletedIds] = useState(new Set()); const [editingId, setEditingId] = useState(null); const [editingWorkflow, setEditingWorkflow] = useState(null); const [editText, setEditText] = useState(""); const [replyTo, setReplyTo] = useState(null); const [actionError, setActionError] = useState(""); const [chatAttachments, setChatAttachments] = useState([]); const [attachmentError, setAttachmentError] = useState(""); const end = useRef(null); const composer = useRef(null);
   const serverMessages = rx.chat.map((message) => messageOverrides[message.id] ? { ...message, ...messageOverrides[message.id] } : message).filter((message) => !deletedIds.has(message.id));
   const combinedMessages = [...new Map([...serverMessages, ...optimisticMessages].map((message) => [message.id, message])).values()];
   const replyPreview = replyTo ? makeReplySnapshot(replyTo, me, partnerLabel) : null;
@@ -337,17 +343,25 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     setEditingWorkflow(null);
     setReplyTo(null);
     setActionError("");
+    setChatAttachments([]);
+    setAttachmentError("");
   }, [rx.id]);
+  const addChatAttachments = (files) => {
+    const selection = prepareChatAttachments(files, chatAttachments.length);
+    setChatAttachments((current) => [...current, ...selection.attachments]);
+    setAttachmentError(selection.error);
+  };
   const go = async (e) => {
     e.preventDefault();
     const body = t.trim();
+    if (!body && !chatAttachments.length) return;
     const reply = replyTo ? makeReplySnapshot(replyTo, me, partnerLabel) : null;
     const text = reply
       ? serializeReplyMessage(reply, body)
       : workflowContext
         ? serializeWorkflowMessage(workflowContext, workflowContext.quote, body)
         : body;
-    if (!text || sending) return;
+    if ((!text && !chatAttachments.length) || sending) return;
     if (text.length > 4000) {
       setActionError("Shorten the reply before sending.");
       return;
@@ -356,9 +370,11 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
     setActionError("");
     if (dispatchType !== "partner-chat") {
       try {
-        const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } });
+        const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now(), attachments: chatAttachments } });
         if (!result) throw new Error("The message could not be sent.");
         setT("");
+        setChatAttachments([]);
+        setAttachmentError("");
         setReplyTo(null);
         setWorkflowContext?.(null);
       } catch (caught) {
@@ -369,15 +385,17 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
       return;
     }
     const tempId = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `optimistic-${Date.now()}`;
-    const optimistic = { id: tempId, from: me, text, createdAt: new Date().toISOString(), at: now(), pending: true };
+    const optimistic = { id: tempId, from: me, text, createdAt: new Date().toISOString(), at: now(), pending: true, attachments: chatAttachments.map((attachment) => ({ ...attachment, contentType: attachment.file.type })) };
     setOptimisticMessages((current) => [...current, optimistic]);
     setT("");
     try {
-      const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now() } });
+      const result = await dispatch({ type: dispatchType, id: rx.id, msg: { from: me, text, at: now(), attachments: chatAttachments } });
       if (!result) throw new Error("The message could not be sent.");
       setOptimisticMessages((current) => current.map((message) => message.id === tempId
         ? { ...message, id: typeof result === "string" ? result : tempId, pending: false }
         : message));
+      setChatAttachments([]);
+      setAttachmentError("");
       setReplyTo(null);
       setWorkflowContext?.(null);
     } catch (caught) {
@@ -433,6 +451,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
           const previousDay = i > 0 ? messageDayLabel(combinedMessages[i - 1].createdAt) : null;
           const workflowMessage = parseWorkflowMessage(m.text);
           const visibleBody = workflowMessage ? workflowMessage.body : messageText(m.text);
+          const richContent = Boolean(workflowMessage?.reply || workflowMessage?.reference || m.attachments?.length);
           return (
             <Fragment key={m.id || `${m.createdAt || m.at}-${i}`}>
               {day !== previousDay && <div className="date-divider"><span>{day}</span></div>}
@@ -443,7 +462,7 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
                 onEdit={dispatchType === "partner-chat" && m.from === me ? () => { setEditingId(m.id); setEditingWorkflow(workflowMessage); setEditText(workflowMessage ? workflowMessage.body : m.text); } : undefined}
                 onDelete={dispatchType === "partner-chat" && m.from === me ? () => deleteMessage(m.id) : undefined}
               >
-                <div className={"msg" + (m.from === me ? " me" : "")}>
+                <div className={`msg${m.from === me ? " me" : ""}${richContent ? " has-rich-content" : ""}`}>
                   {editingId === m.id ? (
                     <div className="message-edit">
                       <input className="in" value={editText} onChange={(event) => setEditText(event.target.value)} aria-label="Edit message" />
@@ -452,8 +471,9 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
                   ) : <>
                     {workflowMessage?.reply && <ReplyQuoteCard reply={workflowMessage.reply} onOpen={onOpenWorkflowEvent} />}
                     {workflowMessage?.reference && <WorkflowQuoteCard reference={workflowMessage.reference} quote={workflowMessage.quote} onOpen={onOpenWorkflowEvent} />}
-                    {visibleBody && <span className="msg-body">{visibleBody}</span>}
+                    {visibleBody?.trim() && <span className="msg-body">{visibleBody}</span>}
                   </>}
+                  {editingId !== m.id && <MessageMedia attachments={m.attachments || []} />}
                   <small>{m.from === me ? "You" : m.from === "doctor" ? "Doctor" : partnerLabel} · {m.at || "Time unavailable"}{m.editedAt ? " · edited" : ""}</small>
                 </div>
               </MessageActionable>
@@ -468,8 +488,13 @@ export function Chat({ rx, me, dispatch, tall, dispatchType = "chat", partnerLab
         {!workflowContext && replyPreview && <ReplyQuoteCard reply={replyPreview} onOpen={onOpenWorkflowEvent} compact />}
       </div>}
       <form className="chat-compose" onSubmit={go}>
-        <input ref={composer} className="in" value={t} maxLength={workflowContext || replyTo ? 3000 : 4000} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
-        <button type="submit" className="btn send-btn" disabled={!t.trim() || sending} aria-label="Send message"><Icon n="send" s={18} /><span>{sending ? "Sending…" : "Send"}</span></button>
+        <ChatPendingAttachments attachments={chatAttachments} onRemove={(id) => setChatAttachments((current) => current.filter((attachment) => attachment.id !== id))} />
+        {attachmentError && <p className="chat-attachment-error" role="alert">{attachmentError}</p>}
+        <div className="chat-compose-row">
+          <ChatAttachmentButton disabled={sending || chatAttachments.length >= MAX_CHAT_ATTACHMENTS} onFiles={addChatAttachments} />
+          <input ref={composer} className="in" value={t} maxLength={workflowContext || replyTo ? 3000 : 4000} onChange={(e) => setT(e.target.value)} placeholder="Write a message…" aria-label="Message" disabled={sending} />
+          <button type="submit" className="btn send-btn" disabled={(!t.trim() && !chatAttachments.length) || sending} aria-label="Send message"><Icon n="send" s={18} /><span>{sending ? "Sending…" : "Send"}</span></button>
+        </div>
       </form>
     </div>
   );
@@ -517,7 +542,7 @@ export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext,
         <div className="thread-list">
           {conversations.map((r) => { const last = r.chat[r.chat.length - 1]; return (
             <button key={r.id} className="th" aria-current={r.id === sel} onClick={() => selectConversation(r.id)}>
-              <Avatar name={r.patient} />              <span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text) : r.context || "Start a conversation"}</small><span className="thread-drug">{r.context || (r.items?.length ? `${r.items.length} prescribed ${r.items.length === 1 ? "medicine" : "medicines"}` : "Secure conversation")}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
+              <Avatar name={r.patient} />              <span className="thread-copy"><b>{r.patient}</b><small>{last ? messageText(last.text).trim() || (last.attachments?.length ? "Photo or file attached" : "Message") : r.context || "Start a conversation"}</small><span className="thread-drug">{r.context || (r.items?.length ? `${r.items.length} prescribed ${r.items.length === 1 ? "medicine" : "medicines"}` : "Secure conversation")}</span></span><em>{last ? last.at || "Time unavailable" : "No recent activity"}</em>
             </button>); })}
           {conversations.length === 0 && <div className="empty thread-empty">{sourceConversations.length ? "No conversations match that search." : "Conversations start when a care-team account is available."}</div>}
         </div>

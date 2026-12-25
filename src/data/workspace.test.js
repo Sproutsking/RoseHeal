@@ -116,6 +116,102 @@ test("keeps the workspace available when a private attachment cannot be signed",
   assert.equal(workspace.orders[0].attachments[0].unavailable, true);
 });
 
+test("signs private chat media for the conversation participants", async () => {
+  const client = createClient({
+    partnerConversations: [{
+      id: "conversation-1",
+      conversation_type: "doctor_partner",
+      doctor_id: "doctor-1",
+      organization: { id: "lab-1", name: "Fastgate Lab", role: "lab" },
+      partner_messages: [{
+        id: "message-1",
+        sender_id: "lab-user",
+        body: "",
+        created_at: "2026-12-01T10:00:00Z",
+        attachments: [{
+          id: "message-file-1",
+          name: "result.png",
+          object_path: "lab-user/conversation-1/result.png",
+          content_type: "image/png",
+          byte_size: 20,
+        }],
+      }],
+    }],
+  });
+
+  const workspace = await loadWorkspace(client, "doctor", "doctor-1", null);
+
+  assert.equal(workspace.conversations[0].chat[0].attachments[0].url, "https://files.example/lab-user%2Fconversation-1%2Fresult.png");
+  assert.equal(workspace.conversations[0].chat[0].attachments[0].contentType, "image/png");
+  assert.ok(client.signedUrlBuckets.includes("chat-files"));
+});
+
+test("uploads chat files before sending their private metadata", async () => {
+  const uploads = [];
+  const rpcCalls = [];
+  const client = {
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, "chat-files");
+        return {
+          async upload(path, file, options) {
+            uploads.push({ path, file, options });
+            return { error: null };
+          },
+          async remove() {
+            return { error: null };
+          },
+        };
+      },
+    },
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
+      return { data: "message-1", error: null };
+    },
+  };
+  const file = { type: "image/png", size: 120, name: "result.png" };
+
+  const result = await persistAction(client, {
+    type: "partner-chat",
+    id: "conversation-1",
+    msg: { text: "", attachments: [{ id: "local-1", name: file.name, file }] },
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.equal(result, "message-1");
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0].path, /^doctor-1\/partner\/conversation-1\//);
+  assert.equal(rpcCalls[0].name, "send_partner_message");
+  assert.equal(rpcCalls[0].args.p_body, "");
+  assert.equal(rpcCalls[0].args.p_attachments[0].content_type, "image/png");
+  assert.equal(rpcCalls[0].args.p_attachments[0].byte_size, 120);
+});
+
+test("removes uploaded chat files when the message insert fails", async () => {
+  const removed = [];
+  const client = {
+    storage: {
+      from() {
+        return {
+          async upload() { return { error: null }; },
+          async remove(paths) { removed.push(...paths); return { error: null }; },
+        };
+      },
+    },
+    async rpc() { return { data: null, error: new Error("Message was rejected.") }; },
+  };
+
+  await assert.rejects(
+    persistAction(client, {
+      type: "partner-chat",
+      id: "conversation-1",
+      msg: { text: "", attachments: [{ name: "result.png", file: { type: "image/png", size: 120 } }] },
+    }, { role: "doctor", userId: "doctor-1", organizationId: null }),
+    /Message was rejected/,
+  );
+  assert.equal(removed.length, 1);
+  assert.match(removed[0], /^doctor-1\/partner\/conversation-1\//);
+});
+
 test("keeps pharmacy prescriptions visible when an attachment cannot be signed", async () => {
   const prescription = {
     id: "prescription-1",
@@ -856,5 +952,6 @@ test("persists pharmacy status changes and doctor-pharmacy messages", async () =
     prescription_id: "prescription-1",
     sender_id: "pharmacy-user",
     body: "Ready for pickup",
+    attachments: [],
   }]);
 });

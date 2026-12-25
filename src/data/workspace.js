@@ -40,6 +40,7 @@ const mapMessages = (messages = [], userId, role, partnerRole = "pharmacy") => [
     createdAt: message.created_at,
     editedAt: message.edited_at,
     at: shortTime(message.created_at),
+    attachments: Array.isArray(message.attachments) ? message.attachments : [],
   }));
 
 const firstRelated = (relation) => Array.isArray(relation) ? relation[0] : relation;
@@ -49,7 +50,7 @@ const isMissingPatientRecordSchema = (error) => (
   || /doctor_patient_(comments|reports).*(not found|schema cache)|could not find the table.*doctor_patient_(comments|reports)/i.test(error?.message || "")
 );
 
-async function mapAttachments(client, records = [], bucket = "care-files") {
+export async function mapAttachments(client, records = [], bucket = "care-files") {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
   const signedUrls = new Map();
   const unavailablePaths = new Set();
@@ -135,6 +136,50 @@ async function uploadAttachments(client, attachments = [], { caseId, prescriptio
   }
 }
 
+export async function uploadChatAttachments(client, attachments = [], { targetId, targetType, userId }) {
+  const uploadedPaths = [];
+  const metadata = [];
+  try {
+    for (const attachment of attachments) {
+      if (!attachment.file) continue;
+      const path = `${userId}/${targetType}/${targetId}/${crypto.randomUUID()}`;
+      const contentType = attachment.file.type || "application/pdf";
+      const { error } = await client.storage.from("chat-files").upload(path, attachment.file, {
+        contentType,
+        upsert: false,
+      });
+      fail(error);
+      uploadedPaths.push(path);
+      metadata.push({
+        id: crypto.randomUUID(),
+        name: attachment.name,
+        object_path: path,
+        content_type: contentType,
+        byte_size: attachment.file.size,
+      });
+    }
+    return { metadata, uploadedPaths };
+  } catch (error) {
+    if (uploadedPaths.length) {
+      const { error: cleanupError } = await client.storage.from("chat-files").remove(uploadedPaths);
+      if (cleanupError) {
+        throw new Error(`${error.message || "Attachment upload failed."} Cleanup also failed: ${cleanupError.message}`);
+      }
+    }
+    throw error;
+  }
+}
+
+export async function throwAfterChatCleanup(client, paths, error) {
+  if (paths.length) {
+    const { error: cleanupError } = await client.storage.from("chat-files").remove(paths);
+    if (cleanupError) {
+      throw new Error(`${error.message || "Message could not be sent."} Uploaded files could not be removed: ${cleanupError.message}`);
+    }
+  }
+  throw error;
+}
+
 async function uploadPatientAvatar(client, userId, patientId, file) {
   const extensions = new Map([
     ["image/jpeg", "jpg"],
@@ -213,12 +258,12 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       const query = client.from("partner_conversations");
       if (role === "doctor") {
         return query
-          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at)")
+          .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at,attachments)")
           .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
           .order("updated_at", { ascending: false });
       }
       return query
-        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at)")
+        .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at,attachments)")
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
@@ -453,12 +498,23 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     attachmentGroups.push(rxItem);
   }
 
-  const allAttachments = attachmentGroups.flatMap((group) => group.attachmentRecords);
-  const mappedAttachments = await mapAttachments(client, allAttachments);
+  const chatMessages = [
+    ...conversations.flatMap((conversation) => conversation.chat),
+    ...rx.flatMap((prescription) => prescription.chat),
+  ];
+  const messageAttachmentRecords = chatMessages.flatMap((message) => message.attachments);
+  const [mappedAttachments, mappedMessageAttachments] = await Promise.all([
+    mapAttachments(client, attachmentGroups.flatMap((group) => group.attachmentRecords)),
+    mapAttachments(client, messageAttachmentRecords, "chat-files"),
+  ]);
   const attachmentById = new Map(mappedAttachments.map((attachment) => [attachment.id, attachment]));
   for (const group of attachmentGroups) {
     group.attachments = group.attachmentRecords.map((record) => attachmentById.get(record.id));
     delete group.attachmentRecords;
+  }
+  const messageAttachmentById = new Map(mappedMessageAttachments.map((attachment) => [attachment.id, attachment]));
+  for (const message of chatMessages) {
+    message.attachments = message.attachments.map((record) => messageAttachmentById.get(record.id));
   }
 
   const catalogue = (catalogueResult.data || []).map((item) => ({
@@ -711,21 +767,41 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "chat": {
-      const { error } = await client.from("messages").insert({
-        prescription_id: action.id,
-        sender_id: userId,
-        body: action.msg.text,
+      const { metadata, uploadedPaths } = await uploadChatAttachments(client, action.msg.attachments, {
+        targetId: action.id,
+        targetType: "prescription",
+        userId,
       });
-      fail(error);
-      return;
+      try {
+        const { error } = await client.from("messages").insert({
+          prescription_id: action.id,
+          sender_id: userId,
+          body: action.msg.text,
+          attachments: metadata,
+        });
+        fail(error);
+        return true;
+      } catch (error) {
+        return throwAfterChatCleanup(client, uploadedPaths, error);
+      }
     }
     case "partner-chat": {
-      const { data, error } = await client.rpc("send_partner_message", {
-        p_conversation_id: action.id,
-        p_body: action.msg.text,
+      const { metadata, uploadedPaths } = await uploadChatAttachments(client, action.msg.attachments, {
+        targetId: action.id,
+        targetType: "partner",
+        userId,
       });
-      fail(error);
-      return data;
+      try {
+        const { data, error } = await client.rpc("send_partner_message", {
+          p_conversation_id: action.id,
+          p_body: action.msg.text,
+          p_attachments: metadata,
+        });
+        fail(error);
+        return data;
+      } catch (error) {
+        return throwAfterChatCleanup(client, uploadedPaths, error);
+      }
     }
     case "partner-chat:edit": {
       const { error } = await client.rpc("update_partner_message", {

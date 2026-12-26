@@ -5490,3 +5490,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
     padding-inline:8px;
   }
 }
+
+@media(max-width:1023px){
+  .admin-app .admin-content:has(.admin-support-inbox.has-selection){isolation:auto}
+  .admin-app .admin-content .admin-support-inbox.has-selection{z-index:10000}
+}

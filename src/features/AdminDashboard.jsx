@@ -267,7 +267,7 @@ function TierEditor({ tier, busy, onSave }) {
   };
 
   return (
-    <form className="admin-tier-editor" onSubmit={(event) => {
+    <form className={`admin-tier-editor${tier.preset === "owner" ? " admin-owner-tier-editor" : ""}`} onSubmit={(event) => {
       event.preventDefault();
       onSave(tier, { name: name.trim(), preset, capabilities });
     }}>
@@ -285,6 +285,9 @@ function TierEditor({ tier, busy, onSave }) {
           compact
           checked={tier.preset === "owner" || capabilities.includes(item.value)}
           disabled={tier.preset === "owner" || !item.editable}
+          stateLabel={["manage_team", "manage_tiers"].includes(item.value)
+            ? tier.preset === "owner" ? "Active for CEO" : "CEO only"
+            : undefined}
           onChange={() => toggleCapability(item.value)}
           label={item.label}
         />)}

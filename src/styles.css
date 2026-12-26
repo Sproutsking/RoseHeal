@@ -5635,3 +5635,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .doctor-cancel-actions{display:grid;grid-template-columns:1fr 1fr}
   .doctor-cancel-actions>.btn{width:100%;padding-inline:8px}
 }
+
+.admin-app .admin-capability .toggle-row-control{gap:7px}
+.admin-app .admin-capability .toggle-row-state{font-size:9px}
+.admin-app .admin-owner-tier-editor .toggle-row-state{color:var(--ok)}
+.admin-app .admin-owner-tier-editor .premium-toggle.on:disabled{opacity:1;cursor:default}

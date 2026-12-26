@@ -4449,10 +4449,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   background:var(--queue-accent);
   content:"";
 }
-.cl .app-doctor .task-section .tk-lab{--queue-accent:#8c7af8;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%238c7af8' stroke-opacity='.34' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8v14a9 9 0 0 0 18 0V8m-21 0h7m14 0h7M31 22v6a8 8 0 0 0 8 8h5'/%3E%3Ccircle cx='48' cy='36' r='4'/%3E%3Cpath d='M47 13h6l3-6 5 13 4-7h5'/%3E%3C/svg%3E")}
-.cl .app-doctor .task-section .tk-rx{--queue-accent:#947df0;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%23947df0' stroke-opacity='.36' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='15' y='13' width='32' height='15' rx='7.5' transform='rotate(-35 31 20.5)'/%3E%3Cpath d='m25 33 17-12M55 22h12m-6-6v12M14 48h10m-5-5v10'/%3E%3C/svg%3E")}
-.cl .app-pharmacy .task-section .tk-rx{--queue-accent:#e27a9b;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%23e27a9b' stroke-opacity='.42' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='10' y='13' width='31' height='15' rx='7.5' transform='rotate(-30 25.5 20.5)'/%3E%3Cpath d='m20 33 17-10M51 18h14m-7-7v14M49 43h14m-7-7v14'/%3E%3Ccircle cx='20' cy='51' r='2'/%3E%3C/svg%3E")}
-.cl .app-lab .task-section .tk-lab{--queue-accent:#31b9a7;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%2331b9a7' stroke-opacity='.38' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 9h15m-12 0v17L8 46a5 5 0 0 0 4 8h19a5 5 0 0 0 4-8l-9-20V9m-12 29h19'/%3E%3Ccircle cx='50' cy='17' r='3'/%3E%3Ccircle cx='60' cy='29' r='2'/%3E%3Cpath d='M48 46h16m-8-8v16'/%3E%3C/svg%3E")}
+.cl .app-doctor .task-section .tk-lab{--queue-accent:#8c7af8;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%238c7af8' stroke-opacity='.62' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8v14a9 9 0 0 0 18 0V8m-21 0h7m14 0h7M31 22v6a8 8 0 0 0 8 8h5'/%3E%3Ccircle cx='48' cy='36' r='4'/%3E%3Cpath d='M47 13h6l3-6 5 13 4-7h5'/%3E%3C/svg%3E")}
+.cl .app-doctor .task-section .tk-rx{--queue-accent:#947df0;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%23947df0' stroke-opacity='.62' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='15' y='13' width='32' height='15' rx='7.5' transform='rotate(-35 31 20.5)'/%3E%3Cpath d='m25 33 17-12M55 22h12m-6-6v12M14 48h10m-5-5v10'/%3E%3C/svg%3E")}
+.cl .app-pharmacy .task-section .tk-rx{--queue-accent:#e27a9b;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%23e27a9b' stroke-opacity='.65' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='10' y='13' width='31' height='15' rx='7.5' transform='rotate(-30 25.5 20.5)'/%3E%3Cpath d='m20 33 17-10M51 18h14m-7-7v14M49 43h14m-7-7v14'/%3E%3Ccircle cx='20' cy='51' r='2'/%3E%3C/svg%3E")}
+.cl .app-lab .task-section .tk-lab{--queue-accent:#31b9a7;--queue-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 64' fill='none' stroke='%2331b9a7' stroke-opacity='.62' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 9h15m-12 0v17L8 46a5 5 0 0 0 4 8h19a5 5 0 0 0 4-8l-9-20V9m-12 29h19'/%3E%3Ccircle cx='50' cy='17' r='3'/%3E%3Ccircle cx='60' cy='29' r='2'/%3E%3Cpath d='M48 46h16m-8-8v16'/%3E%3C/svg%3E")}
 .cl .app-doctor .task-section .tk-lab{--queue-surface:#eef0ff}
 .cl .app-doctor .task-section .tk-rx{--queue-surface:#f3edff}
 .cl .app-pharmacy .task-section .tk-rx{--queue-surface:#fff0f4}
@@ -5495,3 +5495,14 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
   .admin-app .admin-content:has(.admin-support-inbox.has-selection){isolation:auto}
   .admin-app .admin-content .admin-support-inbox.has-selection{z-index:10000}
 }
+
+.cl .app .task-section article.tk[class*="tk-"]{
+  border-color:color-mix(in srgb,var(--queue-accent) 70%,#3b3b46);
+  background-color:#000;
+  background-image:var(--queue-pattern,none);
+  background-position:0 0;
+  background-repeat:repeat;
+  background-size:76px 64px;
+  color:#f8f8fc;
+}
+.cl .app .task-section article.tk[class*="tk-"] .muted{color:#c6c7d0}

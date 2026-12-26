@@ -7,6 +7,7 @@ export default function AuthFlow({
   role,
   error,
   checking,
+  authReady = true,
   theme,
   setTheme,
   onSelectRole,
@@ -43,13 +44,14 @@ export default function AuthFlow({
             <span className="pill lg"><Icon n="shield" s={16} />{role.key === "doctor" ? "Doctor registration" : "Partner account"}</span>
             <h2 className="serif">{role.key === "doctor" ? "Sign in or create your doctor account" : "Sign in to your partner account"}</h2>
             {role.key === "doctor" && <p className="note">Your doctor workspace opens as soon as you sign in. MDCN registration is optional and can be added later.</p>}
+            {!authReady && <p className="note" role="status">Preparing secure sign-in…</p>}
             {passwordMode
               ? <form className="auth auth-password" onSubmit={(event) => { event.preventDefault(); onPasswordSignIn(email.trim(), password); }}>
                 <label className="field"><span className="lbl">Account email</span><input className="in" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
                 <label className="field"><span className="lbl">Password</span><input className="in" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-                <button className="btn wide" type="submit" disabled={checking || !email.trim() || !password}>{checking ? "Signing in…" : "Sign in with password"}</button>
+                <button className="btn wide" type="submit" disabled={!authReady || checking || !email.trim() || !password}>{!authReady ? "Preparing sign-in…" : checking ? "Signing in…" : "Sign in with password"}</button>
               </form>
-              : <div className="auth">{AUTH.map((provider) => (<button key={provider} disabled={checking} onClick={() => onSignIn(provider)}><AuthIcon provider={provider} />Continue with {provider}</button>))}</div>}
+              : <div className="auth">{AUTH.map((provider) => (<button key={provider} disabled={!authReady || checking} onClick={() => onSignIn(provider)}><AuthIcon provider={provider} />Continue with {provider}</button>))}</div>}
             <button type="button" className="lnk" onClick={() => setPasswordMode(!passwordMode)}>{passwordMode ? "Use another sign-in method" : "Sign in with email and password"}</button>
             {role.key !== "doctor" && <p className="note">Partner accounts are provisioned by a RoseHeal administrator.</p>}
             {error && <p role="alert" className="st warn">{error}</p>}

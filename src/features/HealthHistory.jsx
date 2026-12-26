@@ -147,7 +147,7 @@ function fromStep(parent, child) {
   return parent.steps.reduce((step, item) => dateValue(item[1]) <= childCreated ? Math.max(step, item[3]) : step, 0);
 }
 
-function Thread({ rec, all, root = false, act }) {
+function Thread({ rec, all, root = false, act, client }) {
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(null);
   const [wires, setWires] = useState([]);
@@ -285,7 +285,7 @@ function Thread({ rec, all, root = false, act }) {
           )}
           {children.map((child) => (
             <div className="hh-child" key={child.id} ref={(element) => { kids.current[child.id] = element; }}>
-              <Thread rec={child} all={all} act={act} />
+              <Thread rec={child} all={all} act={act} client={client} />
               {child.why && <p className="hh-why">{child.why}</p>}
             </div>
           ))}
@@ -512,7 +512,7 @@ export default function HealthHistory({ client, patientId, orders, prescriptions
       {roots.map((record, index) => (
         <Fragment key={record.id}>
           {byYear(record.createdAt) !== byYear(roots[index - 1]?.createdAt) && <h3>{byYear(record.createdAt)}</h3>}
-          <Thread root rec={record} all={records} act={act} />
+          <Thread root rec={record} all={records} act={act} client={client} />
         </Fragment>
       ))}
       <PatientNotesAndReports

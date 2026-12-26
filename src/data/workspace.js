@@ -269,7 +269,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
         .order("updated_at", { ascending: false });
     });
-  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, patientReportResult, conversationResult, workflowEventResult] = await Promise.all([
+  const [caseResult, prescriptionResult, pharmacyResult, stockResult, catalogueResult, patientResult, patientReportResult, conversationResult, workflowEventResult, patientCommentResult] = await Promise.all([
     role === "pharmacy"
       ? Promise.resolve({ data: [], error: null })
       : client.from("cases")
@@ -315,6 +315,11 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     client.from("care_workflow_events")
       .select("id, lab_request_id, prescription_id, event_type, status, detail, actor_id, created_at")
       .order("created_at", { ascending: true }),
+    role === "doctor"
+      ? client.from("doctor_patient_comments")
+        .select("id, doctor_patient_id, body, created_at")
+        .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
   ]);
   fail(caseResult.error);
   fail(prescriptionResult.error);
@@ -332,16 +337,13 @@ export async function loadWorkspace(client, role, userId, organizationId) {
   let patientReports = [];
   let patientRecordsError = "";
   if (role === "doctor") {
-    const commentResult = await client.from("doctor_patient_comments")
-      .select("id, doctor_patient_id, body, created_at")
-      .order("created_at", { ascending: false });
-    const schemaError = [commentResult.error, patientReportResult.error].find(isMissingPatientRecordSchema);
+    const schemaError = [patientCommentResult.error, patientReportResult.error].find(isMissingPatientRecordSchema);
     if (schemaError) {
       patientRecordsError = "Patient comments and reports are unavailable until the patient profile comments and reports migration is applied and the Supabase schema cache is refreshed.";
     } else {
-      fail(commentResult.error);
+      fail(patientCommentResult.error);
       fail(patientReportResult.error);
-      patientComments = (commentResult.data || []).map((comment) => ({
+      patientComments = (patientCommentResult.data || []).map((comment) => ({
         id: comment.id,
         patientId: comment.doctor_patient_id,
         body: comment.body,

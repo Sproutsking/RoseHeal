@@ -91,7 +91,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
     <>
       {sec === "home" && (<>
         <DashboardHero icon="pill">{sentence(waiting.length, "prescription is waiting.", "prescriptions are waiting.", "Nothing is waiting.")}</DashboardHero>
-        <Tasks list={waiting.map((r) => ({ k: r.id, t: r.patient, d: r.items.length ? r.items.map((i) => i.drug).join(", ") : "Handwritten prescription attached", a: "Open", f: () => setSec("incoming") }))} />
+        <Tasks list={waiting.map((r) => ({ k: r.id, kind: "rx", t: r.patient, d: r.items.length ? r.items.map((i) => i.drug).join(", ") : "Handwritten prescription attached", a: "Open", f: () => setSec("incoming") }))} />
         <Metrics items={[
           { value: s.rx.filter((r) => r.status === "accepted").length, label: "Ready to prepare", detail: "Accepted prescriptions", icon: "pill" },
           { value: s.rx.filter((r) => r.status === "processing").length, label: "In progress", detail: "Being prepared", icon: "flask" },

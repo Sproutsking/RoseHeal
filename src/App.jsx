@@ -1,22 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { loadWorkspace, persistAction, workflowCommentQuote } from "./data/workspace.js";
 import { createWorkflowReference, serializeWorkflowMessage } from "./data/workflowMessages.js";
 import { Profile, Shell } from "./components/Shell.jsx";
-import AuthFlow from "./features/AuthFlow.jsx";
-import MfaChallenge from "./features/MfaChallenge.jsx";
-import AdminDashboard from "./features/AdminDashboard.jsx";
-import PublicLanding from "./features/PublicLanding.jsx";
-import Doctor from "./features/Doctor.jsx";
-import DoctorDashboard from "./features/DoctorDashboard.jsx";
-import DoctorWallet from "./features/DoctorWallet.jsx";
-import Lab from "./features/Lab.jsx";
-import Pharmacy from "./features/Pharmacy.jsx";
 import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
 import { shouldPreserveAccountOnError, shouldReloadAccount } from "./lib/authSession.js";
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getWorkspaceSessionKey } from "./lib/workspaceSession.js";
-import { getSupabaseClient } from "./lib/supabase.js";
 import { FeedbackDialog, Icon, NetworkStatusBanner, ThemeToggle } from "./components/ui.jsx";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
@@ -31,6 +21,23 @@ const EMPTY_WORKSPACE = {
   patientReports: [],
   patientRecordsError: "",
 };
+const SCREEN_IMPORTERS = {
+  doctor: () => import("./features/Doctor.jsx"),
+  lab: () => import("./features/Lab.jsx"),
+  pharmacy: () => import("./features/Pharmacy.jsx"),
+};
+const ADMIN_IMPORTER = () => import("./features/AdminDashboard.jsx");
+const DOCTOR_DASHBOARD_IMPORTER = () => import("./features/DoctorDashboard.jsx");
+const DOCTOR_WALLET_IMPORTER = () => import("./features/DoctorWallet.jsx");
+const AuthFlow = lazy(() => import("./features/AuthFlow.jsx"));
+const MfaChallenge = lazy(() => import("./features/MfaChallenge.jsx"));
+const AdminDashboard = lazy(ADMIN_IMPORTER);
+const PublicLanding = lazy(() => import("./features/PublicLanding.jsx"));
+const Doctor = lazy(SCREEN_IMPORTERS.doctor);
+const DoctorDashboard = lazy(DOCTOR_DASHBOARD_IMPORTER);
+const DoctorWallet = lazy(DOCTOR_WALLET_IMPORTER);
+const Lab = lazy(SCREEN_IMPORTERS.lab);
+const Pharmacy = lazy(SCREEN_IMPORTERS.pharmacy);
 const SCREENS = { doctor: Doctor, lab: Lab, pharmacy: Pharmacy };
 const ENTRY_ROLES = {
   "/doctors": ["doctor"],
@@ -80,6 +87,40 @@ function WorkspaceLoading() {
   );
 }
 
+function AppChunkLoading({ theme }) {
+  return <div className="cl" data-theme={theme}><WorkspaceLoading /></div>;
+}
+
+function AppChunkError({ theme }) {
+  return (
+    <div className="cl" data-theme={theme}>
+      <div className="entry"><div className="wrap"><div className="solo">
+        <section className="gate" role="alert">
+          <h2 className="serif">This screen could not load</h2>
+          <p className="sub">Check your connection, then reload RoseHeal.</p>
+          <button className="btn wide" onClick={() => window.location.reload()}>Reload RoseHeal</button>
+        </section>
+      </div></div></div>
+    </div>
+  );
+}
+
+class AppChunkBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    console.error("Could not load a RoseHeal screen:", error);
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 function PortalAccessNotice({ accountRole, route, email, theme, setTheme, onSwitchAccount, error }) {
   const accountLabel = accountRole === "admin"
     ? "Administrator"
@@ -125,7 +166,10 @@ export default function App() {
       : "role"
   ));
   const scope = isAdminRoute ? "admin" : role || (isDoctorEntry ? "doctor" : null);
-  const client = scope ? getSupabaseClient(scope) : null;
+  const [clientState, setClientState] = useState(null);
+  const activeClientState = clientState?.scope === scope ? clientState : null;
+  const client = activeClientState?.client || null;
+  const clientLoading = Boolean(scope) && !activeClientState;
   const allowedRoles = ENTRY_ROLES[currentPath]
     ? ROLES.filter((item) => ENTRY_ROLES[currentPath].includes(item.key))
     : [];
@@ -185,6 +229,45 @@ export default function App() {
     };
   }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
   const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
+
+  useEffect(() => {
+    if (!scope) return undefined;
+    let active = true;
+    import("./lib/supabase.js")
+      .then(({ getSupabaseClient }) => {
+        if (active) setClientState({ scope, client: getSupabaseClient(scope), error: "" });
+      })
+      .catch((caught) => {
+        if (active) setClientState({ scope, client: null, error: getErrorMessage(caught) });
+      });
+    return () => { active = false; };
+  }, [scope]);
+
+  useEffect(() => {
+    const roleCanOpenWorkspace = profile?.verification_status === "active"
+      || (profile?.role === "doctor" && profile?.verification_status === "pending");
+    const importer = roleCanOpenWorkspace ? SCREEN_IMPORTERS[profile.role] : null;
+    if (!importer) return undefined;
+    let active = true;
+    importer().catch((caught) => {
+      if (active) console.error(`Could not preload the ${profile.role} workspace screen:`, caught);
+    });
+    if (profile.role === "doctor") {
+      Promise.all([DOCTOR_DASHBOARD_IMPORTER(), DOCTOR_WALLET_IMPORTER()]).catch((caught) => {
+        if (active) console.error("Could not preload the doctor dashboard and wallet:", caught);
+      });
+    }
+    return () => { active = false; };
+  }, [profile?.role, profile?.verification_status]);
+
+  useEffect(() => {
+    if (!isAdminRoute) return undefined;
+    let active = true;
+    ADMIN_IMPORTER().catch((caught) => {
+      if (active) console.error("Could not preload the administrator dashboard:", caught);
+    });
+    return () => { active = false; };
+  }, [isAdminRoute]);
 
   useEffect(() => {
     const markOnline = () => setNetworkOffline(false);
@@ -769,7 +852,9 @@ export default function App() {
   };
 
   if (currentPath === "/lab" || currentPath === "/pharmacy") return null;
-  if (currentPath === "/") return <PublicLanding theme={theme} setTheme={setTheme} />;
+  if (currentPath === "/") {
+    return <AppChunkBoundary fallback={<AppChunkError theme={theme} />}><Suspense fallback={<AppChunkLoading theme={theme} />}><PublicLanding theme={theme} setTheme={setTheme} /></Suspense></AppChunkBoundary>;
+  }
   if (!isKnownPath) {
     return (
       <div className="cl" data-theme={theme}>
@@ -779,7 +864,11 @@ export default function App() {
       </div>
     );
   }
-  if (!client && !(currentPath === "/partners" && !role)) {
+  if (activeClientState?.error) {
+    return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
+  }
+  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
+  if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
@@ -814,11 +903,13 @@ export default function App() {
       ? "Your request is waiting for RoseHeal administrators to review. Check access again after they respond."
       : "This sign-in has no partner workspace yet. Send an access request to RoseHeal administrators to be reviewed."}</Notice></div>;
   }
-  if (isAdminRoute) return <AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} />;
+  if (isAdminRoute) {
+    return <AppChunkBoundary fallback={<AppChunkError theme={theme} />}><Suspense fallback={<AppChunkLoading theme={theme} />}><AdminDashboard client={client} user={sessionUser} context={adminContext} error={error} theme={theme} setTheme={setTheme} onSignOut={signOut} /></Suspense></AppChunkBoundary>;
+  }
   if (sessionUser && profile && profile.verification_status === "pending" && profile.role !== "doctor") {
     return <div className="cl" data-theme={theme}><Notice title="Partner access pending" theme={theme} setTheme={setTheme} onSignOut={signOut} onCheck={refreshPendingProfile} checking={pendingChecking} error={pendingError || error}>Your partner account is awaiting activation by a RoseHeal administrator. Once active, you can open your workspace and optionally enable extra security in Profile settings.</Notice></div>;
   }
-  if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></div>;
+  if (sessionUser && profile && step === "mfa") return <div className="cl" data-theme={theme}><AppChunkBoundary fallback={<AppChunkError theme={theme} />}><Suspense fallback={<WorkspaceLoading />}><MfaChallenge client={client} onVerified={async () => { await refreshWorkspace(true); setStep("account"); }} onSignOut={signOut} externalError={error} theme={theme} setTheme={setTheme} /></Suspense></AppChunkBoundary></div>;
   if (sessionUser && profile && profile.verification_status === "suspended") {
     return <div className="cl" data-theme={theme}><Notice title="Account access is suspended" theme={theme} setTheme={setTheme} onSignOut={signOut} error={error}>Contact your RoseHeal administrator for assistance.</Notice></div>;
   }
@@ -840,16 +931,18 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
-          {workspaceLoading ? <WorkspaceLoading /> : <>
-            {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
-            {sec === "wallet"
-              ? <DoctorWallet client={client} verificationStatus={profile.verification_status} />
-              : sec === "dashboard"
-                ? <DoctorDashboard client={client} />
-                : sec === "profile"
-                  ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
-                  : <Screen sec={sec} s={workspace} dispatch={dispatch} client={client} user={user} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
-          </>}
+          {workspaceLoading ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
+            <Suspense fallback={<WorkspaceLoading />}>
+              {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
+              {sec === "wallet"
+                ? <DoctorWallet client={client} verificationStatus={profile.verification_status} />
+                : sec === "dashboard"
+                  ? <DoctorDashboard client={client} />
+                  : sec === "profile"
+                    ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
+                    : <Screen sec={sec} s={workspace} dispatch={dispatch} client={client} user={user} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
+            </Suspense>
+          </AppChunkBoundary>}
         </Shell>
         <NetworkStatusBanner offline={networkOffline} />
         <FeedbackDialog feedback={feedback} onClose={() => setFeedback(null)} />
@@ -859,20 +952,25 @@ export default function App() {
 
   return (
     <div className="cl" data-theme={theme}>
-      <AuthFlow
-        step={step}
-        role={ROLES.find((item) => item.key === role)}
-        allowedRoles={allowedRoles}
-        error={error}
-        checking={busy}
-        theme={theme}
-        setTheme={setTheme}
-        onSelectRole={selectRole}
-        onBackToRoles={() => { setRole(null); setStep("role"); setError(""); }}
-        onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}
-        onSignIn={signIn}
-        onPasswordSignIn={signInWithPassword}
-      />
+      <AppChunkBoundary fallback={<AppChunkError theme={theme} />}>
+        <Suspense fallback={<AppChunkLoading theme={theme} />}>
+          <AuthFlow
+            step={step}
+            role={ROLES.find((item) => item.key === role)}
+            allowedRoles={allowedRoles}
+            error={error}
+            checking={busy}
+            authReady={!clientLoading}
+            theme={theme}
+            setTheme={setTheme}
+            onSelectRole={selectRole}
+            onBackToRoles={() => { setRole(null); setStep("role"); setError(""); }}
+            onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}
+            onSignIn={signIn}
+            onPasswordSignIn={signInWithPassword}
+          />
+        </Suspense>
+      </AppChunkBoundary>
     </div>
   );
 }

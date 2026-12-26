@@ -565,7 +565,7 @@ export function Messages({ s, dispatch, me, sel, setSel, theme, workflowContext,
 export const Tasks = ({ list }) => list.length === 0 ? null : (
   <section className="task-section" aria-label="Needs your attention">
     <div className="section-heading"><div><span className="eyebrow">PRIORITY QUEUE</span><h2 className="serif">Needs your attention</h2></div><span className="thread-count">{list.length}</span></div>
-    <div className="task-list">{list.map((t) => (<article key={t.k} className="tk"><span className="task-icon"><Icon n="doc" s={19} /></span><div><b>{t.t}</b><span className="muted">{t.d}</span></div><button className="btn sm" onClick={t.f}>{t.a}<span aria-hidden="true">→</span></button></article>))}</div>
+    <div className="task-list">{list.map((t) => (<article key={t.k} className={`tk tk-${t.kind || "document"}`}><span className="task-icon"><Icon n={t.kind === "rx" ? "pill" : t.kind === "lab" ? "flask" : "doc"} s={19} /></span><div><b>{t.t}</b><span className="muted">{t.d}</span></div><button className="btn sm" onClick={t.f}>{t.a}<span aria-hidden="true">→</span></button></article>))}</div>
   </section>
 );
 export const Metrics = ({ items }) => (

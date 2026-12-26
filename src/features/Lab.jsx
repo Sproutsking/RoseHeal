@@ -141,7 +141,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
             { label: "Released", value: by("ready").length, color: "#705cf4" },
           ]} />
         </article>
-        {urgent.length > 0 && <><h2 className="serif sec">Urgent first</h2><Tasks list={urgent.map((o) => ({ k: o.id, t: o.patient, d: o.tests.join(", "), a: "Open queue", f: () => setSec("queue") }))} /></>}
+        {urgent.length > 0 && <><h2 className="serif sec">Urgent first</h2><Tasks list={urgent.map((o) => ({ k: o.id, kind: "lab", t: o.patient, d: o.tests.join(", "), a: "Open queue", f: () => setSec("queue") }))} /></>}
       </>)}
       {sec === "verify" && (<div className="verify">
         <h2 className="serif big">Enter both codes</h2>

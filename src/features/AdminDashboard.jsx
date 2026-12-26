@@ -274,7 +274,7 @@ function TierEditor({ tier, busy, onSave }) {
       <div className="admin-tier-fields">
         <label className="field"><span className="lbl">Position name</span><input className="in" required minLength={2} maxLength={60} value={name} onChange={(event) => setName(event.target.value)} /></label>
         {tier.preset === "owner"
-          ? <div className="field"><span className="lbl">Protected authority</span><p className="admin-muted">Owner permissions are fixed and cannot be changed here.</p></div>
+          ? <div className="field"><span className="lbl">CEO authority</span><p className="admin-muted">All platform capabilities are active for the CEO. This protected role cannot be edited.</p></div>
           : <label className="field"><span className="lbl">Rank</span><select className="in" value={preset} onChange={(event) => setPreset(event.target.value)}>{PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
       </div>
       <fieldset className="admin-capabilities">
@@ -283,7 +283,7 @@ function TierEditor({ tier, busy, onSave }) {
           key={item.value}
           className="admin-capability"
           compact
-          checked={capabilities.includes(item.value)}
+          checked={tier.preset === "owner" || capabilities.includes(item.value)}
           disabled={tier.preset === "owner" || !item.editable}
           onChange={() => toggleCapability(item.value)}
           label={item.label}
@@ -1050,6 +1050,12 @@ export default function AdminDashboard({ client, user, context: initialContext, 
         p_tier_id: tierId,
       });
       if (assignError) throw assignError;
+      const assignedTier = tiers.find((tier) => tier.id === tierId);
+      if (assignedTier) {
+        setTeam((current) => current.map((item) => item.user_id === member.user_id
+          ? { ...item, tier_id: assignedTier.id, tier_name: assignedTier.name, preset: assignedTier.preset }
+          : item));
+      }
       await loadData();
       setNotice(`Administrator tier updated for ${member.email}.`);
     } catch (caught) {

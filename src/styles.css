@@ -5335,6 +5335,40 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
     radial-gradient(circle,color-mix(in srgb,var(--v) 12%,transparent) 1px,transparent 1.6px) 0 0/18px 18px,
     color-mix(in srgb,var(--v) 3%,var(--card));
 }
+
+.admin-app .admin-content{
+  background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--admin-violet) 12%,transparent) 1.15px,transparent 1.8px);
+  background-size:20px 20px;
+}
+.admin-app .admin-panel{
+  border-color:color-mix(in srgb,var(--admin-violet) 23%,var(--admin-line));
+  background-image:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--admin-violet) 9%,transparent),transparent 46%),
+    var(--admin-surface-lines);
+  background-size:auto,20px 20px;
+}
+.admin-app .admin-panel:before{
+  opacity:.38;
+  background:
+    linear-gradient(90deg,transparent 0 94%,color-mix(in srgb,var(--admin-violet) 13%,transparent) 94% 95%,transparent 95%) 0 0/24px 24px,
+    linear-gradient(0deg,transparent 0 94%,color-mix(in srgb,var(--admin-violet) 11%,transparent) 94% 95%,transparent 95%) 0 0/24px 24px;
+}
+.admin-app .admin-tier-editor{
+  border-color:color-mix(in srgb,var(--admin-violet) 20%,var(--admin-line));
+  background-color:color-mix(in srgb,var(--admin-violet) 2%,var(--admin-card));
+  background-image:var(--admin-surface-dots);
+  background-size:18px 18px;
+}
+.admin-app[data-theme=dark] .admin-panel{
+  background-image:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--admin-violet) 14%,transparent),transparent 46%),
+    var(--admin-surface-lines);
+}
+.admin-app[data-theme=dark] .admin-panel:before{opacity:.3}
+.admin-app[data-theme=dark] .admin-tier-editor{
+  background-color:color-mix(in srgb,var(--admin-violet) 5%,var(--admin-card));
+  background-image:var(--admin-surface-dots);
+}
 .attachment-image-mark{
   display:grid;
   place-items:center;

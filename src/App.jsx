@@ -817,6 +817,7 @@ export default function App() {
           "order:review": [action.accept ? "Request accepted" : "Request declined", action.accept ? "The doctor will see the updated status." : "The decline reason is recorded for the doctor."],
           "order~": ["Lab request updated", "The doctor will see the latest progress."],
           "rx~": ["Prescription updated", "The doctor will see the latest progress."],
+          "request:cancel": ["Request cancelled", "The partner was notified and the reason is recorded in the request timeline."],
         };
         const [title, message] = messages[action.type] || ["Changes saved", "Your update has been recorded."];
         setFeedback({ type: "success", title, message });

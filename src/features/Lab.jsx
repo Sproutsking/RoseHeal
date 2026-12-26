@@ -38,7 +38,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
     setSec("msgs");
   };
   const openWorkflowEvent = (reference) => {
-    const tabByStatus = { sent: "new", accepted: "accepted", verified: "start", processing: "processing", ready: "released", rejected: "declined" };
+    const tabByStatus = { sent: "new", accepted: "accepted", verified: "start", processing: "processing", ready: "released", rejected: "closed", cancelled: "closed" };
     setSel(null);
     setChatContext(null);
     setWorkflowFocus(reference);
@@ -85,7 +85,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
   };
   const Card = ({ o, children }) => (<article id={workflowRecordDomId(createWorkflowReference("lab", o))} className="lab-workflow-card">
     <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
-    {o.status !== "rejected" && <Journey n={stageOf(o)} steps={STEPS} />}
+    {o.status !== "rejected" && o.status !== "cancelled" && <Journey n={stageOf(o)} steps={STEPS} />}
     <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
     {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
     <AttachmentList attachments={o.attachments} client={client} />
@@ -165,7 +165,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
             { key: "start", label: "Ready to start", short: "Start", statuses: ["verified"] },
             { key: "processing", label: "Processing", short: "Running", statuses: ["processing"] },
             { key: "released", label: "Released", short: "Ready", statuses: ["ready"] },
-            { key: "declined", label: "Declined", short: "Declined", statuses: ["rejected"] },
+            { key: "closed", label: "Closed", short: "Closed", statuses: ["rejected", "cancelled"] },
           ].map((tab) => {
             const count = tab.statuses.reduce((sum, status) => sum + by(status).length, 0);
             return <button type="button" role="tab" aria-selected={queueTab === tab.key} key={tab.key} onClick={() => setQueueTab(tab.key)}>
@@ -175,7 +175,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
         </div>
         <div className="lab-queue-list">
           {s.orders.filter((order) => {
-            const statuses = { new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], declined: ["rejected"] }[queueTab];
+            const statuses = { new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], closed: ["rejected", "cancelled"] }[queueTab];
             return statuses.includes(order.status);
           }).map((o) => <Card key={o.id} o={o}>
             {o.status === "sent" && <div className="lab-request-review"><label className="field"><span className="lbl">Decline reason</span><input className="in" maxLength={500} value={declineReasons[o.id] || ""} onChange={(event) => setDeclineReasons((current) => ({ ...current, [o.id]: event.target.value }))} placeholder="Required only when declining" /></label><div className="acts"><button className="btn sm line" disabled={!declineReasons[o.id]?.trim() || busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: false, reason: declineReasons[o.id] })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Decline"}</button><button className="btn sm" disabled={busyActions.has(`review:${o.id}`)} onClick={() => runAction(`review:${o.id}`, { type: "order:review", id: o.id, accept: true })}>{busyActions.has(`review:${o.id}`) ? "Saving…" : "Accept request"}</button></div></div>}
@@ -184,8 +184,9 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
             {o.status === "processing" && <div className="acts"><button className="btn sm" onClick={() => setEnt(o.id)}>Enter results</button></div>}
             {o.status === "ready" && <span className="st ok">Sent to doctor</span>}
             {o.status === "rejected" && <p className="note">Declined: {o.rejectionReason || "No reason provided."}</p>}
+            {o.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancelled by doctor:</b> {o.cancellationReason || "Reason unavailable."}</p>}
           </Card>)}
-          {!s.orders.some((order) => ({ new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], declined: ["rejected"] }[queueTab].includes(order.status))) && <div className="empty">No requests in this stage.</div>}
+          {!s.orders.some((order) => ({ new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], closed: ["rejected", "cancelled"] }[queueTab].includes(order.status))) && <div className="empty">No requests in this stage.</div>}
         </div>
       </section>)}
       {sec === "results" && (<>

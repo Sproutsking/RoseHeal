@@ -32,10 +32,61 @@ function PatientAvatar({ patient, size = "", previewUrl = "", hideSavedPhoto = f
   );
 }
 
+const CANCELLATION_REASONS = [
+  { value: "not_needed", label: "No longer needed" },
+  { value: "symptoms_changed", label: "Symptoms or treatment changed" },
+  { value: "duplicate", label: "Duplicate request" },
+  { value: "entered_in_error", label: "Entered in error" },
+  { value: "other", label: "Other" },
+];
+
+function CancelRequestSheet({ request, busy, error, onClose, onSubmit }) {
+  const [reasonType, setReasonType] = useState("");
+  const [otherReason, setOtherReason] = useState("");
+  const chosenReason = CANCELLATION_REASONS.find((reason) => reason.value === reasonType);
+  const reason = reasonType === "other" ? otherReason.trim() : chosenReason?.label || "";
+
+  return (
+    <Sheet title={`Cancel ${request.kind === "lab" ? "lab test" : "prescription"} request`} onClose={onClose} className="doctor-cancel-sheet">
+      <form className="doctor-cancel-form" onSubmit={(event) => {
+        event.preventDefault();
+        if (reason) onSubmit(reason);
+      }}>
+        <div className="doctor-cancel-summary">
+          <span className="eyebrow">{request.kind === "lab" ? "LAB REQUEST" : "PRESCRIPTION"}</span>
+          <b>{request.patient}</b>
+          <span>{request.kind === "lab"
+            ? request.tests?.join(", ") || "Handwritten test request"
+            : request.items?.map((item) => item.drug).filter(Boolean).join(", ") || "Handwritten prescription"}</span>
+        </div>
+        <fieldset className="doctor-cancel-reasons">
+          <legend>Why are you cancelling? <b aria-hidden="true">*</b></legend>
+          {CANCELLATION_REASONS.map((option) => (
+            <label key={option.value}>
+              <input type="radio" name="cancellation-reason" value={option.value} checked={reasonType === option.value} onChange={() => setReasonType(option.value)} required />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
+        {reasonType === "other" && <label className="doctor-cancel-other">
+          <span>Cancellation reason <b aria-hidden="true">*</b></span>
+          <textarea className="in" required maxLength={500} autoFocus value={otherReason} onChange={(event) => setOtherReason(event.target.value)} placeholder="Briefly explain why this request is being cancelled." />
+        </label>}
+        <p className="note">The selected reason and cancellation time will be saved in the request history and shared with the partner.</p>
+        {error && <p className="attachment-error" role="alert">{error}</p>}
+        <div className="doctor-cancel-actions">
+          <button type="button" className="btn sm line" onClick={onClose} disabled={busy}>Keep request</button>
+          <button type="submit" className="btn sm doctor-cancel-confirm" disabled={!reason || busy}>{busy ? "Cancelling…" : "Confirm cancellation"}</button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
 function CaseRow({ o, s, open }) {
   const n = stageOf(o, s);
   const patient = s.patients.find((item) => item.id === o.patientId);
-  return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : "")}>{o.status === "rejected" ? STATUS[o.status] : STEPS[n]}</span></div>{o.status !== "rejected" && <Journey n={n} />}</button>);
+  return (<button className="cs" onClick={open}><div className="cs-head"><PatientAvatar patient={patient || { displayName: o.patient, avatarStyle: "initials" }} /><div className="cs-info"><div className="nm">{o.patient}</div>{o.age && <span className="muted cs-age">{o.age} years old</span>}<span className="muted cs-tests">{o.tests.join(", ")}</span></div></div><div className="cs-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={"st" + (n >= 3 ? " ok" : o.status === "cancelled" ? " cancelled" : "")}>{o.status === "rejected" || o.status === "cancelled" ? STATUS[o.status] : STEPS[n]}</span></div>{o.status !== "rejected" && o.status !== "cancelled" && <Journey n={n} />}</button>);
 }
 function NewRequest({ s, user, dispatch, onClose, onSent, actionError, initialPatientId = "" }) {
   const initialPatient = s.patients.find((patient) => patient.id === initialPatientId) || null;
@@ -635,7 +686,7 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
         drug: item.drug.trim(),
         how: [item.dose.trim(), item.route, item.frequency.trim(), item.note.trim()].filter(Boolean).join(" · "),
       }));
-      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items: attachmentOnly ? [] : prescriptionItems, attachments, interim: Boolean(selectedCase && selectedCase.status !== "ready"), status: "sent", note: "", chat: [] } })) onSent();
+      if (await dispatch({ type: "rx+", rx: { id: rand(ALNUM, 6), patientId: patient.id, caseId: selectedCase?.caseId || null, patient: patient.displayName, items: attachmentOnly ? [] : prescriptionItems, attachments, interim: Boolean(selectedCase && !["ready", "rejected", "cancelled"].includes(selectedCase.status)), status: "sent", note: "", chat: [] } })) onSent();
     } finally {
       setSending(false);
     }
@@ -654,7 +705,7 @@ function NewRx({ s, orderId, patientId: initialPatientId = "", dispatch, onClose
             {patientCases.map((order) => <option key={order.caseId} value={order.caseId}>{order.tests.join(", ")} · {STATUS[order.status]}</option>)}
           </select></Field>
           {s.patients.length === 0 && <p className="note">Add a patient profile before creating a prescription.</p>}
-          {selectedCase && selectedCase.status !== "ready" && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
+          {selectedCase && !["ready", "rejected", "cancelled"].includes(selectedCase.status) && <p className="note">Tests are still running. This will be sent as interim treatment.</p>}
         </section>
         <section className="workflow-section">
           <div className="workflow-section-heading"><span className="eyebrow">PRESCRIPTION CONTENT</span><b>Choose how to send this prescription</b><small>Send structured medication details or attach a handwritten prescription instead.</small></div>
@@ -713,11 +764,11 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
     <Sheet title={o.patient} onClose={onClose}>
       <p className="sub">{o.age && o.age + " years · "}requested {o.at}</p>
       <div className="acts"><span className="code">{o.orderCode}</span><span className="code">{o.patientCode}</span></div>
-      {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
+      {o.status !== "rejected" && o.status !== "cancelled" && <Journey n={stageOf(o, s)} />}
       {o.results ? <section className="doctor-lab-report" aria-label="Released laboratory results">
         <div className="doctor-lab-report-heading"><span className="eyebrow">LAB RESULTS</span><span className="st ok">Ready</span></div>
         <div className="res">{o.results.map((r) => (<Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>))}</div>
-      </section> : <section className="doctor-lab-pending"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p></section>}
+      </section> : <section className="doctor-lab-pending"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}. {STATUS[o.status]}.</p>{o.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancellation reason:</b> {o.cancellationReason || "Reason unavailable."}</p>}</section>}
       {o.notes && <p className="muted">Notes: {o.notes}</p>}
       <AttachmentList attachments={o.attachments} client={client} />
       <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={(event) => chat(o.id, "lab", o.labOrganizationId, createWorkflowReference("lab", o, event))} />
@@ -726,23 +777,25 @@ function CaseSheet({ o, s, onClose, prescribe, onNewLab, onNewPrescription, chat
         {rx.map((r) => (
           <div key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="lr">
             <div>
-              {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
+              {r.status !== "rejected" && r.status !== "cancelled" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
               {r.items.length
                 ? r.items.map((item, index) => <div key={index}><b>{item.drug}</b><div className="muted">{item.how}</div></div>)
                 : <p className="note">Handwritten prescription attached.</p>}
               <AttachmentList attachments={r.attachments} client={client} />
+              {r.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancellation reason:</b> {r.cancellationReason || "Reason unavailable."}</p>}
               <WorkflowTimeline events={r.timeline} onAddLab={o.patientId ? onNewLab : undefined} onAddPrescription={o.patientId ? onNewPrescription : undefined} onMessage={(event) => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r, event))} />
             </div>
-            <span className="st">{RX_STATUS[r.status]}</span>
+            <span className={`st${r.status === "cancelled" ? " cancelled" : ""}`}>{RX_STATUS[r.status]}</span>
           </div>
         ))}
       </>}
-      <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id, "pharmacy", rx[0].pharmacyOrganizationId, createWorkflowReference("rx", rx[0]))}>Open chat</button>}</div>
+      <div className="acts"><button className="btn" onClick={prescribe}>{o.status === "ready" || o.status === "cancelled" ? "Prescribe" : "Give treatment now"}</button>{rx.length > 0 && <button className="btn line" onClick={() => chat(rx[0].id, "pharmacy", rx[0].pharmacyOrganizationId, createWorkflowReference("rx", rx[0]))}>Open chat</button>}</div>
     </Sheet>
   );
 }
 export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, setBadges, actionError }) {
   const [sheet, setSheet] = useState(null); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [q, setQ] = useState(""); const [flt, setFlt] = useState("all");
+  const [cancelTarget, setCancelTarget] = useState(null); const [cancelBusy, setCancelBusy] = useState(false); const [cancelError, setCancelError] = useState("");
   const [legacyLink, setLegacyLink] = useState({}); const [linkingCase, setLinkingCase] = useState(""); const [patientNotice, setPatientNotice] = useState("");
   const [approving, setApproving] = useState(new Set()); const approvalLocks = useRef(new Set());
   const approveSubstitute = async (id) => {
@@ -754,6 +807,27 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
     } finally {
       approvalLocks.current.delete(id);
       setApproving(new Set(approvalLocks.current));
+    }
+  };
+  const openCancelRequest = (kind, request) => {
+    setCancelError("");
+    setCancelTarget({ kind, ...request });
+  };
+  const submitCancellation = async (reason) => {
+    if (!cancelTarget || cancelBusy) return;
+    setCancelBusy(true);
+    setCancelError("");
+    try {
+      const saved = await dispatch({
+        type: "request:cancel",
+        kind: cancelTarget.kind,
+        id: cancelTarget.id,
+        reason,
+      });
+      if (saved) setCancelTarget(null);
+      else setCancelError(actionError || "The cancellation was not saved. Refresh the request and try again.");
+    } finally {
+      setCancelBusy(false);
     }
   };
   const chat = (id, partnerRole = "pharmacy", partnerOrganizationId = null, reference = null) => {
@@ -810,7 +884,8 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
   ];
   useEffect(() => setBadges({ home: tasks.length, msgs: s.rx.filter((r) => r.status === "substitute").length }), [tasks.length, s.rx]);
   const cases = s.orders.filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
-  const reqs = s.orders.filter((o) => flt === "all" || (flt === "ready" ? o.status === "ready" : o.status !== "ready"));
+  const reqs = s.orders.filter((o) => flt === "all"
+    || (flt === "ready" ? o.status === "ready" : !["ready", "rejected", "cancelled"].includes(o.status)));
   const caseO = sheet?.k === "case" && s.orders.find((o) => o.id === sheet.id);
   return (
     <>
@@ -818,9 +893,9 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
         <DashboardHero icon="steth">{sentence(tasks.length, "thing needs you.", "things need you.", "You’re all caught up.")}</DashboardHero>
         <Tasks list={tasks} />
         <Metrics items={[
-          { value: s.orders.filter((o) => o.status !== "ready").length, label: "Tests in progress", detail: "Across active cases", icon: "flask" },
+          { value: s.orders.filter((o) => !["ready", "rejected", "cancelled"].includes(o.status)).length, label: "Tests in progress", detail: "Across active cases", icon: "flask" },
           { value: s.orders.filter((o) => o.status === "ready").length, label: "Results back", detail: "Ready for review", icon: "doc" },
-          { value: s.rx.filter((r) => r.status !== "dispensed").length, label: "With pharmacy", detail: "Prescriptions in care", icon: "pill" },
+          { value: s.rx.filter((r) => !["dispensed", "rejected", "cancelled"].includes(r.status)).length, label: "With pharmacy", detail: "Prescriptions in care", icon: "pill" },
         ]} />
         <div className="section-heading cases-heading"><div><span className="eyebrow">PATIENT WORKSPACE</span><h2 className="serif">Recent cases</h2></div><span className="section-total">{s.orders.length} cases</span></div>
         {s.orders.slice(0, 4).map((o) => <CaseRow key={o.id} o={o} s={s} open={() => setSheet({ k: "case", id: o.id })} />)}
@@ -859,12 +934,13 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
             <summary className="workflow-request-summary">
               <div className="workflow-request-person"><PatientAvatar patient={s.patients.find((item) => item.id === o.patientId) || { displayName: o.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></div></div>
               <p className="workflow-request-tests">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}</p>
-              <div className="workflow-request-statuses"><span className={"st" + (o.status === "ready" ? " ok" : "")}>{STATUS[o.status]}</span>{o.urgent && <span className="st warn">Urgent</span>}</div>
+              <div className="workflow-request-statuses"><span className={"st" + (o.status === "ready" ? " ok" : o.status === "cancelled" ? " cancelled" : "")}>{STATUS[o.status]}</span>{o.urgent && <span className="st warn">Urgent</span>}</div>
               <i className="patient-timeline-chevron" aria-hidden="true" />
             </summary>
             <div className="workflow-request-details">
               <div className="workflow-request-codes"><span><small>Request</small><b className="code">{o.orderCode}</b></span><span><small>Patient</small><b className="code">{o.patientCode}</b></span></div>
-              {o.status !== "rejected" && <Journey n={stageOf(o, s)} />}
+              {o.status !== "rejected" && o.status !== "cancelled" && <Journey n={stageOf(o, s)} />}
+              {o.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancellation reason:</b> {o.cancellationReason || "Reason unavailable."}</p>}
               {o.notes && <p className="workflow-request-notes">{o.notes}</p>}
               {o.results?.length > 0 && <section className="doctor-lab-report" aria-label="Released laboratory results">
                 <div className="doctor-lab-report-heading"><span className="eyebrow">LAB RESULTS</span><span className="st ok">Ready</span></div>
@@ -872,11 +948,13 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
               </section>}
               <AttachmentList attachments={o.attachments} client={client} />
               <WorkflowTimeline events={o.timeline} onAddLab={o.patientId ? () => setSheet({ k: "new", patientId: o.patientId }) : undefined} onAddPrescription={o.patientId ? () => setSheet({ k: "rx", patientId: o.patientId, id: o.id }) : undefined} onMessage={(event) => chat(o.id, "lab", o.labOrganizationId, createWorkflowReference("lab", o, event))} />
+              {["sent", "accepted", "verified"].includes(o.status) && <button type="button" className="btn sm line doctor-cancel-trigger" onClick={() => openCancelRequest("lab", o)}>Cancel lab request</button>}
               {s.rx.filter((prescription) => prescription.orderId === o.id).map((prescription) => <div className="patient-timeline-rx" key={prescription.id} id={workflowRecordDomId(createWorkflowReference("rx", prescription))}>
                 <div className="patient-timeline-branch"><span className="eyebrow">LINKED PRESCRIPTION</span><b>{prescription.interim ? "Started while lab results were pending" : "Started from this care history"}</b><span className={"st" + (prescription.status === "dispensed" ? " ok" : "")}>{RX_STATUS[prescription.status]}</span></div>
-                {prescription.status !== "rejected" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
+                {prescription.status !== "rejected" && prescription.status !== "cancelled" && <Journey n={rxStageOf(prescription.status)} steps={RX_STEPS} />}
                 {prescription.items.map((item, index) => <div key={`${prescription.id}-${index}`}><b>{item.drug}</b><span>{item.how}</span></div>)}
                 {!prescription.items.length && <p className="note">Handwritten prescription attached for pharmacy review.</p>}
+                {prescription.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancellation reason:</b> {prescription.cancellationReason || "Reason unavailable."}</p>}
                 <AttachmentList attachments={prescription.attachments} client={client} />
                 <WorkflowTimeline events={prescription.timeline} onMessage={(event) => chat(prescription.id, "pharmacy", prescription.pharmacyOrganizationId, createWorkflowReference("rx", prescription, event))} />
               </div>)}
@@ -889,23 +967,32 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
         <div className="ph prescription-toolbar"><span className="section-toolbar-title">Prescription history</span><button className="btn prescription-toolbar-action" onClick={() => setSheet({ k: "rx" })}>New prescription</button></div>
         {s.rx.length === 0 && <div className="empty">Prescriptions you send appear here.</div>}
         {s.rx.map((r) => (
-          <article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="workflow-prescription-card">
-            <div className="workflow-prescription-main">
-              <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Interim while laboratory tests run</small>}</div></div>
-              {r.status !== "rejected" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
-              {r.items.length
-                ? <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
-                : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
-              {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
-              <AttachmentList attachments={r.attachments} client={client} />
-              <WorkflowTimeline events={r.timeline} onMessage={(event) => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r, event))} />
+          <details key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="workflow-prescription-card workflow-prescription-accordion">
+            <summary className="workflow-prescription-summary">
+              <div className="workflow-prescription-person"><PatientAvatar patient={s.patients.find((item) => item.id === r.patientId) || { displayName: r.patient, avatarStyle: "initials" }} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b></div></div>
+              <span className="workflow-prescription-summary-items">{r.items.length ? `${r.items[0].drug}${r.items.length > 1 ? ` +${r.items.length - 1}` : ""}` : "Handwritten prescription"}</span>
+              <span className={`st${r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : r.status === "cancelled" ? " cancelled" : ""}`}>{RX_STATUS[r.status]}</span>
+              <i className="patient-timeline-chevron" aria-hidden="true" />
+            </summary>
+            <div className="workflow-prescription-details">
+              <div className="workflow-prescription-main">
+                {r.interim && <p className="note">Interim while laboratory tests run.</p>}
+                {r.status !== "rejected" && r.status !== "cancelled" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
+                {r.items.length
+                  ? <div className="workflow-medicine-list">{r.items.map((i, k) => <div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>)}</div>
+                  : <p className="note">Handwritten prescription attached for pharmacy review.</p>}
+                {r.note && <p className="workflow-prescription-note">{r.status === "substitute" ? "Pharmacy proposed:" : "Approved alternative:"} {r.note}</p>}
+                {r.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancellation reason:</b> {r.cancellationReason || "Reason unavailable."}</p>}
+                <AttachmentList attachments={r.attachments} client={client} />
+                <WorkflowTimeline events={r.timeline} onMessage={(event) => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r, event))} />
+              </div>
+              <div className="workflow-prescription-side">
+                {r.status === "substitute" && <button className="btn sm" disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}
+                {["sent", "accepted", "substitute"].includes(r.status) && <button type="button" className="btn sm line doctor-cancel-trigger" onClick={() => openCancelRequest("prescription", r)}>Cancel prescription</button>}
+                <button className="btn sm line" onClick={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r))}>Chat pharmacy</button>
+              </div>
             </div>
-            <div className="workflow-prescription-side">
-              <span className={"st" + (r.status === "dispensed" ? " ok" : r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span>
-              {r.status === "substitute" && <button className="btn sm" disabled={approving.has(r.id)} onClick={() => approveSubstitute(r.id)}>{approving.has(r.id) ? "Approving…" : "Approve substitute"}</button>}
-              <button className="btn sm line" onClick={() => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r))}>Chat pharmacy</button>
-            </div>
-          </article>
+          </details>
         ))}
       </>)}
       {sec === "msgs" && <Messages s={s} dispatch={dispatch} me="doctor" sel={sel} setSel={setSel} theme={theme} workflowContext={chatContext} setWorkflowContext={setChatContext} onOpenWorkflowEvent={openWorkflowEvent} />}
@@ -914,6 +1001,7 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
       {sheet?.k === "patient" && patients.find((patient) => patient.id === sheet.id) && <PatientRecord patient={patients.find((patient) => patient.id === sheet.id)} orders={s.orders} prescriptions={s.rx} patientComments={s.patientComments || []} patientReports={s.patientReports || []} patientRecordsError={s.patientRecordsError} client={client} dispatch={dispatch} onClose={() => setSheet(null)} actionError={actionError} onNewLab={(patientId) => setSheet({ k: "new", patientId })} onNewPrescription={(patientId, orderId) => setSheet({ k: "rx", patientId, id: orderId })} />}
       {sheet?.k === "rx" && <NewRx s={s} orderId={sheet.id} patientId={sheet.patientId} dispatch={dispatch} onClose={() => setSheet(null)} onSent={() => { setSheet(null); setSec("rx"); }} actionError={actionError} />}
       {caseO && <CaseSheet o={caseO} s={s} onClose={() => setSheet(null)} chat={chat} onNewLab={() => setSheet({ k: "new", patientId: caseO.patientId })} onNewPrescription={() => setSheet({ k: "rx", patientId: caseO.patientId, id: caseO.id })} prescribe={() => setSheet({ k: "rx", id: caseO.id })} />}
+      {cancelTarget && <CancelRequestSheet request={cancelTarget} busy={cancelBusy} error={cancelError} onClose={() => { if (!cancelBusy) setCancelTarget(null); }} onSubmit={submitCancellation} />}
     </>
   );
 }

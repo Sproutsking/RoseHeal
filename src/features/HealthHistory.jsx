@@ -30,12 +30,13 @@ const dateHeading = (value) => {
 
 function stageIndex(kind, status) {
   const stages = kind === "lab"
-    ? { sent: 0, accepted: 1, verified: 1, processing: 2, ready: 3, rejected: 1 }
-    : { sent: 0, accepted: 1, processing: 2, substitute: 2, dispensed: 3, rejected: 1 };
+    ? { sent: 0, accepted: 1, verified: 1, processing: 2, ready: 3, rejected: 1, cancelled: 0 }
+    : { sent: 0, accepted: 1, processing: 2, substitute: 2, dispensed: 3, rejected: 1, cancelled: 0 };
   return stages[status] ?? 0;
 }
 
 function stageLabel(kind, status) {
+  if (status === "cancelled") return "Cancelled";
   if (status === "rejected") return "Rejected";
   if (kind === "lab") return ({ sent: "Requested", accepted: "Accepted", verified: "Patient verified", processing: "Processing", ready: "Results ready" })[status] || STATUS[status] || "Update";
   return ({ sent: "Prescribed", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", dispensed: "Dispensed" })[status] || RX_STATUS[status] || "Update";
@@ -43,18 +44,18 @@ function stageLabel(kind, status) {
 
 function statusFlow(kind, status, events = []) {
   const normalFlow = kind === "lab" ? LAB_FLOW : RX_FLOW;
-  if (status !== "rejected") return normalFlow;
+  if (!["rejected", "cancelled"].includes(status)) return normalFlow;
   const previousStage = events.reduce((stage, event) => (
-    event.status && event.status !== "rejected" ? Math.max(stage, stageIndex(kind, event.status)) : stage
+    event.status && !["rejected", "cancelled"].includes(event.status) ? Math.max(stage, stageIndex(kind, event.status)) : stage
   ), 0);
-  return [...normalFlow.slice(0, previousStage + 1), "Rejected"];
+  return [...normalFlow.slice(0, previousStage + 1), status === "cancelled" ? "Cancelled" : "Rejected"];
 }
 
 function toHistoryRecords(orders, prescriptions, reports = []) {
   const mapEvents = (record, kind, flow) => {
     const events = [...(record.timeline || [])].sort((a, b) => dateValue(a.created_at) - dateValue(b.created_at));
     if (!events.length) {
-      const stage = record.status === "rejected" ? flow.length - 1 : stageIndex(kind, record.status);
+      const stage = ["rejected", "cancelled"].includes(record.status) ? flow.length - 1 : stageIndex(kind, record.status);
       return [[kind === "lab" ? "Request created" : "Prescription created", record.createdAt, "Detailed status history is not available.", stage, "created"]];
     }
     return events.map((event) => {
@@ -63,14 +64,14 @@ function toHistoryRecords(orders, prescriptions, reports = []) {
         : event.event_type === "request_created" || event.event_type === "prescription_created"
           ? kind === "lab" ? "Requested" : "Prescribed"
           : stageLabel(kind, event.status);
-      const stage = event.status === "rejected" ? flow.length - 1 : stageIndex(kind, event.status);
+      const stage = ["rejected", "cancelled"].includes(event.status) ? flow.length - 1 : stageIndex(kind, event.status);
       return [label, event.created_at, event.detail || "", stage, event.event_type];
     });
   };
   const labRecords = orders.map((order) => {
     const results = order.results || [];
     const flow = statusFlow("lab", order.status, order.timeline);
-    const stage = order.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("lab", order.status), flow.length - 1);
+    const stage = ["rejected", "cancelled"].includes(order.status) ? flow.length - 1 : Math.min(stageIndex("lab", order.status), flow.length - 1);
     return {
       id: `lab-${order.id}`,
       sourceId: order.id,
@@ -93,7 +94,7 @@ function toHistoryRecords(orders, prescriptions, reports = []) {
   });
   const rxRecords = prescriptions.map((prescription) => {
     const flow = statusFlow("rx", prescription.status, prescription.timeline);
-    const stage = prescription.status === "rejected" ? flow.length - 1 : Math.min(stageIndex("rx", prescription.status), flow.length - 1);
+    const stage = ["rejected", "cancelled"].includes(prescription.status) ? flow.length - 1 : Math.min(stageIndex("rx", prescription.status), flow.length - 1);
     return {
       id: `rx-${prescription.id}`,
       sourceId: prescription.id,

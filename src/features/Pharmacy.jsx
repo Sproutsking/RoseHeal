@@ -35,7 +35,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
     if (status === "dispensed") {
       setSec("done");
     } else {
-      const tabByStatus = { sent: "new", accepted: "accepted", processing: "processing", substitute: "review", rejected: "declined" };
+      const tabByStatus = { sent: "new", accepted: "accepted", processing: "processing", substitute: "review", rejected: "declined", cancelled: "cancelled" };
       setIncomingTab(tabByStatus[status] || "new");
       setSec("incoming");
     }
@@ -116,6 +116,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
             { key: "processing", label: "In progress", short: "Working", status: "processing" },
             { key: "review", label: "Doctor reply", short: "Reply", status: "substitute" },
             { key: "declined", label: "Declined", short: "Declined", status: "rejected" },
+            { key: "cancelled", label: "Cancelled", short: "Cancelled", status: "cancelled" },
           ].map((tab) => {
             const count = s.rx.filter((request) => request.status === tab.status).length;
             return <button type="button" role="tab" aria-selected={incomingTab === tab.key} key={tab.key} onClick={() => setIncomingTab(tab.key)}>
@@ -123,14 +124,15 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
             </button>;
           })}
         </div>
-        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected" })[incomingTab] === r.status).length === 0 && <div className="empty">No prescriptions in this stage.</div>}
-        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected" })[incomingTab] === r.status).map((r) => (<article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="pharmacy-workflow-card">
-          <div className="pharmacy-workflow-head"><div className="pharmacy-workflow-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Tests still running</small>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : "")}>{RX_STATUS[r.status]}</span></div>
-          <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />
+        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected", cancelled: "cancelled" })[incomingTab] === r.status).length === 0 && <div className="empty">No prescriptions in this stage.</div>}
+        {s.rx.filter((r) => ({ new: "sent", accepted: "accepted", processing: "processing", review: "substitute", declined: "rejected", cancelled: "cancelled" })[incomingTab] === r.status).map((r) => (<article key={r.id} id={workflowRecordDomId(createWorkflowReference("rx", r))} className="pharmacy-workflow-card">
+          <div className="pharmacy-workflow-head"><div className="pharmacy-workflow-person"><Avatar name={r.patient} /><div><span className="eyebrow">PRESCRIPTION</span><b>{r.patient}</b>{r.interim && <small>Tests still running</small>}</div></div><span className={"st rx-status" + (r.status === "substitute" ? " warn" : r.status === "cancelled" ? " cancelled" : "")}>{RX_STATUS[r.status]}</span></div>
+          {r.status !== "cancelled" && <Journey n={rxStageOf(r.status)} steps={RX_STEPS} />}
           {r.items.length > 0
             ? <div className="pharmacy-medicine-list">{r.items.map((i, k) => (<div key={k}><span>{String(k + 1).padStart(2, "0")}</span><div><b>{i.drug}</b><small>{i.how}</small></div></div>))}</div>
             : <p className="note">Review the attached handwritten prescription and confirm the medicines with the doctor before dispensing.</p>}
           {r.note && <p className="note">{r.status === "substitute" ? "Proposed alternative, awaiting doctor approval:" : "Doctor-approved pharmacy alternative:"} {r.note}</p>}
+          {r.status === "cancelled" && <p className="doctor-cancellation-reason"><b>Cancelled by doctor:</b> {r.cancellationReason || "Reason unavailable."}</p>}
           <AttachmentList attachments={r.attachments} client={client} />
           <WorkflowTimeline events={r.timeline} onMessage={(event) => openDoctorChat(r, event)} />
           <div className={`rx-actions${r.status === "sent" ? " rx-actions-review" : ""}`}>

@@ -440,6 +440,8 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         interim: prescription.interim,
         status: prescription.status,
         note: prescription.note,
+        cancellationReason: prescription.cancellation_reason || "",
+        cancelledAt: prescription.cancelled_at || null,
         timeline: prescriptionEvents.get(prescription.id) || [],
         chat: mapMessages(prescription.messages, userId, role),
         attachmentRecords: prescription.attachments || [],
@@ -470,6 +472,8 @@ export async function loadWorkspace(client, role, userId, organizationId) {
         urgent: item.urgent,
         status: request.status,
         rejectionReason: request.rejection_reason || "",
+        cancellationReason: request.cancellation_reason || "",
+        cancelledAt: request.cancelled_at || null,
         results: results.length ? results : null,
         timeline: labEvents.get(request.id) || [],
         attachmentRecords: item.attachments || [],
@@ -494,6 +498,8 @@ export async function loadWorkspace(client, role, userId, organizationId) {
       interim: prescription.interim,
       status: prescription.status,
       note: prescription.note,
+      cancellationReason: prescription.cancellation_reason || "",
+      cancelledAt: prescription.cancelled_at || null,
       timeline: prescriptionEvents.get(prescription.id) || [],
       chat: mapMessages(prescription.messages, userId, role),
       attachmentRecords: prescription.attachments || [],
@@ -687,6 +693,20 @@ export async function persistAction(client, action, { role, userId, organization
         p_request_id: action.id,
         p_accept: action.accept,
         p_reason: action.reason || null,
+      });
+      fail(error);
+      return;
+    }
+    case "request:cancel": {
+      if (role !== "doctor") throw new Error("Only a doctor can cancel care requests");
+      const reason = action.reason?.trim();
+      if (!["lab", "prescription"].includes(action.kind) || !reason || reason.length > 500) {
+        throw new Error("Choose a request type and provide a cancellation reason of 1 to 500 characters.");
+      }
+      const { error } = await client.rpc("cancel_doctor_care_request", {
+        p_request_kind: action.kind,
+        p_request_id: action.id,
+        p_reason: reason,
       });
       fail(error);
       return;

@@ -51,8 +51,8 @@ export const AUTH = ["Google", "Apple", "Microsoft"];
 
 export const STEPS = ["Requested", "Accepted", "Processing", "Results ready"];
 export const RX_STEPS = ["New request", "Accepted", "In progress", "Dispensed"];
-export const STATUS = { sent: "Awaiting lab review", accepted: "Accepted by lab", rejected: "Declined by lab", verified: "Patient verified", processing: "Processing", ready: "Results ready" };
-export const RX_STATUS = { sent: "New request", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed" };
+export const STATUS = { sent: "Awaiting lab review", accepted: "Accepted by lab", rejected: "Declined by lab", verified: "Patient verified", processing: "Processing", ready: "Results ready", cancelled: "Cancelled by doctor" };
+export const RX_STATUS = { sent: "New request", accepted: "Accepted", processing: "In progress", substitute: "Substitute proposed", rejected: "Declined by pharmacy", dispensed: "Dispensed", cancelled: "Cancelled by doctor" };
 export const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const rand = (set, n) => {
   if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random number generation is unavailable.");
@@ -70,6 +70,6 @@ export const rand = (set, n) => {
 export const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const naira = (n) => "₦" + Number(n || 0).toLocaleString();
 export const stageOf = (o) => {
-  return { sent: 0, accepted: 1, rejected: 0, verified: 1, processing: 2, ready: 3 }[o.status] ?? 0;
+  return { sent: 0, accepted: 1, rejected: 0, cancelled: 0, verified: 1, processing: 2, ready: 3 }[o.status] ?? 0;
 };
-export const rxStageOf = (status) => ({ sent: 0, accepted: 1, processing: 2, substitute: 2, rejected: 1, dispensed: 3 })[status] ?? 0;
+export const rxStageOf = (status) => ({ sent: 0, accepted: 1, processing: 2, substitute: 2, rejected: 1, cancelled: 0, dispensed: 3 })[status] ?? 0;

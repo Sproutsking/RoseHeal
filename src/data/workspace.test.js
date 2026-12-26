@@ -116,6 +116,31 @@ test("keeps the workspace available when a private attachment cannot be signed",
   assert.equal(workspace.orders[0].attachments[0].unavailable, true);
 });
 
+test("loads cancellation status and reason for lab and prescription requests", async () => {
+  const record = doctorCase([]);
+  record.lab_requests[0].status = "cancelled";
+  record.lab_requests[0].cancellation_reason = "Duplicate request";
+  record.lab_requests[0].cancelled_at = "2026-12-26T14:00:00Z";
+  const prescription = {
+    id: "prescription-1",
+    case_id: "case-1",
+    doctor_patient_id: null,
+    created_at: "2026-12-26T13:00:00Z",
+    prescription_items: [],
+    status: "cancelled",
+    cancellation_reason: "Symptoms or treatment changed",
+    cancelled_at: "2026-12-26T14:30:00Z",
+  };
+  const workspace = await loadWorkspace(createClient({ cases: [record], prescriptions: [prescription] }), "doctor", "doctor-1", null);
+
+  assert.equal(workspace.orders[0].status, "cancelled");
+  assert.equal(workspace.orders[0].cancellationReason, "Duplicate request");
+  assert.equal(workspace.orders[0].cancelledAt, "2026-12-26T14:00:00Z");
+  assert.equal(workspace.rx[0].status, "cancelled");
+  assert.equal(workspace.rx[0].cancellationReason, "Symptoms or treatment changed");
+  assert.equal(workspace.rx[0].cancelledAt, "2026-12-26T14:30:00Z");
+});
+
 test("signs private chat media for the conversation participants", async () => {
   const client = createClient({
     partnerConversations: [{
@@ -184,6 +209,35 @@ test("uploads chat files before sending their private metadata", async () => {
   assert.equal(rpcCalls[0].args.p_body, "");
   assert.equal(rpcCalls[0].args.p_attachments[0].content_type, "image/png");
   assert.equal(rpcCalls[0].args.p_attachments[0].byte_size, 120);
+});
+
+test("cancels a doctor care request through the guarded cancellation RPC", async () => {
+  const client = createClient({});
+
+  await persistAction(client, {
+    type: "request:cancel",
+    kind: "prescription",
+    id: "prescription-1",
+    reason: "  Symptoms or treatment changed  ",
+  }, { role: "doctor", userId: "doctor-1", organizationId: null });
+
+  assert.deepEqual(client.rpcCalls.at(-1), {
+    name: "cancel_doctor_care_request",
+    args: {
+      p_request_kind: "prescription",
+      p_request_id: "prescription-1",
+      p_reason: "Symptoms or treatment changed",
+    },
+  });
+  await assert.rejects(
+    persistAction(client, {
+      type: "request:cancel",
+      kind: "lab",
+      id: "request-1",
+      reason: "Duplicate request",
+    }, { role: "lab", userId: "lab-1", organizationId: "lab-org" }),
+    /Only a doctor can cancel care requests/,
+  );
 });
 
 test("removes uploaded chat files when the message insert fails", async () => {

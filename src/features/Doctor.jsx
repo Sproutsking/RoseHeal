@@ -882,7 +882,7 @@ export default function Doctor({ sec, s, dispatch, client, user, theme, setSec, 
     ...s.orders.filter((o) => o.status === "ready" && !s.rx.some((r) => r.orderId === o.id)).map((o) => ({ k: "o" + o.id, kind: "lab", t: `Review results for ${o.patient}`, d: o.tests.join(", "), a: "Review", f: () => setSheet({ k: "case", id: o.id }) })),
     ...s.rx.filter((r) => r.status === "substitute").map((r) => ({ k: "r" + r.id, kind: "rx", t: `Pharmacy proposed a substitute for ${r.patient}`, d: r.note, a: "Reply", f: () => chat(r.id, "pharmacy", r.pharmacyOrganizationId, createWorkflowReference("rx", r)) })),
   ];
-  useEffect(() => setBadges({ home: tasks.length, msgs: s.rx.filter((r) => r.status === "substitute").length }), [tasks.length, s.rx]);
+  useEffect(() => setBadges({ home: tasks.length }), [tasks.length]);
   const cases = s.orders.filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
   const reqs = s.orders.filter((o) => flt === "all"
     || (flt === "ready" ? o.status === "ready" : !["ready", "rejected", "cancelled"].includes(o.status)));

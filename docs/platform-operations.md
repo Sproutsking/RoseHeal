@@ -33,18 +33,21 @@ This note separates code changes from the production steps that still require pr
 
 ## Deploy Edge Functions
 
-After applying the migration, deploy:
+After applying the migrations, deploy:
 
 ```sh
 supabase functions deploy admin-invite
 supabase functions deploy admin-delete-account
 supabase functions deploy partner-invite
 supabase functions deploy notification-delivery
+supabase functions deploy qr-signin
 ```
 
 Keep JWT verification enabled for `admin-invite` and `partner-invite`. `notification-delivery` intentionally uses a separate worker bearer secret because a scheduled worker is not a user session; never expose that secret to the browser. The administrator invitation function's authorization is additionally enforced by database RPCs.
 
-Both invitation functions require the server-side `APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets. `APP_URL` must match the deployed app origin exactly. Never use the service-role key in a `VITE_` variable.
+The invitation functions require the server-side `APP_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` secrets. The `qr-signin` function requires `APP_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`; `APP_URL` must match the deployed app origin exactly. Its gateway JWT verification is disabled for unauthenticated browser polling, but the function only releases a one-time sign-in token after validating the high-entropy pairing secret and the phone-approved request. Never use the service-role key in a `VITE_` variable.
+
+Linked-device revocation deletes the matching Supabase Auth `auth.sessions` row to invalidate refresh for that device. Because `auth.sessions` is an Auth-managed internal table, validate this migration against the deployed Supabase Auth version and database role before production use; an already-issued access token can remain valid until it expires.
 
 ## Configure notification secrets and providers
 

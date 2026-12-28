@@ -8,6 +8,7 @@ import SecuritySettings from "../features/SecuritySettings.jsx";
 import WorkspaceLinks from "./WorkspaceLinks.jsx";
 import NotificationInbox from "./NotificationInbox.jsx";
 import DoctorReferralLink from "./DoctorReferralLink.jsx";
+import LinkedAccounts from "./LinkedAccounts.jsx";
 
 export function Shell({ role, sec, setSec, user, theme, setTheme, exit, badges, authError, onRetryAccount, client, authUserId, children }) {
   const items = NAVS[role]; const R = ROLES.find((r) => r.key === role); const [menu, setMenu] = useState(false);
@@ -304,6 +305,7 @@ export function Profile({ role, user, setUser, onSecurityMethodChange, theme, se
             <div><span>Account ID</span><code>{user.id}</code></div>
           </div>
         </section>
+        <section className="profile-card profile-linked-accounts"><LinkedAccounts client={client} authUserId={authUserId} /></section>
         <section className="profile-card profile-security"><SecuritySettings client={client} securityMethod={user.securityMethod} onSecurityMethodChange={onSecurityMethodChange} /></section>
         <section className="profile-card profile-notifications">
           <div className="profile-card-heading"><span className="eyebrow">NOTIFICATIONS</span><h3>Alerts</h3></div>

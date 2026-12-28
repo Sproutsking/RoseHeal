@@ -10,6 +10,8 @@ import { areAdminContextsEqual } from "../lib/adminContext.js";
 import WorkspaceLinks from "../components/WorkspaceLinks.jsx";
 import NotificationInbox from "../components/NotificationInbox.jsx";
 import AdminSupportInbox from "./AdminSupportInbox.jsx";
+import QrSignInModal from "../components/QrSignInModal.jsx";
+import LinkedAccounts from "../components/LinkedAccounts.jsx";
 
 const PRESETS = [
   { value: "manager", label: "Manager: optional credential review and audit activity" },
@@ -93,6 +95,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
   const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [qrSignInOpen, setQrSignInOpen] = useState(false);
 
   const sendCode = async (event) => {
     event.preventDefault();
@@ -159,6 +162,11 @@ function AdminSignIn({ client, error, theme, setTheme }) {
           <span className="pill lg">Restricted access</span>
           <h2 className="serif">Administrator sign in</h2>
           <p className="note">This area is available only to invited administrators. Signing in does not grant administrator access.</p>
+          <button type="button" className="qr-signin-entry" disabled={busy} onClick={() => setQrSignInOpen(true)}>
+            <span className="qr-signin-entry-icon"><Icon n="scan" s={19} /></span>
+            <span><b>Sign in with QR code</b><small>Approve from your authenticator-protected phone</small></span>
+            <span className="qr-signin-entry-arrow" aria-hidden="true">→</span>
+          </button>
           {!codeSent ? (
             <form className="auth-password" onSubmit={sendCode}>
               <label className="field"><span className="lbl">Administrator email</span><input className="in" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -177,6 +185,7 @@ function AdminSignIn({ client, error, theme, setTheme }) {
           {(localError || error) && <p role="alert" className="st warn">{localError || error}</p>}
         </section></div>
       </div>
+      {qrSignInOpen && <QrSignInModal client={client} role="admin" onClose={() => setQrSignInOpen(false)} />}
     </div>
   );
 }
@@ -1674,6 +1683,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                     <div><span>Account ID</span><code>{user.id}</code></div>
                   </div>
                 </section>
+                <section className="admin-profile-account admin-linked-accounts"><LinkedAccounts client={client} authUserId={user.id} /></section>
               </div>
             </section>}
 

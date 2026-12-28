@@ -626,6 +626,16 @@ export default function App() {
     setError(reason);
     setAccountCheckError(false);
     try {
+      const marker = JSON.parse(localStorage.getItem("roseheal.qr-linked-device") || "null");
+      if (marker?.deviceId && marker.userId === sessionUserRef.current?.id) {
+        const { error: revokeError } = await client.rpc("revoke_my_linked_device", { p_device_id: marker.deviceId });
+        if (revokeError) console.error("Could not unlink this browser before signing out:", revokeError);
+      }
+      localStorage.removeItem("roseheal.qr-linked-device");
+    } catch (storageError) {
+      console.error("Could not clear the linked-device marker before signing out:", storageError);
+    }
+    try {
       const { error: signOutError } = await client.auth.signOut({ scope: "local" });
       if (signOutError) throw signOutError;
     } catch (caught) {
@@ -650,6 +660,65 @@ export default function App() {
     sessionStorage.removeItem("carelink.requested_role");
     sessionStorage.removeItem("carelink.doctor_license");
   }, [client]);
+
+  useEffect(() => {
+    if (!client) return undefined;
+    let active = true;
+    let checkingDevice = false;
+    const checkLinkedDevice = async () => {
+      if (checkingDevice) return;
+      let marker;
+      try {
+        marker = JSON.parse(localStorage.getItem("roseheal.qr-linked-device") || "null");
+      } catch (caught) {
+        console.error("Could not read the linked-device marker:", caught);
+        return;
+      }
+      if (!marker?.deviceId) return;
+      checkingDevice = true;
+      try {
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        const session = sessionData.session;
+        if (!session) return;
+        if (marker.userId !== session.user.id) {
+          localStorage.removeItem("roseheal.qr-linked-device");
+          return;
+        }
+        const { data: isActive, error: statusError } = await client.rpc("is_my_qr_linked_device_active", {
+          p_device_id: marker.deviceId,
+        });
+        if (statusError) throw statusError;
+        if (isActive === false && active) {
+          localStorage.removeItem("roseheal.qr-linked-device");
+          await signOut("This browser was signed out because it was removed from your linked devices.");
+        }
+      } catch (caught) {
+        console.error("Could not verify linked-device access:", caught);
+      } finally {
+        checkingDevice = false;
+      }
+    };
+    void checkLinkedDevice();
+    const timer = window.setInterval(checkLinkedDevice, 20000);
+    window.addEventListener("roseheal:qr-device-linked", checkLinkedDevice);
+    const channel = sessionUser?.id
+      ? client.channel(`linked-device-access:${sessionUser.id}`)
+        .on("postgres_changes", {
+          event: "UPDATE",
+          schema: "public",
+          table: "account_linked_devices",
+          filter: `user_id=eq.${sessionUser.id}`,
+        }, checkLinkedDevice)
+        .subscribe()
+      : null;
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("roseheal:qr-device-linked", checkLinkedDevice);
+      if (channel) client.removeChannel(channel);
+    };
+  }, [client, sessionUser?.id, signOut]);
 
   const selectRole = (item) => {
     if (currentPath === "/partners" && new URLSearchParams(window.location.search).get("role") !== item.key) {
@@ -964,6 +1033,7 @@ export default function App() {
             authReady={!clientLoading}
             theme={theme}
             setTheme={setTheme}
+            client={client}
             onSelectRole={selectRole}
             onBackToRoles={() => { setRole(null); setStep("role"); setError(""); }}
             onUseDifferentId={() => { setStep("role"); setRole(null); setError(""); }}

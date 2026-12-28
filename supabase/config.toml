@@ -21,3 +21,6 @@ verify_jwt = false
 
 [functions.admin-delete-account]
 verify_jwt = true
+
+[functions.qr-signin]
+verify_jwt = false

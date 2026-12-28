@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AUTH, ROLES } from "../data/config.js";
 import { AuthIcon, Icon, ThemeToggle } from "../components/ui.jsx";
+import QrSignInModal from "../components/QrSignInModal.jsx";
 
 export default function AuthFlow({
   step,
@@ -16,10 +17,12 @@ export default function AuthFlow({
   onSignIn,
   onPasswordSignIn,
   allowedRoles = ROLES,
+  client,
 }) {
   const [passwordMode, setPasswordMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [qrSignInOpen, setQrSignInOpen] = useState(false);
   return (
     <div className="entry">
       <div className="wrap">
@@ -45,6 +48,11 @@ export default function AuthFlow({
             <h2 className="serif">{role.key === "doctor" ? "Sign in or create your doctor account" : "Sign in to your partner account"}</h2>
             {role.key === "doctor" && <p className="note">Your doctor workspace opens as soon as you sign in. MDCN registration is optional and can be added later.</p>}
             {!authReady && <p className="note" role="status">Preparing secure sign-in…</p>}
+            <button type="button" className="qr-signin-entry" disabled={!authReady || checking} onClick={() => setQrSignInOpen(true)}>
+              <span className="qr-signin-entry-icon"><Icon n="scan" s={19} /></span>
+              <span><b>Sign in with QR code</b><small>Approve from your signed-in phone</small></span>
+              <span className="qr-signin-entry-arrow" aria-hidden="true">→</span>
+            </button>
             {passwordMode
               ? <form className="auth auth-password" onSubmit={(event) => { event.preventDefault(); onPasswordSignIn(email.trim(), password); }}>
                 <label className="field"><span className="lbl">Account email</span><input className="in" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -58,6 +66,7 @@ export default function AuthFlow({
           </div></div>
         )}
       </div>
+      {qrSignInOpen && client && role && <QrSignInModal client={client} role={role.key} onClose={() => setQrSignInOpen(false)} />}
     </div>
   );
 }

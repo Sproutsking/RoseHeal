@@ -3,8 +3,9 @@ import { STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
+import { countUnseenWorkflowRecords, markWorkflowRecordsSeen } from "../lib/workflowBadges.js";
 
-export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges, actionError }) {
+export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges, actionError, authUserId }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState("");
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [resultAttachments, setResultAttachments] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
@@ -12,6 +13,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
   const [chatContext, setChatContext] = useState(null);
   const [workflowFocus, setWorkflowFocus] = useState(null);
   const [queueTab, setQueueTab] = useState("new");
+  const [, setBadgeVersion] = useState(0);
   const [chatError, setChatError] = useState("");
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
@@ -50,6 +52,19 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
     if (focusWorkflowRecord(workflowFocus)) setWorkflowFocus(null);
   }, [workflowFocus, sec, queueTab, s.orders]);
   useEffect(() => setBadges({ queue: open }), [open]);
+  const tabStatuses = { new: ["sent"], accepted: ["accepted"], start: ["verified"], processing: ["processing"], released: ["ready"], closed: ["rejected", "cancelled"] };
+  const passiveStatuses = ["ready", "rejected", "cancelled"];
+  const tabCount = (tab) => tabStatuses[tab.key].some((status) => passiveStatuses.includes(status))
+    ? countUnseenWorkflowRecords(s.orders, authUserId, tabStatuses[tab.key])
+    : s.orders.filter((order) => tabStatuses[tab.key].includes(order.status)).length;
+  useEffect(() => {
+    if (sec !== "queue") return;
+    const statuses = tabStatuses[queueTab];
+    if (statuses.some((status) => passiveStatuses.includes(status))
+      && markWorkflowRecordsSeen(s.orders, authUserId, statuses)) {
+      setBadgeVersion((version) => version + 1);
+    }
+  }, [authUserId, queueTab, s.orders, sec]);
   const verify = async (e) => {
     e.preventDefault();
     setErr("");
@@ -141,7 +156,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
             { label: "Released", value: by("ready").length, color: "#705cf4" },
           ]} />
         </article>
-        {urgent.length > 0 && <><h2 className="serif sec">Urgent first</h2><Tasks list={urgent.map((o) => ({ k: o.id, kind: "lab", t: o.patient, d: o.tests.join(", "), a: "Open queue", f: () => setSec("queue") }))} /></>}
+        {urgent.length > 0 && <><h2 className="serif sec">Urgent first</h2><Tasks list={urgent.map((o) => ({ k: o.id, kind: "lab", t: o.patient, d: o.tests.join(", "), a: "Open queue", f: () => { setQueueTab(o.status === "verified" ? "start" : "processing"); setSec("queue"); } }))} /></>}
       </>)}
       {sec === "verify" && (<div className="verify">
         <h2 className="serif big">Enter both codes</h2>
@@ -167,7 +182,7 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
             { key: "released", label: "Released", short: "Ready", statuses: ["ready"] },
             { key: "closed", label: "Closed", short: "Closed", statuses: ["rejected", "cancelled"] },
           ].map((tab) => {
-            const count = tab.statuses.reduce((sum, status) => sum + by(status).length, 0);
+            const count = tabCount(tab);
             return <button type="button" role="tab" aria-selected={queueTab === tab.key} key={tab.key} onClick={() => setQueueTab(tab.key)}>
               <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span>{count > 0 && <span className="workflow-tab-count">{count > 99 ? "99+" : count}</span>}
             </button>;

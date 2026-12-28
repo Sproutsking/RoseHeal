@@ -4,11 +4,13 @@ import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBar
 import { AttachmentList } from "../components/Attachments.jsx";
 import { parseMedicineCsv } from "../lib/catalogueCsv.js";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
+import { countUnseenWorkflowRecords, markWorkflowRecordsSeen } from "../lib/workflowBadges.js";
 
-export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setBadges }) {
+export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setBadges, authUserId }) {
   const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
+  const [, setBadgeVersion] = useState(0);
   const runAction = async (key, action) => {
     if (busyRef.current.has(key)) return false;
     busyRef.current.add(key);
@@ -20,7 +22,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
       setBusyActions(new Set(busyRef.current));
     }
   };
-  const waiting = s.rx.filter((r) => r.status === "sent" || r.status === "substitute");
+  const waiting = s.rx.filter((r) => r.status === "sent");
   const openDoctorChat = (prescription, event = prescription.timeline?.at(-1)) => {
     const conversation = s.conversations?.find((item) => item.partnerRole === "doctor");
     setChatContext(createWorkflowReference("rx", prescription, event));
@@ -46,7 +48,21 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
     if (sec !== targetSection) return;
     if (focusWorkflowRecord(workflowFocus)) setWorkflowFocus(null);
   }, [workflowFocus, sec, incomingTab, s.rx]);
-  useEffect(() => setBadges({ incoming: waiting.length }), [waiting.length]);
+  const pharmacyActionQueue = s.rx.filter((request) => ["sent", "accepted", "processing"].includes(request.status));
+  useEffect(() => setBadges({ incoming: pharmacyActionQueue.length }), [pharmacyActionQueue.length]);
+  const tabStatuses = { new: ["sent"], accepted: ["accepted"], processing: ["processing"], review: ["substitute"], declined: ["rejected"], cancelled: ["cancelled"] };
+  const passiveStatuses = ["substitute", "rejected", "cancelled"];
+  const tabCount = (tab) => passiveStatuses.some((status) => tabStatuses[tab.key].includes(status))
+    ? countUnseenWorkflowRecords(s.rx, authUserId, tabStatuses[tab.key])
+    : s.rx.filter((request) => tabStatuses[tab.key].includes(request.status)).length;
+  useEffect(() => {
+    if (sec !== "incoming") return;
+    const statuses = tabStatuses[incomingTab];
+    if (passiveStatuses.some((status) => statuses.includes(status))
+      && markWorkflowRecordsSeen(s.rx, authUserId, statuses)) {
+      setBadgeVersion((version) => version + 1);
+    }
+  }, [authUserId, incomingTab, s.rx, sec]);
   const low = s.stock.filter((x) => x.qty < 10);
   const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub((current) => ({ ...current, [r.id]: "" })); };
   const updatePrescription = (r, status) => {
@@ -91,7 +107,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
     <>
       {sec === "home" && (<>
         <DashboardHero icon="pill">{sentence(waiting.length, "prescription is waiting.", "prescriptions are waiting.", "Nothing is waiting.")}</DashboardHero>
-        <Tasks list={waiting.map((r) => ({ k: r.id, kind: "rx", t: r.patient, d: r.items.length ? r.items.map((i) => i.drug).join(", ") : "Handwritten prescription attached", a: "Open", f: () => setSec("incoming") }))} />
+        <Tasks list={waiting.map((r) => ({ k: r.id, kind: "rx", t: r.patient, d: r.items.length ? r.items.map((i) => i.drug).join(", ") : "Handwritten prescription attached", a: "Open", f: () => { setIncomingTab(r.status === "substitute" ? "review" : "new"); setSec("incoming"); } }))} />
         <Metrics items={[
           { value: s.rx.filter((r) => r.status === "accepted").length, label: "Ready to prepare", detail: "Accepted prescriptions", icon: "pill" },
           { value: s.rx.filter((r) => r.status === "processing").length, label: "In progress", detail: "Being prepared", icon: "flask" },
@@ -118,7 +134,7 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
             { key: "declined", label: "Declined", short: "Declined", status: "rejected" },
             { key: "cancelled", label: "Cancelled", short: "Cancelled", status: "cancelled" },
           ].map((tab) => {
-            const count = s.rx.filter((request) => request.status === tab.status).length;
+            const count = tabCount(tab);
             return <button type="button" role="tab" aria-selected={incomingTab === tab.key} key={tab.key} onClick={() => setIncomingTab(tab.key)}>
               <span className="workflow-tab-label">{tab.label}</span><span className="workflow-tab-short">{tab.short}</span>{count > 0 && <span className="workflow-tab-count">{count > 99 ? "99+" : count}</span>}
             </button>;

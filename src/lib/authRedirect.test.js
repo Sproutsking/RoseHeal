@@ -22,6 +22,7 @@ test("maps each account role to its portal callback route", () => {
   assert.equal(authReturnPathForRole("lab"), "/partners?role=lab");
   assert.equal(authReturnPathForRole("pharmacy"), "/partners?role=pharmacy");
   assert.equal(authReturnPathForRole("admin"), "/admin");
+  assert.throws(() => authReturnPathForRole("unknown"), /Cannot determine/);
 });
 
 test("restores a root auth callback to the remembered portal and preserves its token fragment", () => {

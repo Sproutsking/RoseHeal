@@ -24,6 +24,13 @@ async function hashSecret(secret: string) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function portalRedirectPath(role: string) {
+  if (role === "doctor") return "/doctors";
+  if (role === "lab" || role === "pharmacy") return `/partners?role=${role}`;
+  if (role === "admin") return "/admin";
+  throw new Error("The approved portal is invalid.");
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
   if (!supabaseUrl || !serviceRoleKey || !appUrl) {
@@ -78,7 +85,7 @@ Deno.serve(async (request) => {
     const { data: generated, error: linkError } = await admin.auth.admin.generateLink({
       type: "magiclink",
       email: account.user.email,
-      options: { redirectTo: appUrl },
+      options: { redirectTo: new URL(portalRedirectPath(claim.portal_role), allowedOrigin).toString() },
     });
     if (linkError) throw linkError;
     const tokenHash = generated.properties?.hashed_token;

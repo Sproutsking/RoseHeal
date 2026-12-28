@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { authReturnPathForRole } from "../lib/authRedirect.js";
 import { createQrSecret, getDeviceName, hashQrSecret } from "../lib/qrSignIn.js";
 import { Icon } from "./ui.jsx";
 
@@ -151,8 +152,10 @@ export default function QrSignInModal({ client, role, onClose }) {
           } catch (storageError) {
             console.error("Could not save this linked-device marker:", storageError);
           }
+          sessionStorage.setItem("carelink.requested_role", role);
           setStatus("complete");
           pairingRef.current = null;
+          window.location.assign(authReturnPathForRole(role));
           return;
         }
         if (active) setStatus("expired");

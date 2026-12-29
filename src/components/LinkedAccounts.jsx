@@ -102,7 +102,7 @@ export default function LinkedAccounts({ client, authUserId }) {
     return () => {
       active = false;
       controls?.stop();
-      reader?.reset();
+      if (typeof reader?.reset === "function") reader.reset();
     };
   }, [cameraOpen, client]);
 

@@ -37,18 +37,19 @@ Deno.serve(async (request) => {
     return json({ error: "QR sign-in is not configured for this workspace." }, 500, null);
   }
 
-  let allowedOrigin: string;
+  let canonicalOrigin: string;
   try {
-    allowedOrigin = new URL(appUrl).origin;
+    canonicalOrigin = new URL(appUrl).origin;
   } catch {
     return json({ error: "QR sign-in has an invalid app URL configuration." }, 500, null);
   }
+  const allowedOrigins = new Set([canonicalOrigin, "https://roseheal.vercel.app"]);
   if (request.method === "OPTIONS") {
-    if (origin && allowedOrigin !== origin) return json({ error: "This app origin is not allowed." }, 403, null);
+    if (origin && !allowedOrigins.has(origin)) return json({ error: "This app origin is not allowed." }, 403, null);
     return json({}, 204, origin);
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, origin);
-  if (origin !== allowedOrigin) return json({ error: "This app origin is not allowed." }, 403, null);
+  if (!origin || !allowedOrigins.has(origin)) return json({ error: "This app origin is not allowed." }, 403, null);
 
   let payload: { pairing_id?: unknown; poll_secret?: unknown };
   try {
@@ -85,7 +86,7 @@ Deno.serve(async (request) => {
     const { data: generated, error: linkError } = await admin.auth.admin.generateLink({
       type: "magiclink",
       email: account.user.email,
-      options: { redirectTo: new URL(portalRedirectPath(claim.portal_role), allowedOrigin).toString() },
+      options: { redirectTo: new URL(portalRedirectPath(claim.portal_role), canonicalOrigin).toString() },
     });
     if (linkError) throw linkError;
     const tokenHash = generated.properties?.hashed_token;

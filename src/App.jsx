@@ -260,6 +260,7 @@ export default function App() {
   const [sessionUser, setSessionUser] = useState(cachedAuth?.user || null);
   const [profile, setProfile] = useState(cachedProfile);
   const [adminContext, setAdminContext] = useState(cachedAdminContext);
+  const [liveAccountReady, setLiveAccountReady] = useState(false);
   const [wrongPortal, setWrongPortal] = useState(null);
   const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
   const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
@@ -411,9 +412,11 @@ export default function App() {
       setWorkspaceError("");
       setAccountCheckError(false);
       setLoading(false);
+      setLiveAccountReady(true);
       return;
     }
 
+    setLiveAccountReady(false);
     const existingSession = sessionUserRef.current?.id === authUser.id;
     if (!existingSession) {
       workspaceRequestRef.current += 1;
@@ -562,6 +565,7 @@ export default function App() {
       setStep("role");
     } finally {
       setLoading(false);
+      setLiveAccountReady(true);
     }
   }, [client, currentPath, doctorReferralCode, isAdminRoute, isDoctorEntry, role]);
 
@@ -1034,10 +1038,12 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (clientLoading && cachedProfile && cachedWorkspace && cacheReadDone) {
+  if (cachedProfile && cachedWorkspace && cacheReadDone
+    && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
   }
-  if (clientLoading && cachedAdminContext && cacheReadDone) {
+  if (cachedAdminContext && cacheReadDone
+    && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }
   if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;

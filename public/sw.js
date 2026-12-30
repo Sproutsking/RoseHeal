@@ -1,6 +1,6 @@
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open("roseheal-app-v3").then((cache) => cache.addAll([
+    caches.open("roseheal-app-v4").then((cache) => cache.addAll([
       "/",
       "/doctor.webmanifest",
       "/lab.webmanifest",
@@ -16,7 +16,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v3")
+      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v4")
         .map((key) => caches.delete(key)),
     )),
   );
@@ -29,15 +29,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open("roseheal-app-v3").then((cache) => cache.put("/", copy));
-        }
-        return response;
-      }).catch(async () => {
-        const cached = await caches.match("/");
-        return cached || Response.error();
+      caches.match("/").then(async (cached) => {
+        const update = fetch(event.request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open("roseheal-app-v4").then((cache) => cache.put("/", copy));
+          }
+          return response;
+        }).catch(() => cached);
+        return cached || update;
       }),
     );
     return;
@@ -47,7 +47,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open("roseheal-app-v3").then((cache) => cache.put(event.request, copy));
+          caches.open("roseheal-app-v4").then((cache) => cache.put(event.request, copy));
         }
         return response;
       })),

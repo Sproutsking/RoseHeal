@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { createWorkflowReference, serializeWorkflowMessage } from "./data/workflowMessages.js";
 import { Profile, Shell } from "./components/Shell.jsx";
@@ -12,9 +12,11 @@ import {
   readCachedAuthSession,
   readCachedProfile,
   readCachedWorkspace,
+  readCoreSectionCache,
   writeCachedAdminContext,
   writeCachedProfile,
   writeCachedWorkspace,
+  writeCoreSectionCache,
 } from "./lib/workspaceCache.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
@@ -45,10 +47,17 @@ function loadCoreSectionCached(client, identity, sec, onPartial) {
     const listeners = coreSectionListeners.get(key) || new Set();
     listeners.add(onPartial);
     coreSectionListeners.set(key, listeners);
-    if (promise) promise.then(
-      () => listeners.delete(onPartial),
-      () => listeners.delete(onPartial),
-    );
+    if (promise) promise.then((core) => {
+      onPartial({
+        conversations: core.conversations,
+        orders: core.orders,
+        rx: core.rx,
+        patients: core.patients,
+        stock: core.stock,
+        catalogue: core.catalogue,
+      });
+      listeners.delete(onPartial);
+    }, () => listeners.delete(onPartial));
   }
   if (!promise) {
     promise = import("./data/workspace.js").then(({ loadCoreSection }) => loadCoreSection(
@@ -58,6 +67,7 @@ function loadCoreSectionCached(client, identity, sec, onPartial) {
       identity.organization_id,
       sec,
       (partial) => {
+        writeCoreSectionCache(identity.userId, identity.role, sec, partial);
         coreSectionListeners.get(key)?.forEach((listener) => listener(partial));
       },
     ));
@@ -323,7 +333,12 @@ export default function App() {
   const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
   const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
   const [partnerAccessRequestBusy, setPartnerAccessRequestBusy] = useState(false);
-  const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
+  const [workspace, setWorkspace] = useState(() => {
+    const cachedCore = cachedAuth?.user?.id && role
+      ? readCoreSectionCache(cachedAuth.user.id, role, "home")
+      : null;
+    return cachedCore ? { ...EMPTY_WORKSPACE, ...cachedCore } : EMPTY_WORKSPACE;
+  });
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
@@ -366,6 +381,12 @@ export default function App() {
 
   useEffect(() => { secRef.current = sec; }, [sec]);
 
+  useLayoutEffect(() => {
+    if (!cachedAuth?.user?.id || !role) return;
+    const cachedCore = readCoreSectionCache(cachedAuth.user.id, role, sec);
+    if (cachedCore) setWorkspace((current) => ({ ...current, ...cachedCore }));
+  }, [cachedAuth, role, sec]);
+
   useEffect(() => {
     setLiveWorkspaceReady(false);
   }, [currentWorkspaceKey]);
@@ -376,6 +397,8 @@ export default function App() {
       : workspaceIdentity.role === "lab" ? ["home", "tests", "msgs"]
         : workspaceIdentity.role === "pharmacy" ? ["home", "stock", "msgs"] : [];
     sections.forEach((section) => {
+      const cachedCore = readCoreSectionCache(workspaceIdentity.userId, workspaceIdentity.role, section);
+      if (cachedCore) setWorkspace((current) => ({ ...current, ...cachedCore }));
       loadCoreSectionCached(client, workspaceIdentity, section).catch((caught) => {
         console.error("Could not prefetch core workspace section:", caught);
       });

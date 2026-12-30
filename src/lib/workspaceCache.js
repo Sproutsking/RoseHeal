@@ -2,6 +2,7 @@ const DB_NAME = "roseheal-workspace-cache";
 const STORE_NAME = "workspaces";
 const KEY_NAME = "roseheal.cache-key";
 const AUTH_KEY = "carelink-auth";
+const CORE_CACHE_PREFIX = "roseheal.core-cache.";
 
 function base64ToBytes(value) {
   return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
@@ -60,6 +61,58 @@ export function readCachedProfile(userId, role) {
     return JSON.parse(localStorage.getItem(`roseheal.profile-cache.${userId}.${role}`) || "null");
   } catch {
     return null;
+  }
+}
+
+export function getCoreSectionGroup(role, sec) {
+    if (role === "doctor") {
+      if (["home", "cases", "rx", "patients"].includes(sec)) return "doctor-core";
+      if (sec === "msgs") return "msgs";
+      return "other";
+    }
+    if (role === "lab") {
+      if (["home", "queue", "verify", "results"].includes(sec)) return "lab-orders";
+      if (sec === "tests") return "lab-tests";
+      if (sec === "msgs") return "msgs";
+      return "other";
+    }
+    if (role === "pharmacy") {
+      if (["home", "incoming", "done"].includes(sec)) return "pharmacy-rx";
+      if (sec === "stock") return "stock";
+      if (sec === "msgs") return "msgs";
+      return "other";
+    }
+    return "other";
+}
+
+export function readCoreSectionCache(userId, role, sec) {
+    try {
+      const group = getCoreSectionGroup(role, sec);
+      return JSON.parse(localStorage.getItem(`${CORE_CACHE_PREFIX}${userId}.${role}.${group}`) || "null");
+    } catch {
+      return null;
+    }
+}
+
+export function writeCoreSectionCache(userId, role, sec, partial) {
+    try {
+      const group = getCoreSectionGroup(role, sec);
+      const key = `${CORE_CACHE_PREFIX}${userId}.${role}.${group}`;
+      const current = JSON.parse(localStorage.getItem(key) || "{}");
+      localStorage.setItem(key, JSON.stringify({ ...current, ...partial }));
+    } catch (error) {
+      console.warn("Could not cache this RoseHeal core workspace section:", error);
+    }
+}
+
+export function clearCoreSectionCache(userId, role) {
+    try {
+      const prefix = `${CORE_CACHE_PREFIX}${userId}.${role}.`;
+      Object.keys(localStorage).forEach((key) => {
+        if (key.startsWith(prefix)) localStorage.removeItem(key);
+      });
+    } catch (error) {
+      console.warn("Could not clear this RoseHeal core workspace cache:", error);
   }
 }
 

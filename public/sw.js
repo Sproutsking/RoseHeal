@@ -1,14 +1,28 @@
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open("roseheal-app-v1").then((cache) => cache.addAll([
-      "/",
-      "/doctor.webmanifest",
-      "/lab.webmanifest",
-      "/pharmacy.webmanifest",
-      "/admin.webmanifest",
-      "/roseheal-icon-192.png",
-      "/roseheal-icon-512.png",
-    ])),
+    caches.open("roseheal-app-v5").then(async (cache) => {
+      await cache.addAll([
+        "/",
+        "/doctor.webmanifest",
+        "/lab.webmanifest",
+        "/pharmacy.webmanifest",
+        "/admin.webmanifest",
+        "/roseheal-icon-192.png",
+        "/roseheal-icon-512.png",
+      ]);
+      const htmlResponse = await fetch("/", { cache: "reload" });
+      const html = await htmlResponse.text();
+      const assetPaths = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)]
+        .map((match) => match[1]);
+      const mainScript = assetPaths.find((path) => path.includes("/index-"));
+      if (mainScript) {
+        const mainResponse = await fetch(mainScript, { cache: "reload" });
+        const mainSource = await mainResponse.text();
+        assetPaths.push(...[...mainSource.matchAll(/\/assets\/[A-Za-z0-9_-]+\.js/g)]
+          .map((match) => match[0]));
+      }
+      await cache.addAll([...new Set(assetPaths)]);
+    }),
   );
   self.skipWaiting();
 });
@@ -16,7 +30,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v1")
+      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v5")
         .map((key) => caches.delete(key)),
     )),
   );
@@ -29,15 +43,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open("roseheal-app-v1").then((cache) => cache.put("/", copy));
-        }
-        return response;
-      }).catch(async () => {
-        const cached = await caches.match("/");
-        return cached || Response.error();
+      caches.match("/").then(async (cached) => {
+        const update = fetch(event.request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open("roseheal-app-v5").then((cache) => cache.put("/", copy));
+          }
+          return response;
+        }).catch(() => cached);
+        return cached || update;
       }),
     );
     return;
@@ -47,7 +61,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open("roseheal-app-v1").then((cache) => cache.put(event.request, copy));
+          caches.open("roseheal-app-v5").then((cache) => cache.put(event.request, copy));
         }
         return response;
       })),

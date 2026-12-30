@@ -114,10 +114,6 @@ function AppChunkError({ theme }) {
   );
 }
 
-function OpaqueShell() {
-  return <div aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#000" }} />;
-}
-
 function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
   const name = profile?.display_name || "RoseHeal user";
   const items = role === "doctor"
@@ -1081,8 +1077,8 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <OpaqueShell />;
-  if (loading && sessionUser) return <OpaqueShell />;
+  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
+  if (loading && sessionUser) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
@@ -1129,7 +1125,6 @@ export default function App() {
     profile.verification_status === "active"
     || (profile.role === "doctor" && profile.verification_status === "pending")
   )) {
-    if (workspaceLoading && !cachedFallbackReleased) return <OpaqueShell />;
     const Screen = SCREENS[profile.role];
     const user = {
       name: profile.display_name || sessionUser.email || "RoseHeal user",
@@ -1144,7 +1139,7 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
-          <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
+          {workspaceLoading ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
             <Suspense fallback={<WorkspaceLoading />}>
               {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
               {sec === "wallet"
@@ -1155,7 +1150,7 @@ export default function App() {
                     ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
                     : <Screen sec={sec} s={workspace} dispatch={dispatch} client={client} user={user} authUserId={sessionUser.id} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
             </Suspense>
-          </AppChunkBoundary>
+          </AppChunkBoundary>}
         </Shell>
         <NetworkStatusBanner offline={networkOffline} />
         <FeedbackDialog feedback={feedback} onClose={() => setFeedback(null)} />

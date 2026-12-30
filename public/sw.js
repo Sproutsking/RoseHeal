@@ -1,6 +1,6 @@
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open("roseheal-app-v2").then((cache) => cache.addAll([
+    caches.open("roseheal-app-v3").then((cache) => cache.addAll([
       "/",
       "/doctor.webmanifest",
       "/lab.webmanifest",
@@ -16,7 +16,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v2")
+      keys.filter((key) => key.startsWith("roseheal-app-") && key !== "roseheal-app-v3")
         .map((key) => caches.delete(key)),
     )),
   );
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
       fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open("roseheal-app-v2").then((cache) => cache.put("/", copy));
+          caches.open("roseheal-app-v3").then((cache) => cache.put("/", copy));
         }
         return response;
       }).catch(async () => {
@@ -47,7 +47,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open("roseheal-app-v2").then((cache) => cache.put(event.request, copy));
+          caches.open("roseheal-app-v3").then((cache) => cache.put(event.request, copy));
         }
         return response;
       })),

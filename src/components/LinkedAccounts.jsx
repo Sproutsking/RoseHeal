@@ -26,8 +26,8 @@ export default function LinkedAccounts({ client, authUserId }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadDevices = async () => {
-    setLoading(true);
+  const loadDevices = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const { data, error: listError } = await client.rpc("list_my_linked_devices");
       if (listError) throw listError;
@@ -36,7 +36,7 @@ export default function LinkedAccounts({ client, authUserId }) {
     } catch (caught) {
       setError(caught.message || "Could not load linked devices.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -109,10 +109,10 @@ export default function LinkedAccounts({ client, authUserId }) {
   useEffect(() => {
     let active = true;
     const refreshOnVisibility = () => {
-      if (document.visibilityState === "visible") void loadDevices();
+      if (document.visibilityState === "visible") void loadDevices(true);
     };
     const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadDevices();
+      if (document.visibilityState === "visible") void loadDevices(true);
     }, 10000);
     window.addEventListener("focus", refreshOnVisibility);
     document.addEventListener("visibilitychange", refreshOnVisibility);
@@ -122,7 +122,7 @@ export default function LinkedAccounts({ client, authUserId }) {
         schema: "public",
         table: "account_linked_devices",
         filter: `user_id=eq.${authUserId}`,
-      }, () => { void loadDevices(); })
+      }, () => { void loadDevices(true); })
       .subscribe((status) => {
         if (!active) return;
         if (status === "SUBSCRIBED") {

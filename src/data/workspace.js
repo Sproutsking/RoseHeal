@@ -2,6 +2,46 @@ const fail = (error) => {
   if (error) throw error;
 };
 
+const signedUrlCache = new WeakMap();
+const SIGNED_URL_CACHE_MS = 50 * 60 * 1000;
+
+async function getSignedUrls(client, bucket, paths) {
+  const now = Date.now();
+  const signedUrls = new Map();
+  const missing = [];
+  let clientCache = signedUrlCache.get(client);
+  if (!clientCache) {
+    clientCache = new Map();
+    signedUrlCache.set(client, clientCache);
+  }
+  for (const path of paths) {
+    const key = `${bucket}:${path}`;
+    const cached = clientCache.get(key);
+    if (cached && cached.expiresAt > now) signedUrls.set(path, cached.url);
+    else missing.push(path);
+  }
+  const batches = [];
+  for (let offset = 0; offset < missing.length; offset += 100) {
+    batches.push(missing.slice(offset, offset + 100));
+  }
+  const results = await Promise.all(batches.map(async (batch) => {
+    const { data, error } = await client.storage.from(bucket).createSignedUrls(batch, 3600);
+    return { batch, data, error };
+  }));
+  for (const { batch, data, error } of results) {
+    if (error) continue;
+    for (const item of data || []) {
+      if (!item.path || item.error || !item.signedUrl) continue;
+      signedUrls.set(item.path, item.signedUrl);
+      clientCache.set(`${bucket}:${item.path}`, {
+        url: item.signedUrl,
+        expiresAt: now + SIGNED_URL_CACHE_MS,
+      });
+    }
+  }
+  return signedUrls;
+}
+
 async function getActivePartnerOrganization(client, role) {
   const partner = role === "lab"
     ? { slug: "fastgate-gwarinpa", unavailable: "No active laboratory is available right now. Contact a RoseHeal administrator." }
@@ -52,23 +92,11 @@ const isMissingPatientRecordSchema = (error) => (
 
 export async function mapAttachments(client, records = [], bucket = "care-files") {
   const objectPaths = [...new Set(records.map((record) => record.object_path).filter(Boolean))];
-  const signedUrls = new Map();
   const unavailablePaths = new Set();
-  for (let offset = 0; offset < objectPaths.length; offset += 100) {
-    const paths = objectPaths.slice(offset, offset + 100);
-    const { data, error } = await client.storage.from(bucket).createSignedUrls(paths, 3600);
-    if (error) {
-      paths.forEach((path) => unavailablePaths.add(path));
-      continue;
-    }
-    for (const item of data || []) {
-      if (item.error || !item.signedUrl) {
-        if (item.path) unavailablePaths.add(item.path);
-        continue;
-      }
-      if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
-    }
-  }
+  const signedUrls = await getSignedUrls(client, bucket, objectPaths);
+  objectPaths.forEach((path) => {
+    if (!signedUrls.has(path)) unavailablePaths.add(path);
+  });
   return records.map((record) => ({
     id: record.id,
     name: record.name,
@@ -83,23 +111,11 @@ export async function mapAttachments(client, records = [], bucket = "care-files"
 
 async function mapPatientAvatars(client, patients) {
   const paths = [...new Set(patients.map((patient) => patient.avatarPath).filter(Boolean))];
-  const signedUrls = new Map();
   const unavailablePaths = new Set();
-  for (let offset = 0; offset < paths.length; offset += 100) {
-    const batch = paths.slice(offset, offset + 100);
-    const { data, error } = await client.storage.from("patient-avatars").createSignedUrls(batch, 3600);
-    if (error) {
-      batch.forEach((path) => unavailablePaths.add(path));
-      continue;
-    }
-    for (const item of data || []) {
-      if (item.error || !item.signedUrl) {
-        if (item.path) unavailablePaths.add(item.path);
-        continue;
-      }
-      if (item.path && item.signedUrl) signedUrls.set(item.path, item.signedUrl);
-    }
-  }
+  const signedUrls = await getSignedUrls(client, "patient-avatars", paths);
+  paths.forEach((path) => {
+    if (!signedUrls.has(path)) unavailablePaths.add(path);
+  });
   return patients.map((patient) => ({
     ...patient,
     avatarUrl: patient.avatarPath ? signedUrls.get(patient.avatarPath) : "",

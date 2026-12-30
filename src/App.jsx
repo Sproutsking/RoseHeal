@@ -1,6 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
-import { loadWorkspace, persistAction, workflowCommentQuote } from "./data/workspace.js";
 import { createWorkflowReference, serializeWorkflowMessage } from "./data/workflowMessages.js";
 import { Profile, Shell } from "./components/Shell.jsx";
 import { authReturnPathForRole, clearAuthReturnPath, rememberAuthReturnPath } from "./lib/authRedirect.js";
@@ -212,6 +211,7 @@ export default function App() {
   const accountWorkspaceKeyRef = useRef(null);
   const lastForegroundRefreshRef = useRef(0);
   const sessionUserRef = useRef(null);
+  const assuranceLevelRef = useRef({ level: null, expiresAt: 0 });
   const feedbackTimerRef = useRef(null);
   const workspaceUserId = sessionUser?.id;
   const workspaceRole = profile?.role;
@@ -447,6 +447,7 @@ export default function App() {
       } else if (profileRequiresAuthenticator(currentProfile)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
+        assuranceLevelRef.current = { level: assurance.currentLevel, expiresAt: Date.now() + 30000 };
         setStep(assurance.currentLevel === "aal2" ? "account" : "mfa");
       } else {
         setStep("account");
@@ -525,18 +526,23 @@ export default function App() {
     const workspaceAlreadyLoaded = loadedWorkspaceKeyRef.current === currentWorkspaceKey;
     if (showLoading && !workspaceAlreadyLoaded) setWorkspaceLoading(true);
     try {
-      if (profileRequiresAuthenticator(workspaceIdentity)) {
+      const cachedAssurance = assuranceLevelRef.current;
+      if (profileRequiresAuthenticator(workspaceIdentity)
+        && (cachedAssurance.expiresAt <= Date.now() || !cachedAssurance.level)) {
         const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
         if (assuranceError) throw assuranceError;
-        if (assurance.currentLevel !== "aal2") {
-          if (requestId === workspaceRequestRef.current) {
-            setWorkspace(EMPTY_WORKSPACE);
-            setWorkspaceLoading(false);
-            setStep("mfa");
-          }
-          return;
-        }
+        assuranceLevelRef.current = { level: assurance.currentLevel, expiresAt: Date.now() + 30000 };
       }
+      if (profileRequiresAuthenticator(workspaceIdentity)
+        && assuranceLevelRef.current.level !== "aal2") {
+        if (requestId === workspaceRequestRef.current) {
+          setWorkspace(EMPTY_WORKSPACE);
+          setWorkspaceLoading(false);
+          setStep("mfa");
+        }
+        return;
+      }
+      const { loadWorkspace } = await import("./data/workspace.js");
       const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);
@@ -834,6 +840,7 @@ export default function App() {
     setFeedback(null);
     window.clearTimeout(feedbackTimerRef.current);
     try {
+      const { persistAction, workflowCommentQuote } = await import("./data/workspace.js");
       const result = await persistAction(client, action, {
         role: profile.role,
         userId: sessionUser.id,

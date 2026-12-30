@@ -321,6 +321,11 @@ export default function App() {
         workspaceIdentity.userId,
         workspaceIdentity.organization_id,
         sec,
+        (partial) => {
+          if (!active || requestId !== coreRequestRef.current) return;
+          setWorkspace((current) => ({ ...current, ...partial }));
+          setWorkspaceLoading(false);
+        },
       ))
       .then((core) => {
         if (!active || requestId !== coreRequestRef.current) return;
@@ -706,7 +711,19 @@ export default function App() {
         return;
       }
       const { loadCoreSection, loadWorkspace } = await import("./data/workspace.js");
-      const corePromise = loadCoreSection(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id, secRef.current)
+      const corePromise = loadCoreSection(
+        client,
+        workspaceIdentity.role,
+        workspaceIdentity.userId,
+        workspaceIdentity.organization_id,
+        secRef.current,
+        (partial) => {
+          if (requestId === workspaceRequestRef.current) {
+            setWorkspace((current) => ({ ...current, ...partial }));
+            setWorkspaceLoading(false);
+          }
+        },
+      )
         .then((core) => {
           if (requestId === workspaceRequestRef.current) {
             setWorkspace((current) => ({

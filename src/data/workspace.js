@@ -315,7 +315,7 @@ function mapConversations(rows, role, userId, organizationId) {
   });
 }
 
-export async function loadCoreSection(client, role, userId, organizationId, sec) {
+export async function loadCoreSection(client, role, userId, organizationId, sec, onPartial) {
   const conversations = sec === "msgs"
     ? queryConversations(client, role, userId, organizationId, true)
     : Promise.resolve({ data: [], error: null });
@@ -333,28 +333,58 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
         .order("created_at", { ascending: false }),
     ])
     : Promise.resolve(null);
-  const doctorCore = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
-    ? Promise.all([
-      client.from("cases")
+  const doctorCases = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
+    ? client.from("cases")
         .select("id, patient_name, patient_age, clinical_notes, urgent, doctor_patient_id, lab_requests(id,request_code,tests,status,created_at,cancellation_reason,cancelled_at)")
-        .order("created_at", { ascending: false }),
-      client.from("prescriptions")
+        .order("created_at", { ascending: false })
+    : Promise.resolve({ data: [], error: null });
+  const doctorRx = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
+    ? client.from("prescriptions")
         .select("id,doctor_patient_id,case_id,status,interim,note,cancellation_reason,cancelled_at,created_at,prescription_items(drug,instructions)")
         .eq("doctor_id", userId)
-        .order("created_at", { ascending: false }),
-      client.from("doctor_patients")
+        .order("created_at", { ascending: false })
+    : Promise.resolve({ data: [], error: null });
+  const doctorPatients = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
+    ? client.from("doctor_patients")
         .select("id,display_name,patient_age,location,phone,sex,avatar_style,avatar_path,created_at,updated_at,patient_identities(patient_code)")
-        .order("updated_at", { ascending: false }),
-    ])
-    : Promise.resolve(null);
+        .order("updated_at", { ascending: false })
+    : Promise.resolve({ data: [], error: null });
   const stock = role === "pharmacy" && sec === "stock"
     ? client.from("pharmacy_stock").select("id,drug,quantity,strength,price_ngn,active").eq("organization_id", organizationId).order("drug").order("strength")
     : Promise.resolve({ data: [], error: null });
   const catalogue = role === "lab" && sec === "tests"
     ? client.from("lab_catalogue").select("id,test_name,price_ngn,turnaround_hours").eq("organization_id", organizationId).order("test_name")
     : Promise.resolve({ data: [], error: null });
-  const [conversationResult, labResult, pharmacyResult, doctorResult, stockResult, catalogueResult] = await Promise.all([
-    conversations, labOrders, pharmacyRx, doctorCore, stock, catalogue,
+  const publish = (partial) => {
+    if (onPartial) onPartial(partial);
+  };
+  conversations.then((result) => {
+    if (!result.error) publish({ conversations: mapConversations(result.data, role, userId, organizationId) });
+  });
+  labOrders.then((result) => {
+    if (!result.error) publish({ orders: mapLabOrders(result.data) });
+  });
+  pharmacyRx?.then((result) => {
+    if (result?.[0]?.error || result?.[1]?.error) return;
+    publish({ rx: mapPharmacyRx(result) });
+  });
+  doctorCases.then((result) => {
+    if (!result.error) publish({ orders: mapDoctorOrders(result.data) });
+  });
+  doctorRx.then((result) => {
+    if (!result.error) publish({ rx: mapDoctorRx(result.data, doctorPatients) });
+  });
+  doctorPatients.then((result) => {
+    if (!result.error) publish({ patients: mapDoctorPatients(result.data) });
+  });
+  stock.then((result) => {
+    if (!result.error) publish({ stock: mapStock(result.data) });
+  });
+  catalogue.then((result) => {
+    if (!result.error) publish({ catalogue: mapCatalogue(result.data) });
+  });
+  const [conversationResult, labResult, pharmacyResult, doctorCaseResult, doctorRxResult, doctorPatientResult, stockResult, catalogueResult] = await Promise.all([
+    conversations, labOrders, pharmacyRx, doctorCases, doctorRx, doctorPatients, stock, catalogue,
   ]);
   fail(conversationResult.error);
   fail(labResult.error);
@@ -364,9 +394,9 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
     fail(pharmacyResult[0].error);
     fail(pharmacyResult[1].error);
   }
-  if (doctorResult) {
-    doctorResult.forEach((result) => fail(result.error));
-  }
+  fail(doctorCaseResult.error);
+  fail(doctorRxResult.error);
+  fail(doctorPatientResult.error);
   const result = {
     conversations: mapConversations(conversationResult.data, role, userId, organizationId),
     orders: [],
@@ -381,7 +411,29 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
     })),
   };
   if (labResult.data) {
-    result.orders = (labResult.data || []).flatMap((item) => {
+    result.orders = mapLabOrders(labResult.data);
+  }
+  if (pharmacyResult) {
+    result.rx = mapPharmacyRx(pharmacyResult);
+  }
+  if (role === "doctor") {
+    const caseResult = doctorCaseResult;
+    const prescriptionResult = doctorRxResult;
+    const patientResult = doctorPatientResult;
+    const patientById = new Map((patientResult.data || []).map((patient) => [patient.id, {
+      displayName: patient.display_name,
+    }]));
+    const caseById = new Map((caseResult.data || []).map((item) => [item.id, item]));
+    result.orders = mapDoctorOrders(caseResult.data);
+    const orderByCase = new Map(result.orders.map((order) => [order.caseId, order.id]));
+    result.rx = mapDoctorRx(prescriptionResult.data, patientResult, caseById, orderByCase);
+    result.patients = mapDoctorPatients(patientResult.data);
+  }
+  return result;
+}
+
+function mapLabOrders(rows) {
+  return (rows || []).flatMap((item) => {
       const request = firstRelated(item.lab_requests);
       if (!request) return [];
       const secret = firstRelated(request.lab_request_secrets);
@@ -396,11 +448,12 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
         results: request.lab_results?.map((entry) => ({ t: entry.test_name, v: entry.value })) || null,
         timeline: [], attachmentRecords: [], at: shortTime(request.created_at),
       }];
-    });
-  }
-  if (pharmacyResult) {
-    const detailsById = new Map(pharmacyResult[0].data.map((item) => [item.prescription_id, item]));
-    result.rx = (pharmacyResult[1].data || []).flatMap((prescription) => {
+  });
+}
+
+function mapPharmacyRx(result) {
+  const detailsById = new Map(result[0].data.map((item) => [item.prescription_id, item]));
+  return (result[1].data || []).flatMap((prescription) => {
       const details = detailsById.get(prescription.id);
       if (!details) return [];
       return [{
@@ -411,15 +464,11 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
         cancelledAt: prescription.cancelled_at || null,
         timeline: [], chat: [], attachmentRecords: [],
       }];
-    });
-  }
-  if (doctorResult) {
-    const [caseResult, prescriptionResult, patientResult] = doctorResult;
-    const patientById = new Map((patientResult.data || []).map((patient) => [patient.id, {
-      displayName: patient.display_name,
-    }]));
-    const caseById = new Map((caseResult.data || []).map((item) => [item.id, item]));
-    result.orders = (caseResult.data || []).flatMap((item) => {
+  });
+}
+
+function mapDoctorOrders(rows) {
+  return (rows || []).flatMap((item) => {
       const request = firstRelated(item.lab_requests);
       if (!request) return [];
       return [{
@@ -429,9 +478,14 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
         status: request.status, cancellationReason: request.cancellation_reason || "",
         cancelledAt: request.cancelled_at || null, timeline: [], attachmentRecords: [],
       }];
-    });
-    const orderByCase = new Map(result.orders.map((order) => [order.caseId, order.id]));
-    result.rx = (prescriptionResult.data || []).map((prescription) => ({
+  });
+}
+
+function mapDoctorRx(rows, patientResult, caseById = new Map(), orderByCase = new Map()) {
+  const patientById = new Map((patientResult?.data || []).map((patient) => [patient.id, {
+    displayName: patient.display_name,
+  }]));
+  return (rows || []).map((prescription) => ({
       id: prescription.id,
       orderId: orderByCase.get(prescription.case_id) || null,
       patientId: prescription.doctor_patient_id,
@@ -444,17 +498,31 @@ export async function loadCoreSection(client, role, userId, organizationId, sec)
       cancellationReason: prescription.cancellation_reason || "",
       cancelledAt: prescription.cancelled_at || null,
       timeline: [], chat: [], attachmentRecords: [],
-    }));
-    result.patients = (patientResult.data || []).map((patient) => ({
+  }));
+}
+
+function mapDoctorPatients(rows) {
+  return (rows || []).map((patient) => ({
       id: patient.id, displayName: patient.display_name,
       age: patient.patient_age == null ? "" : String(patient.patient_age),
       patientCode: patient.patient_identities?.patient_code || "",
       location: patient.location || "", avatarStyle: patient.avatar_style || "initials",
       avatarPath: patient.avatar_path || null, phone: patient.phone || "", sex: patient.sex || "",
       createdAt: patient.created_at, updatedAt: patient.updated_at,
-    }));
-  }
-  return result;
+  }));
+}
+
+function mapStock(rows) {
+  return (rows || []).map((item) => ({
+    id: item.id, drug: item.drug, qty: item.quantity, strength: item.strength || "",
+    price: item.price_ngn || 0, active: item.active !== false,
+  }));
+}
+
+function mapCatalogue(rows) {
+  return (rows || []).map((item) => ({
+    id: item.id, test: item.test_name, price: item.price_ngn, hrs: item.turnaround_hours,
+  }));
 }
 
 export async function loadWorkspace(client, role, userId, organizationId) {

@@ -329,6 +329,8 @@ export default function App() {
     const fallbackTimer = window.setTimeout(() => {
       setCachedFallbackReleased(true);
       setLiveAccountReady(true);
+      setWorkspaceLoading(false);
+      setWorkspace(EMPTY_WORKSPACE);
       setLoading(false);
     }, LIVE_LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(fallbackTimer);
@@ -612,6 +614,8 @@ export default function App() {
     let active = true;
     const accountTimeout = window.setTimeout(() => {
       setLiveAccountReady(true);
+      setWorkspaceLoading(false);
+      setWorkspace(EMPTY_WORKSPACE);
       setLoading(false);
       setCachedFallbackReleased(true);
     }, LIVE_LOAD_TIMEOUT_MS);
@@ -1125,7 +1129,7 @@ export default function App() {
     profile.verification_status === "active"
     || (profile.role === "doctor" && profile.verification_status === "pending")
   )) {
-    if (workspaceLoading) return <OpaqueShell />;
+    if (workspaceLoading && !cachedFallbackReleased) return <OpaqueShell />;
     const Screen = SCREENS[profile.role];
     const user = {
       name: profile.display_name || sessionUser.email || "RoseHeal user",

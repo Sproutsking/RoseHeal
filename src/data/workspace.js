@@ -269,6 +269,194 @@ function partialSaveError(error, recordName) {
   return partialError;
 }
 
+function queryConversations(client, role, userId, organizationId, core = false) {
+  const query = client.from("partner_conversations");
+  const messages = core
+    ? "partner_messages(id,sender_id,body,created_at,edited_at,attachments,limit=1,order=created_at.desc)"
+    : "partner_messages(id,sender_id,body,created_at,edited_at,attachments)";
+  if (role === "doctor") {
+    return query
+      .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), ${messages}`)
+      .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
+      .order("updated_at", { ascending: false });
+  }
+  return query
+    .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), ${messages}`)
+    .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
+    .order("updated_at", { ascending: false });
+}
+
+function mapConversations(rows, role, userId, organizationId) {
+  return (rows || []).map((conversation) => {
+    const organization = conversation.organization || {};
+    const counterpart = conversation.counterpart || {};
+    const isSupport = conversation.conversation_type === "support";
+    const isPartnerPair = conversation.conversation_type === "partner_partner";
+    const partnerRole = isSupport ? "support" : isPartnerPair
+      ? (organization.id === organizationId ? counterpart.role : organization.role)
+      : role === "doctor" ? organization.role : "doctor";
+    const partnerName = isSupport
+      ? "RoseHeal Support"
+      : isPartnerPair
+        ? (organization.id === organizationId ? counterpart.name : organization.name)
+        : role === "doctor"
+          ? organization.name
+          : conversation.profiles?.display_name || "Doctor";
+    return {
+      id: conversation.id,
+      patient: partnerName,
+      partnerName,
+      partnerRole,
+      partnerOrganizationId: role === "doctor" ? organization.id || null : null,
+      context: isSupport ? "RoseHeal support" : isPartnerPair ? `${partnerName} care team` : role === "doctor" ? `${organization.name} care team` : "Doctor care conversation",
+      dispatchType: "partner-chat",
+      chat: mapMessages(conversation.partner_messages, userId, role, partnerRole),
+    };
+  });
+}
+
+export async function loadCoreSection(client, role, userId, organizationId, sec) {
+  const conversations = sec === "msgs"
+    ? queryConversations(client, role, userId, organizationId, true)
+    : Promise.resolve({ data: [], error: null });
+  const labOrders = role === "lab" && ["home", "queue", "verify", "results"].includes(sec)
+    ? client.from("cases")
+      .select("id, patient_name, patient_age, clinical_notes, urgent, lab_requests(id,request_code,tests,status,created_at,lab_organization_id,cancellation_reason,cancelled_at,lab_results(test_name,value),lab_request_secrets(patient_code))")
+      .order("created_at", { ascending: false })
+    : Promise.resolve({ data: [], error: null });
+  const pharmacyRx = role === "pharmacy" && ["home", "incoming", "done"].includes(sec)
+    ? Promise.all([
+      client.rpc("pharmacy_workspace"),
+      client.from("prescriptions")
+        .select("id,pharmacy_organization_id,status,interim,note,cancellation_reason,cancelled_at,created_at,prescription_items(drug,instructions)")
+        .eq("pharmacy_organization_id", organizationId)
+        .order("created_at", { ascending: false }),
+    ])
+    : Promise.resolve(null);
+  const doctorCore = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
+    ? Promise.all([
+      client.from("cases")
+        .select("id, patient_name, patient_age, clinical_notes, urgent, doctor_patient_id, lab_requests(id,request_code,tests,status,created_at,cancellation_reason,cancelled_at)")
+        .order("created_at", { ascending: false }),
+      client.from("prescriptions")
+        .select("id,doctor_patient_id,case_id,status,interim,note,cancellation_reason,cancelled_at,created_at,prescription_items(drug,instructions)")
+        .eq("doctor_id", userId)
+        .order("created_at", { ascending: false }),
+      client.from("doctor_patients")
+        .select("id,display_name,patient_age,location,phone,sex,avatar_style,avatar_path,created_at,updated_at,patient_identities(patient_code)")
+        .order("updated_at", { ascending: false }),
+    ])
+    : Promise.resolve(null);
+  const stock = role === "pharmacy" && sec === "stock"
+    ? client.from("pharmacy_stock").select("id,drug,quantity,strength,price_ngn,active").eq("organization_id", organizationId).order("drug").order("strength")
+    : Promise.resolve({ data: [], error: null });
+  const catalogue = role === "lab" && sec === "tests"
+    ? client.from("lab_catalogue").select("id,test_name,price_ngn,turnaround_hours").eq("organization_id", organizationId).order("test_name")
+    : Promise.resolve({ data: [], error: null });
+  const [conversationResult, labResult, pharmacyResult, doctorResult, stockResult, catalogueResult] = await Promise.all([
+    conversations, labOrders, pharmacyRx, doctorCore, stock, catalogue,
+  ]);
+  fail(conversationResult.error);
+  fail(labResult.error);
+  fail(stockResult.error);
+  fail(catalogueResult.error);
+  if (pharmacyResult) {
+    fail(pharmacyResult[0].error);
+    fail(pharmacyResult[1].error);
+  }
+  if (doctorResult) {
+    doctorResult.forEach((result) => fail(result.error));
+  }
+  const result = {
+    conversations: mapConversations(conversationResult.data, role, userId, organizationId),
+    orders: [],
+    rx: [],
+    patients: [],
+    stock: (stockResult.data || []).map((item) => ({
+      id: item.id, drug: item.drug, qty: item.quantity, strength: item.strength || "",
+      price: item.price_ngn || 0, active: item.active !== false,
+    })),
+    catalogue: (catalogueResult.data || []).map((item) => ({
+      id: item.id, test: item.test_name, price: item.price_ngn, hrs: item.turnaround_hours,
+    })),
+  };
+  if (labResult.data) {
+    result.orders = (labResult.data || []).flatMap((item) => {
+      const request = firstRelated(item.lab_requests);
+      if (!request) return [];
+      const secret = firstRelated(request.lab_request_secrets);
+      return [{
+        id: request.id, caseId: item.id, patient: item.patient_name,
+        age: item.patient_age == null ? "" : String(item.patient_age),
+        patientCode: secret?.patient_code || "", orderCode: request.request_code,
+        createdAt: request.created_at, tests: request.tests, notes: item.clinical_notes,
+        urgent: item.urgent, status: request.status,
+        cancellationReason: request.cancellation_reason || "",
+        cancelledAt: request.cancelled_at || null,
+        results: request.lab_results?.map((entry) => ({ t: entry.test_name, v: entry.value })) || null,
+        timeline: [], attachmentRecords: [], at: shortTime(request.created_at),
+      }];
+    });
+  }
+  if (pharmacyResult) {
+    const detailsById = new Map(pharmacyResult[0].data.map((item) => [item.prescription_id, item]));
+    result.rx = (pharmacyResult[1].data || []).flatMap((prescription) => {
+      const details = detailsById.get(prescription.id);
+      if (!details) return [];
+      return [{
+        id: prescription.id, patient: details.patient_name,
+        items: prescription.prescription_items?.map((item) => ({ drug: item.drug, how: item.instructions })) || [],
+        interim: prescription.interim, status: prescription.status, note: prescription.note,
+        cancellationReason: prescription.cancellation_reason || "",
+        cancelledAt: prescription.cancelled_at || null,
+        timeline: [], chat: [], attachmentRecords: [],
+      }];
+    });
+  }
+  if (doctorResult) {
+    const [caseResult, prescriptionResult, patientResult] = doctorResult;
+    const patientById = new Map((patientResult.data || []).map((patient) => [patient.id, {
+      displayName: patient.display_name,
+    }]));
+    const caseById = new Map((caseResult.data || []).map((item) => [item.id, item]));
+    result.orders = (caseResult.data || []).flatMap((item) => {
+      const request = firstRelated(item.lab_requests);
+      if (!request) return [];
+      return [{
+        id: request.id, caseId: item.id, patientId: item.doctor_patient_id,
+        patient: item.patient_name, age: item.patient_age == null ? "" : String(item.patient_age),
+        createdAt: request.created_at, tests: request.tests, urgent: item.urgent,
+        status: request.status, cancellationReason: request.cancellation_reason || "",
+        cancelledAt: request.cancelled_at || null, timeline: [], attachmentRecords: [],
+      }];
+    });
+    const orderByCase = new Map(result.orders.map((order) => [order.caseId, order.id]));
+    result.rx = (prescriptionResult.data || []).map((prescription) => ({
+      id: prescription.id,
+      orderId: orderByCase.get(prescription.case_id) || null,
+      patientId: prescription.doctor_patient_id,
+      patient: patientById.get(prescription.doctor_patient_id)?.displayName
+        || caseById.get(prescription.case_id)?.patient_name
+        || "Patient",
+      createdAt: prescription.created_at,
+      items: prescription.prescription_items?.map((item) => ({ drug: item.drug, how: item.instructions })) || [],
+      interim: prescription.interim, status: prescription.status, note: prescription.note,
+      cancellationReason: prescription.cancellation_reason || "",
+      cancelledAt: prescription.cancelled_at || null,
+      timeline: [], chat: [], attachmentRecords: [],
+    }));
+    result.patients = (patientResult.data || []).map((patient) => ({
+      id: patient.id, displayName: patient.display_name,
+      age: patient.patient_age == null ? "" : String(patient.patient_age),
+      patientCode: patient.patient_identities?.patient_code || "",
+      location: patient.location || "", avatarStyle: patient.avatar_style || "initials",
+      avatarPath: patient.avatar_path || null, phone: patient.phone || "", sex: patient.sex || "",
+      createdAt: patient.created_at, updatedAt: patient.updated_at,
+    }));
+  }
+  return result;
+}
+
 export async function loadWorkspace(client, role, userId, organizationId) {
   const conversationQuery = client.rpc("ensure_doctor_partner_conversations")
     .then(async ({ error }) => {

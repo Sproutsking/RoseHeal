@@ -277,10 +277,12 @@ export default function App() {
   const [feedback, setFeedback] = useState(null);
   const [badges, setBadges] = useState({});
   const [sec, setSec] = useState("home");
+  const secRef = useRef("home");
   const [pendingError, setPendingError] = useState("");
   const [pendingChecking, setPendingChecking] = useState(false);
   const workspaceRefreshTimer = useRef(null);
   const workspaceRequestRef = useRef(0);
+  const coreRequestRef = useRef(0);
   const loadedWorkspaceKeyRef = useRef(null);
   const accountWorkspaceKeyRef = useRef(null);
   const lastForegroundRefreshRef = useRef(0);
@@ -303,6 +305,41 @@ export default function App() {
     };
   }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
   const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
+  const lastCoreSectionRef = useRef(sec);
+
+  useEffect(() => { secRef.current = sec; }, [sec]);
+
+  useEffect(() => {
+    if (!workspaceIdentity || !currentWorkspaceKey || sec === lastCoreSectionRef.current) return;
+    lastCoreSectionRef.current = sec;
+    let active = true;
+    const requestId = ++coreRequestRef.current;
+    import("./data/workspace.js")
+      .then(({ loadCoreSection }) => loadCoreSection(
+        client,
+        workspaceIdentity.role,
+        workspaceIdentity.userId,
+        workspaceIdentity.organization_id,
+        sec,
+      ))
+      .then((core) => {
+        if (!active || requestId !== coreRequestRef.current) return;
+        setWorkspace((current) => ({
+          ...current,
+          conversations: core.conversations,
+          orders: core.orders,
+          rx: core.rx,
+          patients: core.patients,
+          stock: core.stock,
+          catalogue: core.catalogue,
+        }));
+        setWorkspaceLoading(false);
+      })
+      .catch((caught) => {
+        if (active && requestId === coreRequestRef.current) console.error("Could not load core workspace section:", caught);
+      });
+    return () => { active = false; };
+  }, [client, currentWorkspaceKey, sec, workspaceIdentity]);
 
   useEffect(() => {
     let active = true;
@@ -668,7 +705,25 @@ export default function App() {
         }
         return;
       }
-      const { loadWorkspace } = await import("./data/workspace.js");
+      const { loadCoreSection, loadWorkspace } = await import("./data/workspace.js");
+      const corePromise = loadCoreSection(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id, secRef.current)
+        .then((core) => {
+          if (requestId === workspaceRequestRef.current) {
+            setWorkspace((current) => ({
+              ...current,
+              conversations: core.conversations,
+              orders: core.orders,
+              rx: core.rx,
+              patients: core.patients,
+              stock: core.stock,
+              catalogue: core.catalogue,
+            }));
+            setWorkspaceLoading(false);
+          }
+        })
+        .catch((caught) => {
+          if (requestId === workspaceRequestRef.current) console.error("Could not load core workspace section:", caught);
+        });
       let loadTimeout;
       const current = await Promise.race([
         loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),

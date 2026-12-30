@@ -7,6 +7,15 @@ import { shouldPreserveAccountOnError, shouldReloadAccount } from "./lib/authSes
 import { profileRequiresAuthenticator } from "./lib/securityPolicy.js";
 import { getWorkspaceSessionKey } from "./lib/workspaceSession.js";
 import { FeedbackDialog, Icon, NetworkStatusBanner, ThemeToggle } from "./components/ui.jsx";
+import {
+  readCachedAdminContext,
+  readCachedAuthSession,
+  readCachedProfile,
+  readCachedWorkspace,
+  writeCachedAdminContext,
+  writeCachedProfile,
+  writeCachedWorkspace,
+} from "./lib/workspaceCache.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
@@ -104,6 +113,47 @@ function AppChunkError({ theme }) {
   );
 }
 
+function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
+  const name = profile?.display_name || "RoseHeal user";
+  const items = role === "doctor"
+    ? [
+        ["Patients", workspace?.patients?.length || 0],
+        ["Lab requests", workspace?.orders?.length || 0],
+        ["Prescriptions", workspace?.rx?.length || 0],
+      ]
+    : role === "lab"
+      ? [["Lab requests", workspace?.orders?.length || 0], ["Conversations", workspace?.conversations?.length || 0]]
+      : role === "pharmacy"
+        ? [["Prescriptions", workspace?.rx?.length || 0], ["Stock", workspace?.stock?.length || 0], ["Conversations", workspace?.conversations?.length || 0]]
+        : [["Administrator", adminContext?.tier_name || "Active"], ["Organizations", adminContext?.organization_count || 0]];
+  const recent = role === "doctor"
+    ? [
+        ...(workspace?.patients?.slice(0, 2).map((patient) => patient.displayName || patient.patientCode || "Patient") || []),
+        ...(workspace?.orders?.slice(0, 2).map((order) => order.patient || order.patientCode || "Lab request") || []),
+        ...(workspace?.rx?.slice(0, 2).map((prescription) => prescription.patient || "Prescription") || []),
+      ]
+    : role === "lab"
+      ? (workspace?.orders?.slice(0, 5).map((order) => order.patient || order.patientCode || "Lab request") || [])
+      : role === "pharmacy"
+        ? (workspace?.rx?.slice(0, 5).map((prescription) => prescription.patient || "Prescription") || [])
+        : [];
+  return (
+    <div className="cl" data-theme="light">
+      <div className="entry"><div className="wrap"><div className="solo">
+        <section className="gate" role="status">
+          <span className="pill lg"><span className="live-dot" />Opening live workspace</span>
+          <h2 className="serif">{name}</h2>
+          <p className="sub">Your recently used workspace is ready while the live session is verified.</p>
+          <div className="workspace-skeleton-metrics">{items.map(([label, value]) => <i key={label}><b>{value}</b><span>{label}</span></i>)}</div>
+          {recent.length > 0 && <ul style={{ listStyle: "none", padding: 0, margin: "18px 0 0", textAlign: "left" }}>
+            {recent.slice(0, 5).map((label, index) => <li key={`${label}-${index}`} style={{ padding: "8px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{label}</li>)}
+          </ul>}
+        </section>
+      </div></div></div>
+    </div>
+  );
+}
+
 class AppChunkBoundary extends Component {
   state = { failed: false };
 
@@ -157,6 +207,13 @@ export default function App() {
     if (ENTRY_ROLES[currentPath]?.includes(requestedRole)) return requestedRole;
     return currentPath === "/doctors" ? "doctor" : null;
   });
+  const cachedAuth = useMemo(() => readCachedAuthSession(), []);
+  const cachedProfile = useMemo(() => (
+    cachedAuth?.user?.id && role ? readCachedProfile(cachedAuth.user.id, role) : null
+  ), [cachedAuth, role]);
+  const cachedAdminContext = useMemo(() => (
+    cachedAuth?.user?.id && currentPath === "/admin" ? readCachedAdminContext(cachedAuth.user.id) : null
+  ), [cachedAuth, currentPath]);
   const [step, setStep] = useState(() => (
     currentPath === "/doctors"
     || (currentPath === "/partners"
@@ -188,14 +245,16 @@ export default function App() {
   const [accountCheckError, setAccountCheckError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(client));
-  const [sessionUser, setSessionUser] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [adminContext, setAdminContext] = useState(null);
+  const [sessionUser, setSessionUser] = useState(cachedAuth?.user || null);
+  const [profile, setProfile] = useState(cachedProfile);
+  const [adminContext, setAdminContext] = useState(cachedAdminContext);
   const [wrongPortal, setWrongPortal] = useState(null);
   const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
   const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
   const [partnerAccessRequestBusy, setPartnerAccessRequestBusy] = useState(false);
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
+  const [cachedWorkspace, setCachedWorkspace] = useState(null);
+  const [cacheReadDone, setCacheReadDone] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -229,6 +288,22 @@ export default function App() {
     };
   }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
   const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
+
+  useEffect(() => {
+    let active = true;
+    if (!cachedAuth?.user?.id || !role) {
+      setCacheReadDone(true);
+      return () => { active = false; };
+    }
+    readCachedWorkspace(cachedAuth.user.id, role).then((workspace) => {
+      if (active) {
+        setCachedWorkspace(workspace);
+        if (workspace) setWorkspace(workspace);
+        setCacheReadDone(true);
+      }
+    });
+    return () => { active = false; };
+  }, [cachedAuth, role]);
 
   useEffect(() => {
     if (!scope) return undefined;
@@ -375,6 +450,7 @@ export default function App() {
         setSessionUser(authUser);
         setProfile(null);
         setAdminContext(adminAccess);
+        writeCachedAdminContext(authUser.id, adminAccess);
         if (adminAccess) {
           setWrongPortal(null);
         } else {
@@ -429,6 +505,7 @@ export default function App() {
       setPartnerAccountProvisioning(false);
       setSessionUser(authUser);
       setProfile(currentProfile);
+      writeCachedProfile(authUser.id, currentProfile.role, currentProfile);
       setRole(currentProfile.role);
       setError("");
       setPendingError("");
@@ -544,6 +621,7 @@ export default function App() {
       }
       const { loadWorkspace } = await import("./data/workspace.js");
       const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id);
+      writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);
         loadedWorkspaceKeyRef.current = currentWorkspaceKey;
@@ -943,6 +1021,12 @@ export default function App() {
   }
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
+  }
+  if (clientLoading && cachedProfile && cachedWorkspace && cacheReadDone) {
+    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
+  }
+  if (clientLoading && cachedAdminContext && cacheReadDone) {
+    return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }
   if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {

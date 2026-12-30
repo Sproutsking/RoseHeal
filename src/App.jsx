@@ -126,16 +126,25 @@ function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
       : role === "pharmacy"
         ? [["Prescriptions", workspace?.rx?.length || 0], ["Stock", workspace?.stock?.length || 0], ["Conversations", workspace?.conversations?.length || 0]]
         : [["Administrator", adminContext?.tier_name || "Active"], ["Organizations", adminContext?.organization_count || 0]];
-  const recent = role === "doctor"
+  const sections = role === "doctor"
     ? [
-        ...(workspace?.patients?.slice(0, 2).map((patient) => patient.displayName || patient.patientCode || "Patient") || []),
-        ...(workspace?.orders?.slice(0, 2).map((order) => order.patient || order.patientCode || "Lab request") || []),
-        ...(workspace?.rx?.slice(0, 2).map((prescription) => prescription.patient || "Prescription") || []),
+        ["Patients", (workspace?.patients || []).map((patient) => `${patient.displayName || "Patient"}${patient.patientCode ? ` · ${patient.patientCode}` : ""}`)],
+        ["Lab requests", (workspace?.orders || []).map((order) => `${order.patient || "Patient"} · ${order.status || "Request"}`)],
+        ["Prescriptions", (workspace?.rx || []).map((prescription) => `${prescription.patient || "Patient"} · ${prescription.status || "Prescription"}`)],
+        ["Conversations", (workspace?.conversations || []).map((conversation) => `${conversation.patient || "Conversation"} · ${conversation.partnerRole || ""}`)],
       ]
     : role === "lab"
-      ? (workspace?.orders?.slice(0, 5).map((order) => order.patient || order.patientCode || "Lab request") || [])
+      ? [
+          ["Lab requests", (workspace?.orders || []).map((order) => `${order.patient || "Patient"} · ${order.status || "Request"}`)],
+          ["Catalogue", (workspace?.catalogue || []).map((item) => `${item.test || "Test"} · ₦${item.price || 0}`)],
+          ["Conversations", (workspace?.conversations || []).map((conversation) => `${conversation.patient || "Conversation"} · ${conversation.partnerRole || ""}`)],
+        ]
       : role === "pharmacy"
-        ? (workspace?.rx?.slice(0, 5).map((prescription) => prescription.patient || "Prescription") || [])
+        ? [
+            ["Prescriptions", (workspace?.rx || []).map((prescription) => `${prescription.patient || "Patient"} · ${prescription.status || "Prescription"}`)],
+            ["Stock", (workspace?.stock || []).map((item) => `${item.drug || "Medicine"} ${item.strength || ""} · ${item.qty ?? 0}`)],
+            ["Conversations", (workspace?.conversations || []).map((conversation) => `${conversation.patient || "Conversation"} · ${conversation.partnerRole || ""}`)],
+          ]
         : [];
   return (
     <div className="cl" data-theme="light">
@@ -145,9 +154,12 @@ function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
           <h2 className="serif">{name}</h2>
           <p className="sub">Your recently used workspace is ready while the live session is verified.</p>
           <div className="workspace-skeleton-metrics">{items.map(([label, value]) => <i key={label}><b>{value}</b><span>{label}</span></i>)}</div>
-          {recent.length > 0 && <ul style={{ listStyle: "none", padding: 0, margin: "18px 0 0", textAlign: "left" }}>
-            {recent.slice(0, 5).map((label, index) => <li key={`${label}-${index}`} style={{ padding: "8px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{label}</li>)}
-          </ul>}
+          {sections.map(([label, values]) => values.length > 0 && <div key={label} style={{ marginTop: 18, textAlign: "left" }}>
+            <b>{label}</b>
+            <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
+              {values.slice(0, 20).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
+            </ul>
+          </div>)}
         </section>
       </div></div></div>
     </div>

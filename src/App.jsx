@@ -669,24 +669,22 @@ export default function App() {
         return;
       }
       const { loadCoreWorkspace, loadWorkspace } = await import("./data/workspace.js");
-      let coreTimeout;
-      const core = await Promise.race([
-        loadCoreWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
-        new Promise((_, reject) => {
-          coreTimeout = window.setTimeout(() => reject(new Error("Core workspace load timed out.")), 1500);
-        }),
-      ]).catch(() => null).finally(() => window.clearTimeout(coreTimeout));
-      if (core && requestId === workspaceRequestRef.current) {
-        setWorkspace((current) => ({ ...current, conversations: core.conversations }));
-        setWorkspaceLoading(false);
-      }
-      let loadTimeout;
-      const current = await Promise.race([
-        loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
-        new Promise((_, reject) => {
-          loadTimeout = window.setTimeout(() => reject(new Error("Live workspace load timed out.")), LIVE_LOAD_TIMEOUT_MS);
-        }),
-      ]).finally(() => window.clearTimeout(loadTimeout));
+      const corePromise = loadCoreWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id)
+        .then((core) => {
+          if (requestId === workspaceRequestRef.current) {
+            setWorkspace((current) => ({ ...current, conversations: core.conversations }));
+            setWorkspaceLoading(false);
+          }
+        })
+        .catch((caught) => {
+          if (requestId === workspaceRequestRef.current) console.error("Could not load core workspace data:", caught);
+        });
+      const fullLoadTimeout = window.setTimeout(() => {
+        if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
+      }, LIVE_LOAD_TIMEOUT_MS);
+      const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id)
+        .finally(() => window.clearTimeout(fullLoadTimeout));
+      await corePromise;
       writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);

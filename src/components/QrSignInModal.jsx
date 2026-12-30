@@ -6,6 +6,39 @@ import { Icon } from "./ui.jsx";
 
 const pause = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The RoseHeal QR logo could not be loaded."));
+    image.src = src;
+  });
+}
+
+async function createQrImage(payload) {
+  const qrDataUrl = await QRCode.toDataURL(payload, {
+    errorCorrectionLevel: "H",
+    margin: 2,
+    width: 280,
+    color: { dark: "#102034", light: "#ffffff" },
+  });
+  const [qrImage, logoImage] = await Promise.all([
+    loadImage(qrDataUrl),
+    loadImage("/roseheal-icon-192.png"),
+  ]);
+  const canvas = document.createElement("canvas");
+  canvas.width = 280;
+  canvas.height = 280;
+  const context = canvas.getContext("2d");
+  context.drawImage(qrImage, 0, 0, 280, 280);
+  context.fillStyle = "#ffffff";
+  context.beginPath();
+  context.roundRect(108, 108, 64, 64, 12);
+  context.fill();
+  context.drawImage(logoImage, 116, 116, 48, 48);
+  return canvas.toDataURL("image/png");
+}
+
 async function getFunctionError(error) {
   if (error?.context instanceof Response) {
     try {
@@ -95,12 +128,7 @@ export default function QrSignInModal({ client, role, onClose }) {
           pairing_id: pairing.pairing_id,
           approval_secret: approvalSecret,
         });
-        const image = await QRCode.toDataURL(payload, {
-          errorCorrectionLevel: "M",
-          margin: 2,
-          width: 280,
-          color: { dark: "#102034", light: "#ffffff" },
-        });
+        const image = await createQrImage(payload);
         if (!active) return;
         const expiry = new Date(pairing.expires_at).getTime();
         setQrImage(image);

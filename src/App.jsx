@@ -321,6 +321,17 @@ export default function App() {
   }, [cachedAuth, role]);
 
   useEffect(() => {
+    if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
+    const fallbackTimer = window.setTimeout(() => {
+      setCachedFallbackReleased(true);
+      setLiveAccountReady(true);
+      setWorkspaceLoading(false);
+      setLoading(false);
+    }, LIVE_LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [cacheReadDone, cachedProfile, cachedWorkspace]);
+
+  useEffect(() => {
     if (!scope) return undefined;
     let active = true;
     import("./lib/supabase.js")
@@ -1072,7 +1083,10 @@ export default function App() {
     && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }
-  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
+  if (clientLoading && cachedFallbackReleased && cachedProfile && cachedWorkspace) {
+    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
+  }
+  if (clientLoading && !cachedFallbackReleased && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.

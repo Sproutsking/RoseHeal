@@ -19,6 +19,53 @@ import {
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const LIVE_LOAD_TIMEOUT_MS = 4000;
+const coreSectionPromises = new Map();
+const coreSectionListeners = new Map();
+
+function coreSectionKey(role, userId, organizationId, sec) {
+  const group = role === "doctor"
+    ? ["home", "cases", "rx", "patients"].includes(sec) ? "doctor-core"
+      : sec === "msgs" ? "msgs" : "other"
+    : role === "lab"
+      ? ["home", "queue", "verify", "results"].includes(sec) ? "lab-orders"
+        : sec === "tests" ? "lab-tests"
+          : sec === "msgs" ? "msgs" : "other"
+      : role === "pharmacy"
+        ? ["home", "incoming", "done"].includes(sec) ? "pharmacy-rx"
+          : sec === "stock" ? "stock"
+            : sec === "msgs" ? "msgs" : "other"
+        : "other";
+  return `${role}:${userId}:${organizationId || ""}:${group}`;
+}
+
+function loadCoreSectionCached(client, identity, sec, onPartial) {
+  const key = coreSectionKey(identity.role, identity.userId, identity.organization_id, sec);
+  let promise = coreSectionPromises.get(key);
+  if (onPartial) {
+    const listeners = coreSectionListeners.get(key) || new Set();
+    listeners.add(onPartial);
+    coreSectionListeners.set(key, listeners);
+    if (promise) promise.then(
+      () => listeners.delete(onPartial),
+      () => listeners.delete(onPartial),
+    );
+  }
+  if (!promise) {
+    promise = import("./data/workspace.js").then(({ loadCoreSection }) => loadCoreSection(
+      client,
+      identity.role,
+      identity.userId,
+      identity.organization_id,
+      sec,
+      (partial) => {
+        coreSectionListeners.get(key)?.forEach((listener) => listener(partial));
+      },
+    ));
+    coreSectionPromises.set(key, promise);
+    promise.catch(() => coreSectionPromises.delete(key));
+  }
+  return promise;
+}
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -310,23 +357,27 @@ export default function App() {
   useEffect(() => { secRef.current = sec; }, [sec]);
 
   useEffect(() => {
+    if (!client || !workspaceIdentity || !currentWorkspaceKey) return;
+    const sections = workspaceIdentity.role === "doctor" ? ["home", "msgs"]
+      : workspaceIdentity.role === "lab" ? ["home", "tests", "msgs"]
+        : workspaceIdentity.role === "pharmacy" ? ["home", "stock", "msgs"] : [];
+    sections.forEach((section) => {
+      loadCoreSectionCached(client, workspaceIdentity, section).catch((caught) => {
+        console.error("Could not prefetch core workspace section:", caught);
+      });
+    });
+  }, [client, currentWorkspaceKey, workspaceIdentity]);
+
+  useEffect(() => {
     if (!client || !workspaceIdentity || !currentWorkspaceKey || sec === lastCoreSectionRef.current) return;
     lastCoreSectionRef.current = sec;
     let active = true;
     const requestId = ++coreRequestRef.current;
-    import("./data/workspace.js")
-      .then(({ loadCoreSection }) => loadCoreSection(
-        client,
-        workspaceIdentity.role,
-        workspaceIdentity.userId,
-        workspaceIdentity.organization_id,
-        sec,
-        (partial) => {
-          if (!active || requestId !== coreRequestRef.current) return;
-          setWorkspace((current) => ({ ...current, ...partial }));
-          setWorkspaceLoading(false);
-        },
-      ))
+    loadCoreSectionCached(client, workspaceIdentity, sec, (partial) => {
+      if (!active || requestId !== coreRequestRef.current) return;
+      setWorkspace((current) => ({ ...current, ...partial }));
+      setWorkspaceLoading(false);
+    })
       .then((core) => {
         if (!active || requestId !== coreRequestRef.current) return;
         setWorkspace((current) => ({
@@ -710,12 +761,10 @@ export default function App() {
         }
         return;
       }
-      const { loadCoreSection, loadWorkspace } = await import("./data/workspace.js");
-      const corePromise = loadCoreSection(
+      const { loadWorkspace } = await import("./data/workspace.js");
+      const corePromise = loadCoreSectionCached(
         client,
-        workspaceIdentity.role,
-        workspaceIdentity.userId,
-        workspaceIdentity.organization_id,
+        workspaceIdentity,
         secRef.current,
         (partial) => {
           if (requestId === workspaceRequestRef.current) {

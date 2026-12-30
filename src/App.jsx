@@ -19,6 +19,7 @@ import {
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const LIVE_LOAD_TIMEOUT_MS = 4000;
+const CACHED_PREVIEW_DELAY_MS = 1500;
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -270,6 +271,7 @@ export default function App() {
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
   const [cachedFallbackReleased, setCachedFallbackReleased] = useState(false);
+  const [showCachedPreview, setShowCachedPreview] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -319,6 +321,12 @@ export default function App() {
     });
     return () => { active = false; };
   }, [cachedAuth, role]);
+
+  useEffect(() => {
+    if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
+    const previewTimer = window.setTimeout(() => setShowCachedPreview(true), CACHED_PREVIEW_DELAY_MS);
+    return () => window.clearTimeout(previewTimer);
+  }, [cacheReadDone, cachedProfile, cachedWorkspace]);
 
   useEffect(() => {
     if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
@@ -1075,11 +1083,11 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (!cachedFallbackReleased && cachedProfile && cachedWorkspace && cacheReadDone
+  if (showCachedPreview && !cachedFallbackReleased && cachedProfile && cachedWorkspace && cacheReadDone
     && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
   }
-  if (!cachedFallbackReleased && cachedAdminContext && cacheReadDone
+  if (showCachedPreview && !cachedFallbackReleased && cachedAdminContext && cacheReadDone
     && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }

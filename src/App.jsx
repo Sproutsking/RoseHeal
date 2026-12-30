@@ -18,6 +18,7 @@ import {
 } from "./lib/workspaceCache.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
+const LIVE_LOAD_TIMEOUT_MS = 4000;
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -597,10 +598,15 @@ export default function App() {
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (!shouldReloadAccount(event, sessionUserRef.current?.id, session?.user?.id)) return;
       window.setTimeout(() => {
-        if (active) loadAccount(session?.user ?? null).catch((caught) => {
+        if (!active) return;
+        const accountTimeout = window.setTimeout(() => {
+          setLiveAccountReady(true);
+          setWorkspaceLoading(false);
+        }, LIVE_LOAD_TIMEOUT_MS);
+        loadAccount(session?.user ?? null).catch((caught) => {
           setError(getErrorMessage(caught));
           setLoading(false);
-        });
+        }).finally(() => window.clearTimeout(accountTimeout));
       }, 0);
     });
     return () => {
@@ -636,7 +642,13 @@ export default function App() {
         return;
       }
       const { loadWorkspace } = await import("./data/workspace.js");
-      const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id);
+      let loadTimeout;
+      const current = await Promise.race([
+        loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
+        new Promise((_, reject) => {
+          loadTimeout = window.setTimeout(() => reject(new Error("Live workspace load timed out.")), LIVE_LOAD_TIMEOUT_MS);
+        }),
+      ]).finally(() => window.clearTimeout(loadTimeout));
       writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);

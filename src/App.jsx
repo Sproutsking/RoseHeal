@@ -269,6 +269,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
+  const [cachedFallbackReleased, setCachedFallbackReleased] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -599,6 +600,7 @@ export default function App() {
       setLiveAccountReady(true);
       setWorkspaceLoading(false);
       setLoading(false);
+      setCachedFallbackReleased(true);
     }, LIVE_LOAD_TIMEOUT_MS);
     if (cachedAuth?.user) {
       client.auth.getSession().then(({ data, error }) => {
@@ -1062,11 +1064,11 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (cachedProfile && cachedWorkspace && cacheReadDone
+  if (!cachedFallbackReleased && cachedProfile && cachedWorkspace && cacheReadDone
     && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
   }
-  if (cachedAdminContext && cacheReadDone
+  if (!cachedFallbackReleased && cachedAdminContext && cacheReadDone
     && (!liveAccountReady || workspaceLoading)) {
     return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }
@@ -1134,7 +1136,7 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
-          {workspaceLoading ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
+          {workspaceLoading && !cachedWorkspace ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
             <Suspense fallback={<WorkspaceLoading />}>
               {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
               {sec === "wallet"

@@ -310,7 +310,7 @@ export default function App() {
   useEffect(() => { secRef.current = sec; }, [sec]);
 
   useEffect(() => {
-    if (!workspaceIdentity || !currentWorkspaceKey || sec === lastCoreSectionRef.current) return;
+    if (!client || !workspaceIdentity || !currentWorkspaceKey || sec === lastCoreSectionRef.current) return;
     lastCoreSectionRef.current = sec;
     let active = true;
     const requestId = ++coreRequestRef.current;
@@ -689,7 +689,7 @@ export default function App() {
   }, [loadAccount, sessionUser]);
 
   const refreshWorkspace = useCallback(async (showLoading = false) => {
-    if (!workspaceIdentity || !currentWorkspaceKey) return;
+    if (!client || !workspaceIdentity || !currentWorkspaceKey) return;
     const requestId = ++workspaceRequestRef.current;
     const workspaceAlreadyLoaded = loadedWorkspaceKeyRef.current === currentWorkspaceKey;
     if (showLoading && !workspaceAlreadyLoaded) setWorkspaceLoading(true);

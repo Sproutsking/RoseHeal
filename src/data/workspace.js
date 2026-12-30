@@ -283,17 +283,18 @@ async function loadCoreConversations(client, role, userId, organizationId) {
 function queryConversations(client, role, userId, organizationId, core = false) {
   const query = client.from("partner_conversations");
   const messages = core
-    ? "partner_messages(id,sender_id,body,created_at,edited_at,attachments,limit=1,order=created_at.desc)"
+    ? ""
     : "partner_messages(id,sender_id,body,created_at,edited_at,attachments)";
+  const messageSelect = messages ? `, ${messages}` : "";
   if (role === "doctor") {
     return query
-      .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), ${messages}`)
+      .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role)${messageSelect}`)
       .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
       .order("updated_at", { ascending: false });
   }
 
   return query
-    .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), ${messages}`)
+    .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name)${messageSelect}`)
     .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
     .order("updated_at", { ascending: false });
 }
@@ -378,7 +379,7 @@ export async function loadCoreSection(client, role, userId, organizationId, sec,
     if (!result.error) publish({ orders: mapLabOrders(result.data) });
   });
   pharmacyRx?.then((result) => {
-    if (result?.[0]?.error || result?.[1]?.error) return;
+    if (!result?.[0]?.data || !result?.[1]?.data || result?.[0]?.error || result?.[1]?.error) return;
     publish({ rx: mapPharmacyRx(result) });
   });
   doctorCases.then((result) => {
@@ -465,6 +466,7 @@ function mapLabOrders(rows) {
 }
 
 function mapPharmacyRx(result) {
+  if (!result?.[0]?.data || !result?.[1]?.data) return [];
   const detailsById = new Map(result[0].data.map((item) => [item.prescription_id, item]));
   return (result[1].data || []).flatMap((prescription) => {
       const details = detailsById.get(prescription.id);

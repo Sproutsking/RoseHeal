@@ -107,6 +107,15 @@ export default function LinkedAccounts({ client, authUserId }) {
   }, [cameraOpen, client]);
 
   useEffect(() => {
+    let active = true;
+    const refreshOnVisibility = () => {
+      if (document.visibilityState === "visible") void loadDevices();
+    };
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadDevices();
+    }, 10000);
+    window.addEventListener("focus", refreshOnVisibility);
+    document.addEventListener("visibilitychange", refreshOnVisibility);
     const channel = client.channel(`linked-devices:${authUserId}`)
       .on("postgres_changes", {
         event: "*",
@@ -115,11 +124,22 @@ export default function LinkedAccounts({ client, authUserId }) {
         filter: `user_id=eq.${authUserId}`,
       }, () => { void loadDevices(); })
       .subscribe((status) => {
+        if (!active) return;
+        if (status === "SUBSCRIBED") {
+          setError("");
+          return;
+        }
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setError("Live linked-device updates are unavailable. Refresh this list to check again.");
+          setError("Live WebSocket updates are unavailable. The device list is checking every 10 seconds.");
         }
       });
-    return () => { client.removeChannel(channel); };
+    return () => {
+      active = false;
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refreshOnVisibility);
+      document.removeEventListener("visibilitychange", refreshOnVisibility);
+      client.removeChannel(channel);
+    };
   }, [authUserId, client]);
 
   const beginScan = () => {

@@ -19,7 +19,6 @@ import {
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
 const LIVE_LOAD_TIMEOUT_MS = 4000;
-const CACHED_PREVIEW_DELAY_MS = 1500;
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -113,6 +112,10 @@ function AppChunkError({ theme }) {
       </div></div></div>
     </div>
   );
+}
+
+function OpaqueShell() {
+  return <div aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#000" }} />;
 }
 
 function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
@@ -271,7 +274,6 @@ export default function App() {
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
   const [cachedFallbackReleased, setCachedFallbackReleased] = useState(false);
-  const [showCachedPreview, setShowCachedPreview] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -324,16 +326,9 @@ export default function App() {
 
   useEffect(() => {
     if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
-    const previewTimer = window.setTimeout(() => setShowCachedPreview(true), CACHED_PREVIEW_DELAY_MS);
-    return () => window.clearTimeout(previewTimer);
-  }, [cacheReadDone, cachedProfile, cachedWorkspace]);
-
-  useEffect(() => {
-    if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
     const fallbackTimer = window.setTimeout(() => {
       setCachedFallbackReleased(true);
       setLiveAccountReady(true);
-      setWorkspaceLoading(false);
       setLoading(false);
     }, LIVE_LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(fallbackTimer);
@@ -617,7 +612,6 @@ export default function App() {
     let active = true;
     const accountTimeout = window.setTimeout(() => {
       setLiveAccountReady(true);
-      setWorkspaceLoading(false);
       setLoading(false);
       setCachedFallbackReleased(true);
     }, LIVE_LOAD_TIMEOUT_MS);
@@ -1083,25 +1077,12 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (showCachedPreview && !cachedFallbackReleased && cachedProfile && cachedWorkspace && cacheReadDone
-    && (!liveAccountReady || workspaceLoading)) {
-    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
-  }
-  if (showCachedPreview && !cachedFallbackReleased && cachedAdminContext && cacheReadDone
-    && (!liveAccountReady || workspaceLoading)) {
-    return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
-  }
-  if (clientLoading && cachedFallbackReleased && cachedProfile && cachedWorkspace) {
-    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
-  }
-  if (clientLoading && !cachedFallbackReleased && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
+  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <OpaqueShell />;
+  if (loading && sessionUser) return <OpaqueShell />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
-  }
-  if (loading && sessionUser) {
-    return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
   }
   if (wrongPortal) {
     return <PortalAccessNotice
@@ -1144,6 +1125,7 @@ export default function App() {
     profile.verification_status === "active"
     || (profile.role === "doctor" && profile.verification_status === "pending")
   )) {
+    if (workspaceLoading) return <OpaqueShell />;
     const Screen = SCREENS[profile.role];
     const user = {
       name: profile.display_name || sessionUser.email || "RoseHeal user",
@@ -1158,7 +1140,7 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
-          {workspaceLoading && !cachedWorkspace ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
+          <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
             <Suspense fallback={<WorkspaceLoading />}>
               {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
               {sec === "wallet"
@@ -1169,7 +1151,7 @@ export default function App() {
                     ? <Profile role={profile.role} user={user} setUser={updateProfile} onSecurityMethodChange={updateSecurityMethod} theme={theme} setTheme={setTheme} client={client} authUserId={sessionUser.id} />
                     : <Screen sec={sec} s={workspace} dispatch={dispatch} client={client} user={user} authUserId={sessionUser.id} theme={theme} setSec={setSec} setBadges={setBadges} actionError={actionError} />}
             </Suspense>
-          </AppChunkBoundary>}
+          </AppChunkBoundary>
         </Shell>
         <NetworkStatusBanner offline={networkOffline} />
         <FeedbackDialog feedback={feedback} onClose={() => setFeedback(null)} />

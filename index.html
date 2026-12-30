@@ -51,25 +51,10 @@
     <style>
       html, body, #root { min-height: 100%; margin: 0; }
       body { min-width: 320px; }
-      .boot-shell { min-height: 100vh; background: #050b16; color: #e9eef8; font-family: Arial, sans-serif; }
-      .boot-bar { height: 70px; border-bottom: 1px solid #1b2636; background: #0b1220; }
-      .boot-content { padding: 32px 24px; max-width: 1100px; margin: auto; }
-      .boot-title { width: 180px; height: 34px; border-radius: 8px; background: #162033; margin-bottom: 28px; }
-      .boot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-      .boot-card { height: 150px; border-radius: 14px; border: 1px solid #1b2636; background: #0c1423; }
-      @media (max-width: 700px) { .boot-grid { grid-template-columns: 1fr; } .boot-card { height: 110px; } }
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="boot-shell" aria-hidden="true">
-        <div class="boot-bar"></div>
-        <div class="boot-content">
-          <div class="boot-title"></div>
-          <div class="boot-grid"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>
-        </div>
-      </div>
-    </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

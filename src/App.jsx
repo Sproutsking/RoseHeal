@@ -18,7 +18,6 @@ import {
 } from "./lib/workspaceCache.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
-const LIVE_LOAD_TIMEOUT_MS = 4000;
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -158,7 +157,7 @@ function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
           {sections.map(([label, values]) => values.length > 0 && <div key={label} style={{ marginTop: 18, textAlign: "left" }}>
             <b>{label}</b>
             <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
-              {values.slice(0, 5).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
+              {values.slice(0, 20).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
             </ul>
           </div>)}
         </section>
@@ -261,7 +260,6 @@ export default function App() {
   const [sessionUser, setSessionUser] = useState(cachedAuth?.user || null);
   const [profile, setProfile] = useState(cachedProfile);
   const [adminContext, setAdminContext] = useState(cachedAdminContext);
-  const [liveAccountReady, setLiveAccountReady] = useState(false);
   const [wrongPortal, setWrongPortal] = useState(null);
   const [partnerAccountProvisioning, setPartnerAccountProvisioning] = useState(false);
   const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
@@ -269,7 +267,6 @@ export default function App() {
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
-  const [cachedFallbackReleased, setCachedFallbackReleased] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -319,18 +316,6 @@ export default function App() {
     });
     return () => { active = false; };
   }, [cachedAuth, role]);
-
-  useEffect(() => {
-    if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
-    const fallbackTimer = window.setTimeout(() => {
-      setCachedFallbackReleased(true);
-      setLiveAccountReady(true);
-      setWorkspaceLoading(false);
-      setWorkspace(EMPTY_WORKSPACE);
-      setLoading(false);
-    }, LIVE_LOAD_TIMEOUT_MS);
-    return () => window.clearTimeout(fallbackTimer);
-  }, [cacheReadDone, cachedProfile, cachedWorkspace]);
 
   useEffect(() => {
     if (!scope) return undefined;
@@ -426,11 +411,9 @@ export default function App() {
       setWorkspaceError("");
       setAccountCheckError(false);
       setLoading(false);
-      setLiveAccountReady(true);
       return;
     }
 
-    setLiveAccountReady(false);
     const existingSession = sessionUserRef.current?.id === authUser.id;
     if (!existingSession) {
       workspaceRequestRef.current += 1;
@@ -579,7 +562,6 @@ export default function App() {
       setStep("role");
     } finally {
       setLoading(false);
-      setLiveAccountReady(true);
     }
   }, [client, currentPath, doctorReferralCode, isAdminRoute, isDoctorEntry, role]);
 
@@ -608,29 +590,10 @@ export default function App() {
     }
     setLoading(true);
     let active = true;
-    const accountTimeout = window.setTimeout(() => {
-      setLiveAccountReady(true);
-      setWorkspaceLoading(false);
-      setWorkspace(EMPTY_WORKSPACE);
-      setLoading(false);
-      setCachedFallbackReleased(true);
-    }, LIVE_LOAD_TIMEOUT_MS);
-    if (cachedAuth?.user) {
-      client.auth.getSession().then(({ data, error }) => {
-        if (error) throw error;
-        return loadAccount(data.session?.user ?? null);
-      }).catch((caught) => {
-        setError(getErrorMessage(caught));
-        setLoading(false);
-      }).finally(() => window.clearTimeout(accountTimeout));
-    } else {
-      window.clearTimeout(accountTimeout);
-    }
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (!shouldReloadAccount(event, sessionUserRef.current?.id, session?.user?.id)) return;
       window.setTimeout(() => {
-        if (!active) return;
-        loadAccount(session?.user ?? null).catch((caught) => {
+        if (active) loadAccount(session?.user ?? null).catch((caught) => {
           setError(getErrorMessage(caught));
           setLoading(false);
         });
@@ -640,7 +603,7 @@ export default function App() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [cachedAuth, client, isKnownPath, loadAccount]);
+  }, [client, isKnownPath, loadAccount]);
 
   const retryAccountCheck = useCallback(() => {
     if (sessionUser) void loadAccount(sessionUser);
@@ -669,13 +632,7 @@ export default function App() {
         return;
       }
       const { loadWorkspace } = await import("./data/workspace.js");
-      let loadTimeout;
-      const current = await Promise.race([
-        loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
-        new Promise((_, reject) => {
-          loadTimeout = window.setTimeout(() => reject(new Error("Live workspace load timed out.")), LIVE_LOAD_TIMEOUT_MS);
-        }),
-      ]).finally(() => window.clearTimeout(loadTimeout));
+      const current = await loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id);
       writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
       if (requestId === workspaceRequestRef.current) {
         setWorkspace(current);
@@ -1077,12 +1034,20 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
+  if (clientLoading && cachedProfile && cachedWorkspace && cacheReadDone) {
+    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
+  }
+  if (clientLoading && cachedAdminContext && cacheReadDone) {
+    return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
+  }
   if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
-  if (loading && sessionUser) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
     </Notice>;
+  }
+  if (loading && sessionUser) {
+    return <Notice title="Loading secure session" theme={theme} setTheme={setTheme}>Checking your authenticated account…</Notice>;
   }
   if (wrongPortal) {
     return <PortalAccessNotice

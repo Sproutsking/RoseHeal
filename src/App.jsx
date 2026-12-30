@@ -1102,6 +1102,10 @@ export default function App() {
   };
 
   const dispatch = async (action) => {
+    if (!liveAccountReady) {
+      setActionError("Live account verification is still opening. Try again in a moment.");
+      return false;
+    }
     setWorkspaceError("");
     setActionError("");
     setFeedback(null);
@@ -1211,8 +1215,8 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
-  if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
-  if (loading && sessionUser) return <AppChunkLoading theme={theme} />;
+  if (clientLoading && (isAdminRoute || sessionUser || profile) && !cachedWorkspace) return <AppChunkLoading theme={theme} />;
+  if (loading && sessionUser && !cachedWorkspace) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {
     return <Notice title="Connect RoseHeal to Supabase" theme={theme} setTheme={setTheme}>
       No live authentication or database is configured. Add the project URL and publishable key from your Supabase project to a local <code>.env.local</code> file, then apply the SQL migration before inviting users. Never put a service-role key in the browser app.
@@ -1273,7 +1277,7 @@ export default function App() {
     return (
       <div className="cl" data-theme={theme}>
         <Shell role={profile.role} sec={sec} setSec={setSec} user={user} theme={theme} setTheme={setTheme} exit={signOut} badges={badges} authError={error} onRetryAccount={accountCheckError ? retryAccountCheck : null} client={client} authUserId={sessionUser.id}>
-          {workspaceLoading ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
+          {workspaceLoading && !cachedWorkspace ? <WorkspaceLoading /> : <AppChunkBoundary fallback={<p className="workspace-error" role="alert">This workspace screen could not load. Check your connection and <button className="lnk" onClick={() => window.location.reload()}>reload RoseHeal</button>.</p>}>
             <Suspense fallback={<WorkspaceLoading />}>
               {workspaceError && <p className="workspace-error" role="alert">{workspaceError} <button className="lnk" onClick={() => refreshWorkspace(true)}>Reload workspace</button></p>}
               {sec === "wallet"

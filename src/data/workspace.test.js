@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadCoreWorkspace, loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
+import { loadCoreOrders, loadCoreWorkspace, loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
 
 function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [], patientComments = [], patientReports = [], errors = {} }, signFiles = async (paths) => paths.map((path) => ({
   path,
@@ -110,6 +110,35 @@ test("loads conversations immediately without the ensure RPC", async () => {
     { partnerRole: "support", patient: "RoseHeal Support" },
   ]);
   assert.equal(client.rpcCalls.some(({ name }) => name === "ensure_doctor_partner_conversations"), false);
+});
+
+test("loads lab queue statuses without the full workspace", async () => {
+  const client = createClient({
+    cases: [{
+      id: "case-1",
+      patient_name: "Ada Obi",
+      patient_age: 40,
+      clinical_notes: "",
+      urgent: false,
+      lab_requests: [{
+        id: "request-1",
+        request_code: "LB-12345678",
+        tests: ["CBC"],
+        status: "processing",
+        created_at: "2026-12-01T10:00:00Z",
+        lab_results: [],
+        lab_request_secrets: [{ patient_code: "PT-ABCD2345" }],
+      }],
+    }],
+  });
+
+  const core = await loadCoreOrders(client, "lab");
+
+  assert.deepEqual(core.orders.map(({ patient, status, patientCode }) => ({ patient, status, patientCode })), [{
+    patient: "Ada Obi",
+    status: "processing",
+    patientCode: "PT-ABCD2345",
+  }]);
 });
 
 test("keeps the workspace available when a private attachment cannot be signed", async () => {

@@ -269,16 +269,19 @@ function partialSaveError(error, recordName) {
   return partialError;
 }
 
-function queryConversations(client, role, userId, organizationId) {
+function queryConversations(client, role, userId, organizationId, core = false) {
   const query = client.from("partner_conversations");
+  const messages = core
+    ? "partner_messages(id,sender_id,body,created_at,edited_at,attachments,limit=1,order=created_at.desc)"
+    : "partner_messages(id,sender_id,body,created_at,edited_at,attachments)";
   if (role === "doctor") {
     return query
-      .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), partner_messages(id,sender_id,body,created_at,edited_at,attachments)")
+      .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), ${messages}`)
       .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
       .order("updated_at", { ascending: false });
   }
   return query
-    .select("id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), partner_messages(id,sender_id,body,created_at,edited_at,attachments)")
+    .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), ${messages}`)
     .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
     .order("updated_at", { ascending: false });
 }
@@ -313,9 +316,43 @@ function mapConversations(rows, role, userId, organizationId) {
 }
 
 export async function loadCoreWorkspace(client, role, userId, organizationId) {
-  const { data, error } = await queryConversations(client, role, userId, organizationId);
-  fail(error);
-  return { conversations: mapConversations(data, role, userId, organizationId) };
+  const conversationPromise = queryConversations(client, role, userId, organizationId, true);
+  const conversationResult = await conversationPromise;
+  fail(conversationResult.error);
+  return {
+    conversations: mapConversations(conversationResult.data, role, userId, organizationId),
+  };
+}
+
+export async function loadCoreOrders(client, role) {
+  if (role !== "lab") return { orders: [] };
+  const caseResult = await client.from("cases")
+    .select("id, patient_name, patient_age, clinical_notes, urgent, lab_requests(id,request_code,tests,status,created_at,lab_organization_id,cancellation_reason,cancelled_at,lab_results(test_name,value),lab_request_secrets(patient_code))")
+    .order("created_at", { ascending: false });
+  fail(caseResult.error);
+  const orders = (caseResult.data || []).flatMap((item) => {
+    const request = firstRelated(item.lab_requests);
+    if (!request) return [];
+    const requestSecret = firstRelated(request.lab_request_secrets);
+    return [{
+      id: request.id,
+      caseId: item.id,
+      patient: item.patient_name,
+      age: item.patient_age == null ? "" : String(item.patient_age),
+      patientCode: requestSecret?.patient_code || "",
+      orderCode: request.request_code,
+      createdAt: request.created_at,
+      tests: request.tests,
+      notes: item.clinical_notes,
+      urgent: item.urgent,
+      status: request.status,
+      cancellationReason: request.cancellation_reason || "",
+      cancelledAt: request.cancelled_at || null,
+      results: request.lab_results?.map((result) => ({ t: result.test_name, v: result.value })) || null,
+      at: shortTime(request.created_at),
+    }];
+  });
+  return { orders };
 }
 
 export async function loadWorkspace(client, role, userId, organizationId) {

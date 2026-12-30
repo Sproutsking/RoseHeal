@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
+import { loadCoreWorkspace, loadWorkspace, persistAction, workflowCommentQuote } from "./workspace.js";
 
 function createClient({ cases = [], catalogue = [], patients = [], prescriptions = [], pharmacyWorkspace = [], partnerConversations = [], patientComments = [], patientReports = [], errors = {} }, signFiles = async (paths) => paths.map((path) => ({
   path,
@@ -92,6 +92,24 @@ test("signs workspace attachments in batches of at most 100", async () => {
   assert.deepEqual(client.signedUrlBatches.map((batch) => batch.length), [100, 100, 5]);
   assert.equal(workspace.orders[0].attachments.length, attachments.length);
   assert.equal(workspace.orders[0].attachments[204].url, "https://files.example/doctor%2Fcase-1%2F204");
+});
+
+test("loads conversations immediately without the ensure RPC", async () => {
+  const client = createClient({
+    partnerConversations: [{
+      id: "support-thread",
+      conversation_type: "support",
+      owner_user_id: "lab-user",
+      partner_messages: [],
+    }],
+  });
+
+  const core = await loadCoreWorkspace(client, "lab", "lab-user", "lab-org");
+
+  assert.deepEqual(core.conversations.map(({ partnerRole, patient }) => ({ partnerRole, patient })), [
+    { partnerRole: "support", patient: "RoseHeal Support" },
+  ]);
+  assert.equal(client.rpcCalls.some(({ name }) => name === "ensure_doctor_partner_conversations"), false);
 });
 
 test("keeps the workspace available when a private attachment cannot be signed", async () => {

@@ -668,7 +668,18 @@ export default function App() {
         }
         return;
       }
-      const { loadWorkspace } = await import("./data/workspace.js");
+      const { loadCoreWorkspace, loadWorkspace } = await import("./data/workspace.js");
+      let coreTimeout;
+      const core = await Promise.race([
+        loadCoreWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
+        new Promise((_, reject) => {
+          coreTimeout = window.setTimeout(() => reject(new Error("Core workspace load timed out.")), 1500);
+        }),
+      ]).catch(() => null).finally(() => window.clearTimeout(coreTimeout));
+      if (core && requestId === workspaceRequestRef.current) {
+        setWorkspace((current) => ({ ...current, conversations: core.conversations }));
+        setWorkspaceLoading(false);
+      }
       let loadTimeout;
       const current = await Promise.race([
         loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),

@@ -215,7 +215,7 @@ function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
           {sections.map(([label, values]) => values.length > 0 && <div key={label} style={{ marginTop: 18, textAlign: "left" }}>
             <b>{label}</b>
             <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
-              {values.slice(0, 5).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
+              {values.map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
             </ul>
           </div>)}
         </section>
@@ -326,8 +326,8 @@ export default function App() {
   const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
-  const [cachedFallbackReleased, setCachedFallbackReleased] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [liveWorkspaceReady, setLiveWorkspaceReady] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
   const [networkOffline, setNetworkOffline] = useState(() => !navigator.onLine);
@@ -365,6 +365,10 @@ export default function App() {
   const lastCoreSectionRef = useRef(sec);
 
   useEffect(() => { secRef.current = sec; }, [sec]);
+
+  useEffect(() => {
+    setLiveWorkspaceReady(false);
+  }, [currentWorkspaceKey]);
 
   useEffect(() => {
     if (!client || !workspaceIdentity || !currentWorkspaceKey) return;
@@ -424,18 +428,6 @@ export default function App() {
     });
     return () => { active = false; };
   }, [cachedAuth, role]);
-
-  useEffect(() => {
-    if (!cacheReadDone || !cachedProfile || !cachedWorkspace) return undefined;
-    const fallbackTimer = window.setTimeout(() => {
-      setCachedFallbackReleased(true);
-      setLiveAccountReady(true);
-      setWorkspaceLoading(false);
-      setWorkspace(EMPTY_WORKSPACE);
-      setLoading(false);
-    }, LIVE_LOAD_TIMEOUT_MS);
-    return () => window.clearTimeout(fallbackTimer);
-  }, [cacheReadDone, cachedProfile, cachedWorkspace]);
 
   useEffect(() => {
     if (!scope) return undefined;
@@ -811,6 +803,7 @@ export default function App() {
           clearCoreSectionCache(workspaceIdentity);
           if (requestId === workspaceRequestRef.current) {
             setWorkspace(current);
+            setLiveWorkspaceReady(true);
             loadedWorkspaceKeyRef.current = currentWorkspaceKey;
             setWorkspaceError("");
           }
@@ -1217,6 +1210,12 @@ export default function App() {
   }
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
+  }
+  if (!liveWorkspaceReady && cachedProfile && cachedWorkspace && cacheReadDone) {
+    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
+  }
+  if (!liveWorkspaceReady && cachedAdminContext && cacheReadDone) {
+    return <CachedWorkspaceView role="admin" adminContext={cachedAdminContext} />;
   }
   if (clientLoading && (isAdminRoute || sessionUser || profile)) return <AppChunkLoading theme={theme} />;
   if (loading && sessionUser) return <AppChunkLoading theme={theme} />;

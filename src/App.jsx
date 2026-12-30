@@ -66,6 +66,16 @@ function loadCoreSectionCached(client, identity, sec, onPartial) {
   }
   return promise;
 }
+
+function clearCoreSectionCache(identity) {
+  const prefix = `${identity.role}:${identity.userId}:${identity.organization_id || ""}:`;
+  coreSectionPromises.forEach((_, key) => {
+    if (key.startsWith(prefix)) coreSectionPromises.delete(key);
+  });
+  coreSectionListeners.forEach((_, key) => {
+    if (key.startsWith(prefix)) coreSectionListeners.delete(key);
+  });
+}
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -369,7 +379,9 @@ export default function App() {
   }, [client, currentWorkspaceKey, workspaceIdentity]);
 
   useEffect(() => {
-    if (!client || !workspaceIdentity || !currentWorkspaceKey || sec === lastCoreSectionRef.current) return;
+    if (!client || !workspaceIdentity || !currentWorkspaceKey
+      || sec === lastCoreSectionRef.current
+      || loadedWorkspaceKeyRef.current === currentWorkspaceKey) return;
     lastCoreSectionRef.current = sec;
     let active = true;
     const requestId = ++coreRequestRef.current;
@@ -796,6 +808,7 @@ export default function App() {
       loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id)
         .then((current) => {
           writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
+          clearCoreSectionCache(workspaceIdentity);
           if (requestId === workspaceRequestRef.current) {
             setWorkspace(current);
             loadedWorkspaceKeyRef.current = currentWorkspaceKey;

@@ -598,11 +598,12 @@ export default function App() {
     const accountTimeout = window.setTimeout(() => {
       setLiveAccountReady(true);
       setWorkspaceLoading(false);
+      setLoading(false);
     }, LIVE_LOAD_TIMEOUT_MS);
     if (cachedAuth?.user) {
       client.auth.getSession().then(({ data, error }) => {
         if (error) throw error;
-        return loadAccount(data.session?.user ?? cachedAuth.user);
+        return loadAccount(data.session?.user ?? null);
       }).catch((caught) => {
         setError(getErrorMessage(caught));
         setLoading(false);

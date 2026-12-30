@@ -269,6 +269,17 @@ function partialSaveError(error, recordName) {
   return partialError;
 }
 
+async function loadCoreConversations(client, role, userId, organizationId) {
+  const direct = await queryConversations(client, role, userId, organizationId, true);
+  fail(direct.error);
+  if (direct.data?.length) return direct.data;
+  const { error } = await client.rpc("ensure_doctor_partner_conversations");
+  fail(error);
+  const ensured = await queryConversations(client, role, userId, organizationId, true);
+  fail(ensured.error);
+  return ensured.data || [];
+}
+
 function queryConversations(client, role, userId, organizationId, core = false) {
   const query = client.from("partner_conversations");
   const messages = core
@@ -280,6 +291,7 @@ function queryConversations(client, role, userId, organizationId, core = false) 
       .or(`doctor_id.eq.${userId},owner_user_id.eq.${userId}`)
       .order("updated_at", { ascending: false });
   }
+
   return query
     .select(`id, doctor_id, owner_user_id, organization_id, counterpart_organization_id, conversation_type, updated_at, organization:organizations!partner_conversations_organization_id_fkey(id,name,role), counterpart:organizations!partner_conversations_counterpart_organization_id_fkey(id,name,role), profiles(display_name), ${messages}`)
     .or(`organization_id.eq.${organizationId},counterpart_organization_id.eq.${organizationId},owner_user_id.eq.${userId}`)
@@ -317,7 +329,8 @@ function mapConversations(rows, role, userId, organizationId) {
 
 export async function loadCoreSection(client, role, userId, organizationId, sec, onPartial) {
   const conversations = sec === "msgs"
-    ? queryConversations(client, role, userId, organizationId, true)
+    ? loadCoreConversations(client, role, userId, organizationId)
+      .then((data) => ({ data, error: null }))
     : Promise.resolve({ data: [], error: null });
   const labOrders = role === "lab" && ["home", "queue", "verify", "results"].includes(sec)
     ? client.from("cases")

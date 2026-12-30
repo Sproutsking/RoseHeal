@@ -741,19 +741,26 @@ export default function App() {
         .catch((caught) => {
           if (requestId === workspaceRequestRef.current) console.error("Could not load core workspace section:", caught);
         });
-      let loadTimeout;
-      const current = await Promise.race([
-        loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id),
-        new Promise((_, reject) => {
-          loadTimeout = window.setTimeout(() => reject(new Error("Live workspace load timed out.")), LIVE_LOAD_TIMEOUT_MS);
-        }),
-      ]).finally(() => window.clearTimeout(loadTimeout));
-      writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
-      if (requestId === workspaceRequestRef.current) {
-        setWorkspace(current);
-        loadedWorkspaceKeyRef.current = currentWorkspaceKey;
-        setWorkspaceError("");
-      }
+      const fullLoadTimeout = window.setTimeout(() => {
+        if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
+      }, LIVE_LOAD_TIMEOUT_MS);
+      loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id)
+        .then((current) => {
+          writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
+          if (requestId === workspaceRequestRef.current) {
+            setWorkspace(current);
+            loadedWorkspaceKeyRef.current = currentWorkspaceKey;
+            setWorkspaceError("");
+          }
+        })
+        .catch((caught) => {
+          if (requestId === workspaceRequestRef.current) setWorkspaceError(getErrorMessage(caught));
+        })
+        .finally(() => {
+          window.clearTimeout(fullLoadTimeout);
+          if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
+        });
+      return;
     } catch (caught) {
       if (requestId === workspaceRequestRef.current) setWorkspaceError(getErrorMessage(caught));
     } finally {

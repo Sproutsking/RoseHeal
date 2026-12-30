@@ -158,7 +158,7 @@ function CachedWorkspaceView({ role, profile, workspace, adminContext }) {
           {sections.map(([label, values]) => values.length > 0 && <div key={label} style={{ marginTop: 18, textAlign: "left" }}>
             <b>{label}</b>
             <ul style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
-              {values.slice(0, 20).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
+              {values.slice(0, 5).map((value, index) => <li key={`${label}-${index}`} style={{ padding: "7px 0", borderBottom: "1px solid rgba(127,127,127,.18)" }}>{value}</li>)}
             </ul>
           </div>)}
         </section>
@@ -595,25 +595,36 @@ export default function App() {
     }
     setLoading(true);
     let active = true;
+    const accountTimeout = window.setTimeout(() => {
+      setLiveAccountReady(true);
+      setWorkspaceLoading(false);
+    }, LIVE_LOAD_TIMEOUT_MS);
+    if (cachedAuth?.user) {
+      client.auth.getSession().then(({ data, error }) => {
+        if (error) throw error;
+        return loadAccount(data.session?.user ?? cachedAuth.user);
+      }).catch((caught) => {
+        setError(getErrorMessage(caught));
+        setLoading(false);
+      }).finally(() => window.clearTimeout(accountTimeout));
+    } else {
+      window.clearTimeout(accountTimeout);
+    }
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (!shouldReloadAccount(event, sessionUserRef.current?.id, session?.user?.id)) return;
       window.setTimeout(() => {
         if (!active) return;
-        const accountTimeout = window.setTimeout(() => {
-          setLiveAccountReady(true);
-          setWorkspaceLoading(false);
-        }, LIVE_LOAD_TIMEOUT_MS);
         loadAccount(session?.user ?? null).catch((caught) => {
           setError(getErrorMessage(caught));
           setLoading(false);
-        }).finally(() => window.clearTimeout(accountTimeout));
+        });
       }, 0);
     });
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [client, isKnownPath, loadAccount]);
+  }, [cachedAuth, client, isKnownPath, loadAccount]);
 
   const retryAccountCheck = useCallback(() => {
     if (sessionUser) void loadAccount(sessionUser);

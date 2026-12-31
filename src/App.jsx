@@ -1238,6 +1238,9 @@ export default function App() {
   if (activeClientState?.error) {
     return <Notice title="Secure connection could not load" theme={theme} setTheme={setTheme}>{activeClientState.error}</Notice>;
   }
+  if (clientLoading && cachedProfile && cachedWorkspace && cacheReadDone) {
+    return <CachedWorkspaceView role={role} profile={cachedProfile} workspace={cachedWorkspace} />;
+  }
   if (clientLoading && (isAdminRoute || sessionUser || profile) && !cachedWorkspace) return <AppChunkLoading theme={theme} />;
   if (loading && sessionUser && !cachedWorkspace) return <AppChunkLoading theme={theme} />;
   if (!clientLoading && !client && !(currentPath === "/partners" && !role)) {

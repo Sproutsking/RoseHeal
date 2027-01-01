@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROLES } from "./data/config.js";
 import { createWorkflowReference, serializeWorkflowMessage } from "./data/workflowMessages.js";
 import { Profile, Shell } from "./components/Shell.jsx";
@@ -12,80 +12,12 @@ import {
   readCachedAuthSession,
   readCachedProfile,
   readCachedWorkspace,
-  readCoreSectionCache,
   writeCachedAdminContext,
   writeCachedProfile,
   writeCachedWorkspace,
-  writeCoreSectionCache,
 } from "./lib/workspaceCache.js";
 
 const getErrorMessage = (error) => error?.message || "Something went wrong. Please try again.";
-const LIVE_LOAD_TIMEOUT_MS = 4000;
-const coreSectionPromises = new Map();
-const coreSectionListeners = new Map();
-
-function coreSectionKey(role, userId, organizationId, sec) {
-  const group = role === "doctor"
-    ? ["home", "cases", "rx", "patients"].includes(sec) ? "doctor-core"
-      : sec === "msgs" ? "msgs" : "other"
-    : role === "lab"
-      ? ["home", "queue", "verify", "results"].includes(sec) ? "lab-orders"
-        : sec === "tests" ? "lab-tests"
-          : sec === "msgs" ? "msgs" : "other"
-      : role === "pharmacy"
-        ? ["home", "incoming", "done"].includes(sec) ? "pharmacy-rx"
-          : sec === "stock" ? "stock"
-            : sec === "msgs" ? "msgs" : "other"
-        : "other";
-  return `${role}:${userId}:${organizationId || ""}:${group}`;
-}
-
-function loadCoreSectionCached(client, identity, sec, onPartial) {
-  const key = coreSectionKey(identity.role, identity.userId, identity.organization_id, sec);
-  let promise = coreSectionPromises.get(key);
-  if (onPartial) {
-    const listeners = coreSectionListeners.get(key) || new Set();
-    listeners.add(onPartial);
-    coreSectionListeners.set(key, listeners);
-    if (promise) promise.then((core) => {
-      onPartial({
-        conversations: core.conversations,
-        orders: core.orders,
-        rx: core.rx,
-        patients: core.patients,
-        stock: core.stock,
-        catalogue: core.catalogue,
-      });
-      listeners.delete(onPartial);
-    }, () => listeners.delete(onPartial));
-  }
-  if (!promise) {
-    promise = import("./data/workspace.js").then(({ loadCoreSection }) => loadCoreSection(
-      client,
-      identity.role,
-      identity.userId,
-      identity.organization_id,
-      sec,
-      (partial) => {
-        writeCoreSectionCache(identity.userId, identity.role, sec, partial);
-        coreSectionListeners.get(key)?.forEach((listener) => listener(partial));
-      },
-    ));
-    coreSectionPromises.set(key, promise);
-    promise.catch(() => coreSectionPromises.delete(key));
-  }
-  return promise;
-}
-
-function clearCoreSectionCache(identity) {
-  const prefix = `${identity.role}:${identity.userId}:${identity.organization_id || ""}:`;
-  coreSectionPromises.forEach((_, key) => {
-    if (key.startsWith(prefix)) coreSectionPromises.delete(key);
-  });
-  coreSectionListeners.forEach((_, key) => {
-    if (key.startsWith(prefix)) coreSectionListeners.delete(key);
-  });
-}
 const isExpiredJwtError = (error) => /jwt expired|token is expired|expired token/i.test(error?.message || "");
 const EMPTY_WORKSPACE = {
   orders: [],
@@ -334,27 +266,21 @@ export default function App() {
   const [partnerAccessRequestStatus, setPartnerAccessRequestStatus] = useState(null);
   const [partnerAccessRequestBusy, setPartnerAccessRequestBusy] = useState(false);
   const [workspace, setWorkspace] = useState(() => {
-    const cachedCore = cachedAuth?.user?.id && role
-      ? readCoreSectionCache(cachedAuth.user.id, role, "home")
-      : null;
-    return cachedCore ? { ...EMPTY_WORKSPACE, ...cachedCore } : EMPTY_WORKSPACE;
+    return EMPTY_WORKSPACE;
   });
   const [cachedWorkspace, setCachedWorkspace] = useState(null);
   const [cacheReadDone, setCacheReadDone] = useState(false);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
-  const [liveWorkspaceReady, setLiveWorkspaceReady] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
   const [actionError, setActionError] = useState("");
   const [networkOffline, setNetworkOffline] = useState(() => !navigator.onLine);
   const [feedback, setFeedback] = useState(null);
   const [badges, setBadges] = useState({});
   const [sec, setSec] = useState("home");
-  const secRef = useRef("home");
   const [pendingError, setPendingError] = useState("");
   const [pendingChecking, setPendingChecking] = useState(false);
   const workspaceRefreshTimer = useRef(null);
   const workspaceRequestRef = useRef(0);
-  const coreRequestRef = useRef(0);
   const loadedWorkspaceKeyRef = useRef(null);
   const accountWorkspaceKeyRef = useRef(null);
   const lastForegroundRefreshRef = useRef(0);
@@ -377,64 +303,6 @@ export default function App() {
     };
   }, [workspaceOrganizationId, workspaceRole, workspaceSecurityMethod, workspaceUserId, workspaceVerificationStatus]);
   const currentWorkspaceKey = getWorkspaceSessionKey(workspaceIdentity?.userId, workspaceIdentity);
-  const lastCoreSectionRef = useRef(sec);
-
-  useEffect(() => { secRef.current = sec; }, [sec]);
-
-  useLayoutEffect(() => {
-    if (!cachedAuth?.user?.id || !role) return;
-    const cachedCore = readCoreSectionCache(cachedAuth.user.id, role, sec);
-    if (cachedCore) setWorkspace((current) => ({ ...current, ...cachedCore }));
-  }, [cachedAuth, role, sec]);
-
-  useEffect(() => {
-    setLiveWorkspaceReady(false);
-  }, [currentWorkspaceKey]);
-
-  useEffect(() => {
-    if (!client || !workspaceIdentity || !currentWorkspaceKey) return;
-    const sections = workspaceIdentity.role === "doctor" ? ["home", "msgs"]
-      : workspaceIdentity.role === "lab" ? ["home", "tests", "msgs"]
-        : workspaceIdentity.role === "pharmacy" ? ["home", "stock", "msgs"] : [];
-    sections.forEach((section) => {
-      const cachedCore = readCoreSectionCache(workspaceIdentity.userId, workspaceIdentity.role, section);
-      if (cachedCore) setWorkspace((current) => ({ ...current, ...cachedCore }));
-      loadCoreSectionCached(client, workspaceIdentity, section).catch((caught) => {
-        console.error("Could not prefetch core workspace section:", caught);
-      });
-    });
-  }, [client, currentWorkspaceKey, workspaceIdentity]);
-
-  useEffect(() => {
-    if (!client || !workspaceIdentity || !currentWorkspaceKey
-      || sec === lastCoreSectionRef.current
-      || loadedWorkspaceKeyRef.current === currentWorkspaceKey) return;
-    lastCoreSectionRef.current = sec;
-    let active = true;
-    const requestId = ++coreRequestRef.current;
-    loadCoreSectionCached(client, workspaceIdentity, sec, (partial) => {
-      if (!active || requestId !== coreRequestRef.current) return;
-      setWorkspace((current) => ({ ...current, ...partial }));
-      setWorkspaceLoading(false);
-    })
-      .then((core) => {
-        if (!active || requestId !== coreRequestRef.current) return;
-        setWorkspace((current) => ({
-          ...current,
-          conversations: core.conversations,
-          orders: core.orders,
-          rx: core.rx,
-          patients: core.patients,
-          stock: core.stock,
-          catalogue: core.catalogue,
-        }));
-        setWorkspaceLoading(false);
-      })
-      .catch((caught) => {
-        if (active && requestId === coreRequestRef.current) console.error("Could not load core workspace section:", caught);
-      });
-    return () => { active = false; };
-  }, [client, currentWorkspaceKey, sec, workspaceIdentity]);
 
   useEffect(() => {
     let active = true;
@@ -728,13 +596,6 @@ export default function App() {
     }
     setLoading(true);
     let active = true;
-    const accountTimeout = window.setTimeout(() => {
-      setLiveAccountReady(true);
-      setWorkspaceLoading(false);
-      setWorkspace(EMPTY_WORKSPACE);
-      setLoading(false);
-      setCachedFallbackReleased(true);
-    }, LIVE_LOAD_TIMEOUT_MS);
     if (cachedAuth?.user) {
       client.auth.getSession().then(({ data, error }) => {
         if (error) throw error;
@@ -742,9 +603,7 @@ export default function App() {
       }).catch((caught) => {
         setError(getErrorMessage(caught));
         setLoading(false);
-      }).finally(() => window.clearTimeout(accountTimeout));
-    } else {
-      window.clearTimeout(accountTimeout);
+      });
     }
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (!shouldReloadAccount(event, sessionUserRef.current?.id, session?.user?.id)) return;
@@ -789,44 +648,11 @@ export default function App() {
         return;
       }
       const { loadWorkspace } = await import("./data/workspace.js");
-      const corePromise = loadCoreSectionCached(
-        client,
-        workspaceIdentity,
-        secRef.current,
-        (partial) => {
-          if (requestId === workspaceRequestRef.current) {
-            setWorkspace((current) => ({ ...current, ...partial }));
-            setWorkspaceLoading(false);
-          }
-        },
-      )
-        .then((core) => {
-          if (requestId === workspaceRequestRef.current) {
-            setWorkspace((current) => ({
-              ...current,
-              conversations: core.conversations,
-              orders: core.orders,
-              rx: core.rx,
-              patients: core.patients,
-              stock: core.stock,
-              catalogue: core.catalogue,
-            }));
-            setWorkspaceLoading(false);
-          }
-        })
-        .catch((caught) => {
-          if (requestId === workspaceRequestRef.current) console.error("Could not load core workspace section:", caught);
-        });
-      const fullLoadTimeout = window.setTimeout(() => {
-        if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
-      }, LIVE_LOAD_TIMEOUT_MS);
       loadWorkspace(client, workspaceIdentity.role, workspaceIdentity.userId, workspaceIdentity.organization_id)
         .then((current) => {
           writeCachedWorkspace(workspaceIdentity.userId, workspaceIdentity.role, current);
-          clearCoreSectionCache(workspaceIdentity);
           if (requestId === workspaceRequestRef.current) {
             setWorkspace(current);
-            setLiveWorkspaceReady(true);
             loadedWorkspaceKeyRef.current = currentWorkspaceKey;
             setWorkspaceError("");
           }
@@ -835,7 +661,6 @@ export default function App() {
           if (requestId === workspaceRequestRef.current) setWorkspaceError(getErrorMessage(caught));
         })
         .finally(() => {
-          window.clearTimeout(fullLoadTimeout);
           if (requestId === workspaceRequestRef.current) setWorkspaceLoading(false);
         });
       return;

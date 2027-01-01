@@ -819,6 +819,7 @@ export async function loadWorkspace(client, role, userId, organizationId) {
     test: item.test_name,
     price: item.price_ngn,
     hrs: item.turnaround_hours,
+    active: item.active !== false,
   }));
   const stock = (stockResult.data || []).map((item) => ({
     id: item.id,
@@ -1170,10 +1171,13 @@ export async function persistAction(client, action, { role, userId, organization
       return;
     }
     case "cat~": {
-      const { error } = await client.from("lab_catalogue").update({
-        price_ngn: action.patch.price,
-        turnaround_hours: action.patch.hrs,
-      }).eq("organization_id", organizationId).eq("test_name", action.test);
+      const updates = {};
+      if (action.patch.price !== undefined) updates.price_ngn = action.patch.price;
+      if (action.patch.hrs !== undefined) updates.turnaround_hours = action.patch.hrs;
+      if (action.patch.active !== undefined) updates.active = action.patch.active;
+      if (Object.keys(updates).length === 0) throw new Error("Choose a catalogue setting to update.");
+      const { error } = await client.from("lab_catalogue").update(updates)
+        .eq("organization_id", organizationId).eq("test_name", action.test);
       fail(error);
       return;
     }

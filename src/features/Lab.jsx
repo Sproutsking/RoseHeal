@@ -238,7 +238,9 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
           const draftHours = draft.hrs.trim() ? Number(draft.hrs) : null;
           const changed = Number(draft.price) !== Number(t.price) || draftHours !== t.hrs;
           return <form key={t.id} className="cat lab-catalogue-card" onSubmit={(event) => { event.preventDefault(); saveCatalogue(t, draft); }}>
-            <div className="lab-catalogue-card-title"><span className="lab-catalogue-icon"><Icon n="flask" s={16} /></span><div><span className="eyebrow">AVAILABLE TEST</span><b>{t.test}</b></div></div>
+            <div className="lab-catalogue-card-title"><span className="lab-catalogue-icon"><Icon n="flask" s={16} /></span><div><span className="eyebrow">{t.active ? "AVAILABLE TEST" : "NOT AVAILABLE TO DOCTORS"}</span><b>{t.test}</b></div>
+              <label className="catalogue-active"><span>Available</span><button type="button" className={`catalogue-toggle ${t.active ? "on" : ""}`} aria-pressed={t.active} disabled={busyActions.has(`catalogue-availability:${t.id}`)} onClick={() => runAction(`catalogue-availability:${t.id}`, { type: "cat~", test: t.test, patch: { active: !t.active } })}><i /></button></label>
+            </div>
             <label className="lab-catalogue-field"><span>Price (₦)</span><input className="in" aria-label={t.test + " price"} value={draft.price} inputMode="numeric" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, price: event.target.value.replace(/\D/g, "") } }))} /></label>
             <label className="lab-catalogue-field"><span>Turnaround (hours)</span><input className="in" aria-label={t.test + " hours"} value={draft.hrs} inputMode="numeric" placeholder="Not set" onChange={(event) => setCatalogueDrafts((current) => ({ ...current, [t.id]: { ...draft, hrs: event.target.value.replace(/\D/g, "") } }))} /></label>
             <button type="submit" className="btn sm line" disabled={!changed || (draft.hrs && !Number(draft.hrs)) || busyActions.has(`catalogue:${t.id}`)}>{busyActions.has(`catalogue:${t.id}`) ? "Saving…" : "Save"}</button>

@@ -548,6 +548,20 @@ test("loads patient reports with their care-event links", async () => {
   }]);
 });
 
+test("loads lab catalogue availability for the lab attendant", async () => {
+  const workspace = await loadWorkspace(createClient({
+    catalogue: [{
+      id: "test-1",
+      test_name: "Complete blood count",
+      price_ngn: 5000,
+      turnaround_hours: 24,
+      active: false,
+    }],
+  }), "lab", "lab-user", "lab-org");
+
+  assert.equal(workspace.catalogue[0].active, false);
+});
+
 test("rejects patient reports from non-doctor workspaces", async () => {
   const client = createClient({});
 
@@ -947,6 +961,41 @@ test("routes lab verification, processing, and result release through workflow R
     { name: "advance_lab_request", args: { p_request_id: "request-1" } },
     { name: "release_lab_results_with_spend", args: { request_id: "request-1", result_rows: [{ test_name: "CBC", value: "Normal" }], p_amount_ngn: 12000 } },
   ]);
+});
+
+test("updates only lab catalogue availability when an attendant toggles a test", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      return {
+        update(values) {
+          const filters = [];
+          calls.push({ table, values, filters });
+          return {
+            eq(column, value) {
+              filters.push([column, value]);
+              return this;
+            },
+            then(resolve, reject) {
+              return Promise.resolve({ error: null }).then(resolve, reject);
+            },
+          };
+        },
+      };
+    },
+  };
+
+  await persistAction(client, {
+    type: "cat~",
+    test: "Complete blood count",
+    patch: { active: false },
+  }, { role: "lab", userId: "lab-user", organizationId: "lab-org" });
+
+  assert.deepEqual(calls, [{
+    table: "lab_catalogue",
+    values: { active: false },
+    filters: [["organization_id", "lab-org"], ["test_name", "Complete blood count"]],
+  }]);
 });
 
 test("quotes lab decline reasons and pharmacy comments into workflow chat", () => {

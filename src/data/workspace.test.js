@@ -998,6 +998,76 @@ test("updates only lab catalogue availability when an attendant toggles a test",
   }]);
 });
 
+test("bulk pharmacy catalogue imports preserve existing availability and quantity", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      return {
+        async upsert(rows, options) {
+          calls.push({ table, rows, options });
+          return { error: null };
+        },
+      };
+    },
+  };
+
+  await persistAction(client, {
+    type: "stock:import",
+    items: [
+      { drug: "Medicine A", strength: "10 mg", price: 2500, disposition: "update" },
+      { drug: "Medicine B", strength: "", price: 0, disposition: "add" },
+    ],
+  }, { role: "pharmacy", userId: "pharmacy-user", organizationId: "pharmacy-org" });
+
+  assert.deepEqual(calls, [{
+    table: "pharmacy_stock",
+    rows: [
+      { organization_id: "pharmacy-org", drug: "Medicine A", strength: "10 mg", price_ngn: 2500 },
+      { organization_id: "pharmacy-org", drug: "Medicine B", strength: "", price_ngn: 0 },
+    ],
+    options: { onConflict: "organization_id,drug,strength" },
+  }]);
+  await assert.rejects(persistAction(client, {
+    type: "stock:import",
+    items: [{ drug: "Medicine A", strength: "", price: -1 }],
+  }, { role: "pharmacy", userId: "pharmacy-user", organizationId: "pharmacy-org" }), /invalid price/i);
+});
+
+test("bulk lab catalogue imports preserve existing availability and surface write errors", async () => {
+  const calls = [];
+  const client = {
+    from(table) {
+      return {
+        async upsert(rows, options) {
+          calls.push({ table, rows, options });
+          return { error: new Error("Database unavailable") };
+        },
+      };
+    },
+  };
+
+  await assert.rejects(persistAction(client, {
+    type: "cat:import",
+    items: [
+      { test: "CBC", price: 2500, hours: null, disposition: "update" },
+      { test: "Malaria test", price: 0, hours: 1, disposition: "add" },
+    ],
+  }, { role: "lab", userId: "lab-user", organizationId: "lab-org" }), /Database unavailable/);
+
+  assert.deepEqual(calls, [{
+    table: "lab_catalogue",
+    rows: [
+      { organization_id: "lab-org", test_name: "CBC", price_ngn: 2500, turnaround_hours: null },
+      { organization_id: "lab-org", test_name: "Malaria test", price_ngn: 0, turnaround_hours: 1 },
+    ],
+    options: { onConflict: "organization_id,test_name" },
+  }]);
+  await assert.rejects(persistAction(client, {
+    type: "cat:import",
+    items: [{ test: "CBC", price: 100, hours: 0 }],
+  }, { role: "lab", userId: "lab-user", organizationId: "lab-org" }), /invalid turnaround/i);
+});
+
 test("quotes lab decline reasons and pharmacy comments into workflow chat", () => {
   assert.equal(
     workflowCommentQuote("lab", { type: "order:review", accept: false, reason: "  Sample could not be processed.  " }),

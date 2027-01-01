@@ -1,3 +1,5 @@
+import { normalizeCatalogueName } from "../lib/catalogueCsv.js";
+
 const fail = (error) => {
   if (error) throw error;
 };
@@ -1157,13 +1159,24 @@ export async function persistAction(client, action, { role, userId, organization
     case "stock:import": {
       if (role !== "pharmacy") throw new Error("Only a pharmacy can update its medicine catalogue");
       if (!Array.isArray(action.items) || action.items.length === 0) throw new Error("Choose a CSV with at least one medicine.");
-      const rows = action.items.map((item) => ({
-        organization_id: organizationId,
-        drug: item.drug,
-        strength: item.strength || "",
-        price_ngn: Number(item.price) || 0,
-        active: true,
-      }));
+      if (action.items.length > 5000) throw new Error("Import up to 5,000 medicine entries at a time.");
+      const seen = new Set();
+      const rows = action.items.map((item, index) => {
+        const drug = typeof item.drug === "string" ? item.drug.trim() : "";
+        const strength = typeof item.strength === "string" ? item.strength.trim() : "";
+        if (!drug) throw new Error(`Medicine row ${index + 1} needs a name.`);
+        if (drug.length > 160 || strength.length > 100) throw new Error(`Medicine row ${index + 1} is too long.`);
+        if (!Number.isSafeInteger(item.price) || item.price < 0) throw new Error(`Medicine row ${index + 1} has an invalid price.`);
+        const key = `${normalizeCatalogueName(drug)}\u0000${normalizeCatalogueName(strength)}`;
+        if (seen.has(key)) throw new Error("The medicine import contains duplicate entries.");
+        seen.add(key);
+        return {
+          organization_id: organizationId,
+          drug,
+          strength,
+          price_ngn: item.price,
+        };
+      });
       const { error } = await client.from("pharmacy_stock").upsert(rows, {
         onConflict: "organization_id,drug,strength",
       });
@@ -1178,6 +1191,35 @@ export async function persistAction(client, action, { role, userId, organization
       if (Object.keys(updates).length === 0) throw new Error("Choose a catalogue setting to update.");
       const { error } = await client.from("lab_catalogue").update(updates)
         .eq("organization_id", organizationId).eq("test_name", action.test);
+      fail(error);
+      return;
+    }
+    case "cat:import": {
+      if (role !== "lab") throw new Error("Only a laboratory can update its test catalogue.");
+      if (!Array.isArray(action.items) || action.items.length === 0) throw new Error("Choose a CSV with at least one laboratory test.");
+      if (action.items.length > 5000) throw new Error("Import up to 5,000 laboratory tests at a time.");
+      const seen = new Set();
+      const rows = action.items.map((item, index) => {
+        const test = typeof item.test === "string" ? item.test.trim() : "";
+        if (!test) throw new Error(`Laboratory test row ${index + 1} needs a name.`);
+        if (test.length > 200) throw new Error(`Laboratory test row ${index + 1} is too long.`);
+        if (!Number.isSafeInteger(item.price) || item.price < 0) throw new Error(`Laboratory test row ${index + 1} has an invalid price.`);
+        if (item.hours !== null && (!Number.isSafeInteger(item.hours) || item.hours < 1)) {
+          throw new Error(`Laboratory test row ${index + 1} has invalid turnaround hours.`);
+        }
+        const key = normalizeCatalogueName(test);
+        if (seen.has(key)) throw new Error("The laboratory test import contains duplicate entries.");
+        seen.add(key);
+        return {
+          organization_id: organizationId,
+          test_name: test,
+          price_ngn: item.price,
+          turnaround_hours: item.hours,
+        };
+      });
+      const { error } = await client.from("lab_catalogue").upsert(rows, {
+        onConflict: "organization_id,test_name",
+      });
       fail(error);
       return;
     }

@@ -69,6 +69,10 @@ Verify the sender domain with Resend before enabling email. Generate a project-s
 
 Configure a scheduler (Supabase Cron with a secret held in Supabase Vault, or a trusted external scheduler) to send an authenticated `POST` to the `notification-delivery` Edge Function on a short interval, for example once per minute. Its header must be `Authorization: Bearer <NOTIFICATION_WORKER_SECRET>`. Do not place the secret in a public URL, frontend code, or committed SQL. Confirm successful delivery and retry behavior with test accounts before asking users to enable email or push.
 
+## Storage plan and usage monitoring
+
+Keep clinical attachments and images in the existing private Supabase Storage buckets for now. Do not add Cloudflare R2 or Cloudinary until measured database, storage, or egress use justifies the added service and migration work. Review current plan limits, project activity/pause status, and backup/export options in the Supabase dashboard regularly; confirm a recoverable backup process rather than assuming the current plan includes one.
+
 ## Production verification
 
 - Sign in as CEO with AAL2 and invite one lab and one pharmacy test account from Admin → Partner access.

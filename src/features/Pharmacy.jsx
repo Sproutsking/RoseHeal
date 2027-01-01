@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { RX_STATUS, RX_STEPS, rxStageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList } from "../components/Attachments.jsx";
-import { parseMedicineCsv } from "../lib/catalogueCsv.js";
+import { CatalogueImportPreview } from "../components/CatalogueImportPreview.jsx";
+import { parseMedicineCsv, prepareMedicineImport } from "../lib/catalogueCsv.js";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 import { countUnseenWorkflowRecords, markWorkflowRecordsSeen } from "../lib/workflowBadges.js";
 
 export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setBadges, authUserId }) {
   const [sub, setSub] = useState({}); const [spend, setSpend] = useState({}); const [declineReason, setDeclineReason] = useState({}); const [declineRequest, setDeclineRequest] = useState(null); const [declineError, setDeclineError] = useState(""); const [sel, setSel] = useState(null); const [chatContext, setChatContext] = useState(null); const [workflowFocus, setWorkflowFocus] = useState(null); const [nd, setNd] = useState(""); const [strengthDraft, setStrengthDraft] = useState(""); const [priceDraft, setPriceDraft] = useState(""); const [catalogueQuery, setCatalogueQuery] = useState(""); const [importBusy, setImportBusy] = useState(false); const [importMessage, setImportMessage] = useState(""); const [spendError, setSpendError] = useState("");
+  const [importPreview, setImportPreview] = useState(null);
   const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set());
   const [incomingTab, setIncomingTab] = useState("new");
   const [, setBadgeVersion] = useState(0);
@@ -63,7 +65,12 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
       setBadgeVersion((version) => version + 1);
     }
   }, [authUserId, incomingTab, s.rx, sec]);
-  const low = s.stock.filter((x) => x.qty < 10);
+  /*
+   * Intentionally inactive: this catalogue tracks availability, not quantity.
+   * Keep the former quantity-based metric available for a future approved workflow.
+   * const low = s.stock.filter((x) => x.qty < 10);
+   */
+  const availableMedicines = s.stock.filter((item) => item.active).length;
   const propose = async (r) => { const t = (sub[r.id] || "").trim(); if (await runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status: "substitute", note: t } })) setSub((current) => ({ ...current, [r.id]: "" })); };
   const updatePrescription = (r, status) => {
     const amount = Number(spend[r.id]);
@@ -73,6 +80,26 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
     }
     setSpendError("");
     return runAction(`prescription:${r.id}`, { type: "rx~", id: r.id, patch: { status, note: r.note || "", amount } });
+  };
+  const confirmMedicineImport = async () => {
+    if (!importPreview) return;
+    setImportBusy(true);
+    setImportMessage("");
+    try {
+      const saved = await runAction("stock:import", { type: "stock:import", items: importPreview });
+      if (!saved) {
+        setImportMessage("Import failed. No catalogue rows were saved; review the reported error and try again.");
+        return;
+      }
+      const added = importPreview.filter((item) => item.disposition === "add").length;
+      const updated = importPreview.length - added;
+      setImportMessage(`Imported ${importPreview.length} medicines: ${added} added and ${updated} updated. Existing availability and quantities were preserved.`);
+      setImportPreview(null);
+    } catch (error) {
+      setImportMessage(error.message || "Import failed. No catalogue rows were saved.");
+    } finally {
+      setImportBusy(false);
+    }
   };
   const closeDecline = () => {
     if (declineRequest) {
@@ -112,7 +139,12 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
           { value: s.rx.filter((r) => r.status === "accepted").length, label: "Ready to prepare", detail: "Accepted prescriptions", icon: "pill" },
           { value: s.rx.filter((r) => r.status === "processing").length, label: "In progress", detail: "Being prepared", icon: "flask" },
           { value: s.rx.filter((r) => r.status === "dispensed").length, label: "Dispensed", detail: "Completed today", icon: "check" },
-          { value: low.length, label: "Low on stock", detail: "Needs a restock check", icon: "box" },
+          /*
+           * Intentionally hidden while the catalogue is availability-only;
+           * retain the quantity-based metric for a future workflow.
+           * { value: low.length, label: "Low on stock", detail: "Needs a restock check", icon: "box" },
+           */
+          { value: availableMedicines, label: "Available medicines", detail: "Visible in doctor searches", icon: "box" },
         ]} />
         <article className="partner-chart-card">
           <div className="partner-chart-heading"><div><span className="eyebrow">PHARMACY WORKFLOW</span><h3>Prescription movement</h3></div><span>{s.rx.length} total</span></div>
@@ -171,34 +203,43 @@ export default function Pharmacy({ sec, s, dispatch, client, theme, setSec, setB
         <div className="catalogue-toolbar">
           <div className="srch"><Icon n="search" /><input className="in" placeholder="Search medicine catalogue" aria-label="Search medicine catalogue" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} /></div>
           <label className="btn sm line catalogue-import"><input type="file" accept=".csv,text/csv" onChange={async (event) => {
+            const input = event.currentTarget;
             const file = event.target.files?.[0];
             if (!file) return;
-            setImportBusy(true); setImportMessage("");
+            setImportBusy(true); setImportMessage(""); setImportPreview(null);
             try {
               if (file.size > 10 * 1024 * 1024) throw new Error("Catalogue CSV files must be smaller than 10 MB.");
               const parsed = parseMedicineCsv(await file.text());
-              if (parsed.length > 5000) throw new Error("Import up to 5,000 medicine entries at a time.");
-              const saved = await runAction("stock:import", { type: "stock:import", items: parsed });
-              setImportMessage(saved
-                ? `${parsed.length} medicine ${parsed.length === 1 ? "entry" : "entries"} synced to the catalogue.`
-                : "Import could not be completed. Review the error message and try again.");
+              setImportPreview(prepareMedicineImport(parsed, s.stock));
             } catch (error) {
               setImportMessage(error.message || "The CSV could not be imported.");
             } finally {
-              setImportBusy(false); event.target.value = "";
+              setImportBusy(false); input.value = "";
             }
           }} />{importBusy ? "Importing…" : "Import CSV"}</label>
         </div>
-        <p className="note">Upload a CSV exported from Excel with medicine, strength, and optional price columns. Matching medicines update in place.</p>
+        <p className="note">Upload a CSV exported from Excel with medicine, strength, and optional price columns. Exact medicine/strength matches update in place; new entries are added after you review the preview.</p>
         {importMessage && <p className="catalogue-import-message" role="status">{importMessage}</p>}
+        {importPreview && <CatalogueImportPreview
+          kind="medicine"
+          items={importPreview}
+          busy={importBusy}
+          onCancel={() => setImportPreview(null)}
+          onConfirm={confirmMedicineImport}
+        />}
         <div className="medicine-catalogue">
           {s.stock.filter((x) => `${x.drug} ${x.strength}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase())).map((x) => (
             <article key={x.id} className="medicine-catalogue-row">
-              <div className="medicine-catalogue-name"><span className="medicine-catalogue-icon"><Icon n="pill" s={17} /></span><div><span className="eyebrow">MEDICINE CATALOGUE</span><b>{x.drug}</b><small>{x.strength || (x.qty > 0 ? `${x.qty} in stock` : "No stock recorded")}</small></div></div>
+              <div className="medicine-catalogue-name"><span className="medicine-catalogue-icon"><Icon n="pill" s={17} /></span><div><span className="eyebrow">MEDICINE CATALOGUE</span><b>{x.drug}</b><small>{x.strength || "Strength not set"}</small></div></div>
               <label><span>Strength</span><input className="in" value={x.strength} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { strength: event.target.value } })} /></label>
               <label><span>Price (₦)</span><input className="in" type="number" min="0" value={x.price || ""} onChange={(event) => dispatch({ type: "stock~", id: x.id, patch: { price_ngn: Number(event.target.value) || 0 } })} /></label>
               <label className="catalogue-active"><span>Available</span><button type="button" className={`catalogue-toggle ${x.active ? "on" : ""}`} aria-pressed={x.active} onClick={() => dispatch({ type: "stock~", id: x.id, patch: { active: !x.active } })}><i /></button></label>
-              <div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div>
+              {/*
+                Intentionally hidden: inventory is availability-only for now.
+                Retain this quantity display and editor for a possible future workflow.
+                <small>{x.strength || (x.qty > 0 ? `${x.qty} in stock` : "No stock recorded")}</small>
+                <div className="step"><button aria-label={`Decrease ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: -1 })}>−</button><b>{x.qty}</b><button aria-label={`Increase ${x.drug}`} disabled={busyActions.has(`stock:${x.id}`)} onClick={() => runAction(`stock:${x.id}`, { type: "stock~", drug: x.drug, d: 1 })}>+</button></div>
+              */}
             </article>
           ))}
         </div>

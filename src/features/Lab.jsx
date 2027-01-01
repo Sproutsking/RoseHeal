@@ -2,13 +2,15 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { STATUS, STEPS, stageOf } from "../data/config.js";
 import { Avatar, DashboardHero, Field, Icon, Journey, Messages, Metrics, MiniBarChart, sentence, Sheet, Tasks, WorkflowTimeline } from "../components/ui.jsx";
 import { AttachmentList, AttachmentPicker } from "../components/Attachments.jsx";
+import { CatalogueImportPreview } from "../components/CatalogueImportPreview.jsx";
+import { parseLabCatalogueCsv, prepareLabCatalogueImport } from "../lib/catalogueCsv.js";
 import { createWorkflowReference, focusWorkflowRecord, workflowRecordDomId } from "../data/workflowMessages.js";
 import { countUnseenWorkflowRecords, markWorkflowRecordsSeen } from "../lib/workflowBadges.js";
 
 export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges, actionError, authUserId }) {
   const [c, setC] = useState({ o: "", p: "" }); const [err, setErr] = useState("");
   const [ent, setEnt] = useState(null); const [vals, setVals] = useState({}); const [manualResults, setManualResults] = useState({}); const [resultAttachments, setResultAttachments] = useState({}); const [spend, setSpend] = useState({}); const [resultErr, setResultErr] = useState(""); const [q, setQ] = useState(""); const [nt, setNt] = useState(""); const [catalogueDrafts, setCatalogueDrafts] = useState({}); const [declineReasons, setDeclineReasons] = useState({});
-  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState("");
+  const [busyActions, setBusyActions] = useState(new Set()); const busyRef = useRef(new Set()); const [labCatalogueQuery, setLabCatalogueQuery] = useState(""); const [labImportBusy, setLabImportBusy] = useState(false); const [labImportMessage, setLabImportMessage] = useState(""); const [labImportPreview, setLabImportPreview] = useState(null);
   const [sel, setSel] = useState(null);
   const [chatContext, setChatContext] = useState(null);
   const [workflowFocus, setWorkflowFocus] = useState(null);
@@ -125,6 +127,26 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
       });
     }
   };
+  const confirmLabImport = async () => {
+    if (!labImportPreview) return;
+    setLabImportBusy(true);
+    setLabImportMessage("");
+    try {
+      const saved = await runAction("catalogue:import", { type: "cat:import", items: labImportPreview });
+      if (!saved) {
+        setLabImportMessage("Import failed. No catalogue rows were saved; review the reported error and try again.");
+        return;
+      }
+      const added = labImportPreview.filter((item) => item.disposition === "add").length;
+      const updated = labImportPreview.length - added;
+      setLabImportMessage(`Imported ${labImportPreview.length} tests: ${added} added and ${updated} updated. Existing availability was preserved.`);
+      setLabImportPreview(null);
+    } catch (error) {
+      setLabImportMessage(error.message || "Import failed. No catalogue rows were saved.");
+    } finally {
+      setLabImportBusy(false);
+    }
+  };
   return (
     <>
       {sec === "home" && (<>
@@ -213,26 +235,30 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
         <div className="catalogue-toolbar">
           <div className="srch"><Icon n="search" /><input className="in" placeholder="Search test catalogue" aria-label="Search test catalogue" value={labCatalogueQuery} onChange={(event) => setLabCatalogueQuery(event.target.value)} /></div>
           <label className="btn sm line catalogue-import"><input type="file" accept=".csv,text/csv" onChange={async (event) => {
+            const input = event.currentTarget;
             const file = event.target.files?.[0];
             if (!file) return;
-            setLabImportBusy(true); setLabImportMessage("");
+            setLabImportBusy(true); setLabImportMessage(""); setLabImportPreview(null);
             try {
-              const text = await file.text();
-              const rows = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-              const parsed = rows.slice(rows[0]?.toLowerCase().includes("test") ? 1 : 0).map((line) => {
-                const [test, price = "", hours = ""] = line.split(',').map((value) => value.trim().replace(/^"|"$/g, ""));
-                return { test, price: Number(price.replace(/[^0-9]/g,"")) || 0, hours: Number(hours.replace(/[^0-9]/g,"")) || 1 };
-              }).filter((item) => item.test);
-              for (const item of parsed) await runAction(`catalogue:import:${item.test}`, { type: "cat+", test: item.test, price: item.price, hours: item.hours, active: true });
-              setLabImportMessage(`${parsed.length} catalogue item${parsed.length === 1 ? "" : "s"} processed`);
+              if (file.size > 10 * 1024 * 1024) throw new Error("Catalogue CSV files must be smaller than 10 MB.");
+              const parsed = parseLabCatalogueCsv(await file.text());
+              setLabImportPreview(prepareLabCatalogueImport(parsed, s.catalogue));
             } catch (error) {
               setLabImportMessage(error.message || "The CSV could not be imported.");
             } finally {
-              setLabImportBusy(false); event.target.value = "";
+              setLabImportBusy(false); input.value = "";
             }
           }} />{labImportBusy ? "Importing…" : "Import CSV"}</label>
         </div>
+        <p className="note">Upload a CSV exported from Excel with test name and optional price or turnaround-hours columns. Exact test-name matches update in place; new tests are added after you review the preview.</p>
         {labImportMessage && <p className="catalogue-import-message" role="status">{labImportMessage}</p>}
+        {labImportPreview && <CatalogueImportPreview
+          kind="lab"
+          items={labImportPreview}
+          busy={labImportBusy}
+          onCancel={() => setLabImportPreview(null)}
+          onConfirm={confirmLabImport}
+        />}
         {s.catalogue.filter((t) => t.test.toLowerCase().includes(labCatalogueQuery.trim().toLowerCase())).map((t) => {
           const draft = catalogueDrafts[t.id] || { price: t.price ? String(t.price) : "", hrs: t.hrs ? String(t.hrs) : "" };
           const draftHours = draft.hrs.trim() ? Number(draft.hrs) : null;

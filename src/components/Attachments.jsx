@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./ui.jsx";
 import { ImageLightbox } from "./MessageMedia.jsx";
-import { isImageAttachment } from "../lib/attachmentMedia.js";
+import { attachmentErrorMessage, isImageAttachment } from "../lib/attachmentMedia.js";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
@@ -49,7 +49,7 @@ function AttachmentItem({ attachment, client }) {
       setRetryUrl(data.signedUrl);
       setImageFailed(false);
     } catch (error) {
-      setRetryError(error.message || "Image URL renewal failed.");
+      setRetryError(attachmentErrorMessage(error));
     } finally {
       setRetrying(false);
     }
@@ -66,7 +66,7 @@ function AttachmentItem({ attachment, client }) {
         </button>
         : <div className="attachment-image-unavailable" role="status">
           <span className="attachment-image-mark">IMAGE</span>
-          <span><b>{retrying ? "Refreshing image preview…" : "Image preview unavailable"}</b><small>{retryError || (attachment.unavailable ? "Reload the workspace to try again." : "Open the original image if a link is available.")}</small></span>
+          <span><b>{retrying ? "Refreshing image preview…" : "Image preview unavailable"}</b><small>{retryError || (attachment.unavailable ? "RoseHeal could not create a secure link. Reload; if it remains unavailable, ask the sender to reattach the original file." : "Open the original image if a link is available.")}</small></span>
         </div>}
       <span className="attachment-copy"><b>{attachment.name}</b><small>{file ? fileSize(file.size) : imageUrl ? `Image · ${new URL(imageUrl).hostname}` : "Image link unavailable"}</small></span>
       {imageUrl && imageFailed && <a className="attachment-open" href={imageUrl} target="_blank" rel="noopener noreferrer">Open image ↗</a>}
@@ -77,7 +77,7 @@ function AttachmentItem({ attachment, client }) {
   if (!url) return (
     <div className="attachment-item" aria-label={`${attachment.name} unavailable`}>
       <span className="attachment-icon"><Icon n="doc" s={18} /></span>
-      <span className="attachment-copy"><b>{attachment.name}</b><small>{attachment.unavailable ? "File unavailable; reload workspace to retry." : "File link unavailable."}</small></span>
+      <span className="attachment-copy"><b>{attachment.name}</b><small>{attachment.unavailable ? "RoseHeal could not create a secure link. Reload; if it remains unavailable, ask the sender to reattach the original file." : "File link unavailable."}</small></span>
     </div>
   );
   return (

@@ -570,9 +570,14 @@ export const Tasks = ({ list }) => list.length === 0 ? null : (
 );
 export const Metrics = ({ items }) => (
   <section className="stats" aria-label="Workspace summary">
-    {items.map((item) => (<div key={item.label} className="metric"><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</div></div>))}
+    {items.map((item) => (<div key={item.label} className="metric home-metric-card"><MetricArtwork /><span className="metric-icon"><Icon n={item.icon} s={18} /></span><div className="metric-copy"><b>{item.value}</b><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</div></div>))}
   </section>
 );
+export function MetricArtwork() {
+  return <svg className="home-metric-art" viewBox="0 0 200 180" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
+    {[14, 31, 48, 65, 82, 99, 116].map((radius) => <circle key={radius} cx="160" cy="36" r={radius} />)}
+  </svg>;
+}
 export const DonutChart = ({ items, label = "Total", size = 132 }) => {
   const total = items.reduce((sum, item) => sum + Math.max(0, Number(item.value) || 0), 0);
   const radius = 48;

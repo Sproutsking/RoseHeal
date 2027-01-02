@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTH } from "../data/config.js";
-import { AuthIcon, Avatar, DonutChart, Icon, MiniBarChart, ThemeToggle, ToggleRow } from "../components/ui.jsx";
+import { AuthIcon, Avatar, DonutChart, Icon, MetricArtwork, MiniBarChart, ThemeToggle, ToggleRow } from "../components/ui.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import { getProfileAvatarUrl, uploadProfileAvatar } from "../data/profile.js";
 import { markAllNotificationsRead, saveNotificationPreference } from "../data/notifications.js";
@@ -252,6 +252,7 @@ function WorkflowInspector({ detail, onClose, applications, team, workflowRecord
 
 function Metric({ label, value, detail, tone, loading, onClick }) {
   return <button type="button" className={`admin-metric ${tone || ""}`} aria-busy={loading && value == null} onClick={onClick}>
+    <MetricArtwork />
     <span>{label}</span>
     <strong>{value ?? (loading ? "Loading" : "0")}</strong>
     <small>{detail}</small>

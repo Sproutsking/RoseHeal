@@ -5769,3 +5769,54 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
 .admin-app .admin-capability .toggle-row-state{font-size:9px}
 .admin-app .admin-owner-tier-editor .toggle-row-state{color:var(--ok)}
 .admin-app .admin-owner-tier-editor .premium-toggle.on:disabled{opacity:1;cursor:default}
+
+.app .stats>div.home-metric-card,
+.app .dashboard-metrics article.home-metric-card,
+.app .dashboard-daily article.home-metric-card,
+.admin-app .admin-metric.home-metric-card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.18);
+  background:radial-gradient(130% 120% at 100% 0%,#1f9e8f,#0f454c 55%,#0d0e1c);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 36px -24px #1f9e8f;
+  color:#fff;
+}
+.home-metric-card .home-metric-art{
+  position:absolute;
+  inset:0;
+  z-index:0;
+  width:100%;
+  height:100%;
+  fill:none;
+  stroke:#fff;
+  stroke-width:1.2;
+  opacity:.28;
+  pointer-events:none;
+}
+.home-metric-card>*:not(.home-metric-art){position:relative;z-index:1}
+.app .stats>div.home-metric-card .metric-copy>b,
+.app .dashboard-metrics article.home-metric-card>b,
+.app .dashboard-daily article.home-metric-card>b,
+.admin-app .admin-metric.home-metric-card strong{color:#fff}
+.app .stats>div.home-metric-card .metric-copy>span,
+.app .stats>div.home-metric-card .metric-copy>small,
+.app .dashboard-metrics article.home-metric-card>span,
+.app .dashboard-metrics article.home-metric-card>small,
+.app .dashboard-daily article.home-metric-card>span,
+.app .dashboard-daily article.home-metric-card>small,
+.admin-app .admin-metric.home-metric-card>span,
+.admin-app .admin-metric.home-metric-card>small{color:rgba(255,255,255,.82)}
+.app .stats>div.home-metric-card .metric-icon{
+  border-color:rgba(255,255,255,.22);
+  background:rgba(255,255,255,.12);
+  color:#fff;
+}
+.app .stats>div.home-metric-card:hover,
+.app .dashboard-metrics article.home-metric-card:hover,
+.app .dashboard-daily article.home-metric-card:hover,
+.admin-app .admin-metric.home-metric-card:hover{
+  border-color:rgba(255,255,255,.4);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 22px 40px -24px rgba(31,158,143,.72);
+}
+.admin-app .admin-metric.home-metric-card:focus-visible{outline:2px solid #ffc2d1;outline-offset:3px}

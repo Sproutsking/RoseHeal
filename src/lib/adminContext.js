@@ -10,6 +10,8 @@ const ADMIN_CONTEXT_FIELDS = [
   "can_manage_support",
   "can_manage_partner_access",
   "can_manage_doctor_operations",
+  "can_manage_workflows",
+  "can_delete_workflows",
 ];
 
 export function areAdminContextsEqual(current, next) {

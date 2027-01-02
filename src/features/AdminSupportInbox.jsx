@@ -36,7 +36,7 @@ function getInboxError(error, fallback) {
   return error?.message || fallback;
 }
 
-export default function AdminSupportInbox({ client, user }) {
+export default function AdminSupportInbox({ client, user, initialFilter = "" }) {
   const [threads, setThreads] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -121,6 +121,23 @@ export default function AdminSupportInbox({ client, user }) {
   useEffect(() => {
     void loadThreads();
   }, [loadThreads]);
+
+  useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
+
+  useEffect(() => {
+    const target = initialFilter.trim().toLowerCase();
+    if (!target || selectedIdRef.current) return;
+    const matches = threads.filter((thread) => [
+      thread.owner_name,
+      thread.owner_email,
+    ].some((value) => String(value || "").trim().toLowerCase() === target));
+    if (matches.length === 1) {
+      selectedIdRef.current = matches[0].conversation_id;
+      setSelectedId(matches[0].conversation_id);
+    }
+  }, [initialFilter, threads]);
 
   useEffect(() => {
     if (!selectedId) {

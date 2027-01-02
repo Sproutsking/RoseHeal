@@ -337,14 +337,14 @@ export async function loadCoreSection(client, role, userId, organizationId, sec,
     : Promise.resolve({ data: [], error: null });
   const labOrders = role === "lab" && ["home", "queue", "verify", "results"].includes(sec)
     ? client.from("cases")
-      .select("id, patient_name, patient_age, clinical_notes, urgent, lab_requests(id,request_code,tests,status,created_at,lab_organization_id,cancellation_reason,cancelled_at,lab_results(test_name,value),lab_request_secrets(patient_code))")
+      .select("id, patient_name, patient_age, clinical_notes, urgent, attachments(*), lab_requests(id,request_code,tests,status,created_at,lab_organization_id,cancellation_reason,cancelled_at,lab_results(test_name,value),lab_request_secrets(patient_code))")
       .order("created_at", { ascending: false })
     : Promise.resolve({ data: [], error: null });
   const pharmacyRx = role === "pharmacy" && ["home", "incoming", "done"].includes(sec)
     ? Promise.all([
       client.rpc("pharmacy_workspace"),
       client.from("prescriptions")
-        .select("id,pharmacy_organization_id,status,interim,note,cancellation_reason,cancelled_at,created_at,prescription_items(drug,instructions)")
+        .select("id,pharmacy_organization_id,status,interim,note,cancellation_reason,cancelled_at,patient_verified_at,created_at,prescription_items(drug,instructions),attachments(*)")
         .eq("pharmacy_organization_id", organizationId)
         .order("created_at", { ascending: false }),
     ])
@@ -359,6 +359,12 @@ export async function loadCoreSection(client, role, userId, organizationId, sec,
         .select("id,doctor_patient_id,case_id,status,interim,note,cancellation_reason,cancelled_at,created_at,prescription_items(drug,instructions)")
         .eq("doctor_id", userId)
         .order("created_at", { ascending: false })
+        .then(async (result) => {
+          fail(result.error);
+          const codes = await client.rpc("doctor_pharmacy_patient_codes");
+          fail(codes.error);
+          return { ...result, patientCodes: codes.data || [] };
+        })
     : Promise.resolve({ data: [], error: null });
   const doctorPatients = role === "doctor" && ["home", "cases", "rx", "patients"].includes(sec)
     ? client.from("doctor_patients")
@@ -377,18 +383,18 @@ export async function loadCoreSection(client, role, userId, organizationId, sec,
   conversations.then((result) => {
     if (!result.error) publish({ conversations: mapConversations(result.data, role, userId, organizationId) });
   });
-  labOrders.then((result) => {
-    if (!result.error) publish({ orders: mapLabOrders(result.data) });
+  labOrders.then(async (result) => {
+    if (!result.error) publish({ orders: await mapLabOrders(client, result.data) });
   });
-  pharmacyRx?.then((result) => {
+  pharmacyRx?.then(async (result) => {
     if (!result?.[0]?.data || !result?.[1]?.data || result?.[0]?.error || result?.[1]?.error) return;
-    publish({ rx: mapPharmacyRx(result) });
+    publish({ rx: await mapPharmacyRx(client, result) });
   });
   doctorCases.then((result) => {
     if (!result.error) publish({ orders: mapDoctorOrders(result.data) });
   });
   doctorRx.then((result) => {
-    if (!result.error) publish({ rx: mapDoctorRx(result.data, doctorPatients) });
+    if (!result.error) publish({ rx: mapDoctorRx(result.data, doctorPatients, new Map(), new Map(), result.patientCodes) });
   });
   doctorPatients.then((result) => {
     if (!result.error) publish({ patients: mapDoctorPatients(result.data) });
@@ -427,29 +433,31 @@ export async function loadCoreSection(client, role, userId, organizationId, sec,
     })),
   };
   if (labResult.data) {
-    result.orders = mapLabOrders(labResult.data);
+    result.orders = await mapLabOrders(client, labResult.data);
   }
   if (pharmacyResult) {
-    result.rx = mapPharmacyRx(pharmacyResult);
+    result.rx = await mapPharmacyRx(client, pharmacyResult);
   }
   if (role === "doctor") {
     const caseResult = doctorCaseResult;
     const prescriptionResult = doctorRxResult;
     const patientResult = doctorPatientResult;
+    const patientCodes = await client.rpc("doctor_pharmacy_patient_codes");
+    fail(patientCodes.error);
     const patientById = new Map((patientResult.data || []).map((patient) => [patient.id, {
       displayName: patient.display_name,
     }]));
     const caseById = new Map((caseResult.data || []).map((item) => [item.id, item]));
     result.orders = mapDoctorOrders(caseResult.data);
     const orderByCase = new Map(result.orders.map((order) => [order.caseId, order.id]));
-    result.rx = mapDoctorRx(prescriptionResult.data, patientResult, caseById, orderByCase);
+    result.rx = mapDoctorRx(prescriptionResult.data, patientResult, caseById, orderByCase, patientCodes.data || []);
     result.patients = mapDoctorPatients(patientResult.data);
   }
   return result;
 }
 
-function mapLabOrders(rows) {
-  return (rows || []).flatMap((item) => {
+async function mapLabOrders(client, rows) {
+  const mapped = (rows || []).flatMap((item) => {
       const request = firstRelated(item.lab_requests);
       if (!request) return [];
       const secret = firstRelated(request.lab_request_secrets);
@@ -462,26 +470,39 @@ function mapLabOrders(rows) {
         cancellationReason: request.cancellation_reason || "",
         cancelledAt: request.cancelled_at || null,
         results: request.lab_results?.map((entry) => ({ t: entry.test_name, v: entry.value })) || null,
-        timeline: [], attachmentRecords: [], at: shortTime(request.created_at),
+        timeline: [], attachmentRecords: item.attachments || [], at: shortTime(request.created_at),
       }];
   });
+  const attachments = await mapAttachments(client, mapped.flatMap((order) => order.attachmentRecords));
+  const attachmentsById = new Map(attachments.map((attachment) => [attachment.id, attachment]));
+  return mapped.map((order) => ({
+    ...order,
+    attachments: order.attachmentRecords.map((attachment) => attachmentsById.get(attachment.id)).filter(Boolean),
+  }));
 }
 
-function mapPharmacyRx(result) {
+async function mapPharmacyRx(client, result) {
   if (!result?.[0]?.data || !result?.[1]?.data) return [];
   const detailsById = new Map(result[0].data.map((item) => [item.prescription_id, item]));
-  return (result[1].data || []).flatMap((prescription) => {
+  const mapped = (result[1].data || []).flatMap((prescription) => {
       const details = detailsById.get(prescription.id);
       if (!details) return [];
       return [{
         id: prescription.id, patient: details.patient_name,
         items: prescription.prescription_items?.map((item) => ({ drug: item.drug, how: item.instructions })) || [],
         interim: prescription.interim, status: prescription.status, note: prescription.note,
+        patientVerifiedAt: prescription.patient_verified_at || null,
         cancellationReason: prescription.cancellation_reason || "",
         cancelledAt: prescription.cancelled_at || null,
-        timeline: [], chat: [], attachmentRecords: [],
+        timeline: [], chat: [], attachmentRecords: prescription.attachments || [],
       }];
   });
+  const attachments = await mapAttachments(client, mapped.flatMap((prescription) => prescription.attachmentRecords));
+  const attachmentsById = new Map(attachments.map((attachment) => [attachment.id, attachment]));
+  return mapped.map((prescription) => ({
+    ...prescription,
+    attachments: prescription.attachmentRecords.map((attachment) => attachmentsById.get(attachment.id)).filter(Boolean),
+  }));
 }
 
 function mapDoctorOrders(rows) {
@@ -498,10 +519,11 @@ function mapDoctorOrders(rows) {
   });
 }
 
-function mapDoctorRx(rows, patientResult, caseById = new Map(), orderByCase = new Map()) {
+function mapDoctorRx(rows, patientResult, caseById = new Map(), orderByCase = new Map(), patientCodes = []) {
   const patientById = new Map((patientResult?.data || []).map((patient) => [patient.id, {
     displayName: patient.display_name,
   }]));
+  const patientCodeByPrescription = new Map(patientCodes.map((item) => [item.prescription_id, item.patient_code]));
   return (rows || []).map((prescription) => ({
       id: prescription.id,
       orderId: orderByCase.get(prescription.case_id) || null,
@@ -514,6 +536,7 @@ function mapDoctorRx(rows, patientResult, caseById = new Map(), orderByCase = ne
       interim: prescription.interim, status: prescription.status, note: prescription.note,
       cancellationReason: prescription.cancellation_reason || "",
       cancelledAt: prescription.cancelled_at || null,
+      patientCode: patientCodeByPrescription.get(prescription.id) || "",
       timeline: [], chat: [], attachmentRecords: [],
   }));
 }
@@ -1049,6 +1072,15 @@ export async function persistAction(client, action, { role, userId, organization
       } catch (attachmentError) {
         throw partialSaveError(attachmentError, "Prescription");
       }
+      return;
+    }
+    case "rx:verify": {
+      if (role !== "pharmacy") throw new Error("Only an active pharmacy can verify prescription patients");
+      const { error } = await client.rpc("verify_pharmacy_patient", {
+        p_prescription_id: action.id,
+        p_patient_code: action.patientCode,
+      });
+      fail(error);
       return;
     }
     case "rx~": {

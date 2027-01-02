@@ -100,17 +100,26 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
     setResultErr("");
     if (await runAction(`release:${o.id}`, { type: "order~", id: o.id, patch: { status: "ready", results, amount, attachments: resultAttachments[o.id] || [] } })) setEnt(null);
   };
-  const Card = ({ o, children }) => (<article id={workflowRecordDomId(createWorkflowReference("lab", o))} className="lab-workflow-card">
-    <div className="lab-workflow-card-head"><div className="lab-workflow-person"><Avatar name={o.patient} /><div><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b><span className="code">{o.orderCode}</span></div></div>{o.urgent && <span className="st warn">Urgent</span>}</div>
-    {o.status !== "rejected" && o.status !== "cancelled" && <Journey n={stageOf(o)} steps={STEPS} />}
-    <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
-    {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
-    <AttachmentList attachments={o.attachments} client={client} />
-    <WorkflowTimeline events={o.timeline} onMessage={(event) => messageDoctor(o, event)} />
-    {chatError && <p className="attachment-error" role="alert">{chatError}</p>}
-    <div className="acts"><button type="button" className="btn sm line" onClick={() => messageDoctor(o)}>Message doctor</button></div>
-    {children}
-  </article>);
+  const Card = ({ o, children }) => (
+    <details id={workflowRecordDomId(createWorkflowReference("lab", o))} className="lab-workflow-card lab-workflow-accordion">
+      <summary className="lab-workflow-summary">
+        <span className="lab-workflow-person"><Avatar name={o.patient} /><span><span className="eyebrow">LAB REQUEST</span><b>{o.patient}</b></span></span>
+        <span className="lab-workflow-summary-tests">{o.tests.length ? o.tests.join(", ") : "Handwritten request attached"}</span>
+        <span className="lab-workflow-summary-status">{o.urgent && <span className="st warn">Urgent</span>}<span className={`st${o.status === "ready" ? " ok" : o.status === "cancelled" ? " cancelled" : ""}`}>{STATUS[o.status]}</span></span>
+        <i className="patient-timeline-chevron" aria-hidden="true" />
+      </summary>
+      <div className="lab-workflow-content">
+        {o.status !== "rejected" && o.status !== "cancelled" && <Journey n={stageOf(o)} steps={STEPS} />}
+        <div className="lab-workflow-tests"><span className="eyebrow">REQUESTED TESTS</span><p>{o.tests.length ? o.tests.join(", ") : "Review the attached handwritten request and enter the tests."}</p></div>
+        {o.notes && <div className="cd-note"><Icon n="doc" s={15} /><span>{o.notes}</span></div>}
+        <AttachmentList attachments={o.attachments} client={client} />
+        <WorkflowTimeline events={o.timeline} onMessage={(event) => messageDoctor(o, event)} />
+        {chatError && <p className="attachment-error" role="alert">{chatError}</p>}
+        <div className="acts"><button type="button" className="btn sm line" onClick={() => messageDoctor(o)}>Message doctor</button></div>
+        {children}
+      </div>
+    </details>
+  );
   const entO = s.orders.find((o) => o.id === ent);
   const urgent = s.orders.filter((o) => o.urgent && (o.status === "verified" || o.status === "processing"));
   const results = by("ready").filter((o) => o.patient.toLowerCase().includes(q.toLowerCase()));
@@ -228,7 +237,15 @@ export default function Lab({ sec, s, dispatch, client, theme, setSec, setBadges
       </section>)}
       {sec === "results" && (<>
         <div className="ph"><div className="srch"><Icon n="search" /><input className="in" placeholder="Search results" aria-label="Search results" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
-        {results.map((o) => (<article key={o.id} className="lr result-card"><div className="result-head"><div><span className="eyebrow">PATIENT RESULT</span><b>{o.patient}</b></div><span className="code">{o.orderCode}</span></div><div className="res">{o.results.map((r) => <Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>)}</div></article>))}
+        {results.map((o) => (
+          <details key={o.id} className="lab-result-card">
+            <summary><span><b>{o.patient}</b><small>{o.results?.length || 0} recorded results</small></span><span className="code">{o.orderCode}</span><i className="patient-timeline-chevron" aria-hidden="true" /></summary>
+            <div className="lab-result-card-body">
+              <div className="res">{(o.results || []).map((r) => <Fragment key={r.t}><span>{r.t}</span><b>{r.v}</b></Fragment>)}</div>
+              <AttachmentList attachments={o.attachments} client={client} />
+            </div>
+          </details>
+        ))}
         {results.length === 0 && <div className="empty">{q ? `No released results match “${q}”.` : "Released results are kept here."}</div>}
       </>)}
       {sec === "tests" && (<>

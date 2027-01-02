@@ -24,6 +24,7 @@ const ADMIN_NAV_ICONS = {
   team: "users",
   "partner-access": "swap",
   support: "chat",
+  requests: "list",
   "doctor-operations": "wallet",
   profile: "user",
   settings: "shield",
@@ -36,6 +37,7 @@ const TIER_CAPABILITIES = [
   { value: "manage_support", label: "Read and reply to partner support conversations", editable: true },
   { value: "manage_partner_access", label: "Invite and manage laboratory and pharmacy accounts", editable: true },
   { value: "manage_doctor_operations", label: "Manage doctor earnings, withdrawals, and broadcasts", editable: true },
+  { value: "manage_workflows", label: "View and coordinate lab/pharmacy requests", editable: true },
   { value: "manage_team", label: "Manage administrator team (CEO only)", editable: false },
   { value: "manage_tiers", label: "Manage permissions and ownership (CEO only)", editable: false },
 ];
@@ -388,6 +390,7 @@ const ACTIVITY_LABELS = {
   partner_user_updated: "Updated partner staff access",
   doctor_withdrawal_policy_updated: "Changed doctor withdrawal verification",
   support_reply_sent: "Replied to a partner support conversation",
+  workflow_request_deleted: "Deleted a terminal workflow request",
 };
 
 async function getFunctionErrorMessage(error, fallback) {
@@ -434,6 +437,9 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const [compact, setCompact] = useState(false);
   const [showMedicinePrices, setShowMedicinePrices] = useState(() => localStorage.getItem("roseheal.showMedicinePrices") !== "false");
   const [workflowRecords, setWorkflowRecords] = useState(null);
+  const [requestType, setRequestType] = useState("pharmacy");
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+  const [supportFilter, setSupportFilter] = useState("");
   const [overviewDetail, setOverviewDetail] = useState(null);
   const [adminProfile, setAdminProfile] = useState({ display_name: "", avatar_path: "" });
   const [adminAvatarUrl, setAdminAvatarUrl] = useState("");
@@ -775,6 +781,41 @@ export default function AdminDashboard({ client, user, context: initialContext, 
   const acceptVerifiedContext = (verifiedContext) => {
     setContext(verifiedContext);
     setLoadError("");
+  };
+
+  const deleteWorkflowRequest = async (kind, requestId) => {
+    if (!context.can_delete_workflows || !window.confirm("Delete this cancelled or declined request? This cannot be undone.")) return;
+    setWorkflowBusy(true);
+    setLoadError("");
+    try {
+      const { error: deleteError } = await client.rpc("admin_delete_workflow_request", {
+        p_kind: kind,
+        p_request_id: requestId,
+      });
+      if (deleteError) throw deleteError;
+      setNotice("Request deleted and recorded in the administrator audit trail.");
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "The request could not be deleted.");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  };
+
+  const deleteCancelledPharmacyRequests = async () => {
+    if (!context.can_delete_workflows || !window.confirm("Permanently delete every cancelled pharmacy request? This cannot be undone.")) return;
+    setWorkflowBusy(true);
+    setLoadError("");
+    try {
+      const { data, error: deleteError } = await client.rpc("admin_delete_cancelled_pharmacy_requests");
+      if (deleteError) throw deleteError;
+      setNotice(`${data || 0} cancelled pharmacy requests deleted and recorded in the audit trail.`);
+      await loadData();
+    } catch (caught) {
+      setLoadError(caught.message || "Cancelled pharmacy requests could not be deleted.");
+    } finally {
+      setWorkflowBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -1330,10 +1371,10 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <div className="brandwrap"><span className="mark" /><span>RoseHeal</span></div>
           <span className="admin-sidebar-label">ADMINISTRATION</span>
           <nav className="admin-nav" aria-label="Administrator sections">
-            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), ...(context.can_manage_partner_access ? ["partner-access"] : []), ...(context.can_manage_support ? ["support"] : []), ...(context.can_manage_doctor_operations ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
+            {["overview", ...(context.can_review_doctors ? ["applications"] : []), ...(context.can_manage_team ? ["team"] : []), ...(context.can_manage_partner_access ? ["partner-access"] : []), ...(context.can_manage_support ? ["support"] : []), ...(context.can_manage_workflows ? ["requests"] : []), ...(context.can_manage_doctor_operations ? ["doctor-operations"] : []), "profile", "settings"].map((item) => (
               <button key={item} className={tab === item ? "active" : ""} aria-current={tab === item ? "page" : undefined} onClick={() => { setTab(item); setNavigationOpen(false); }}>
                 <span className="admin-nav-icon"><Icon n={ADMIN_NAV_ICONS[item]} s={17} /></span>
-                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Credential review" : item === "team" ? "Team & roles" : item === "partner-access" ? "Partners" : item === "support" ? "Support" : item === "doctor-operations" ? "Earnings" : item === "profile" ? "My profile" : "Settings"}</span>
+                <span className="admin-nav-label">{item === "overview" ? "Overview" : item === "applications" ? "Credential review" : item === "team" ? "Team & roles" : item === "partner-access" ? "Partners" : item === "support" ? "Support" : item === "requests" ? "Requests" : item === "doctor-operations" ? "Earnings" : item === "profile" ? "My profile" : "Settings"}</span>
                 {item === "applications" && applications.length > 0 && <em aria-label={`${applications.length} optional credential checks pending`}>{applications.length > 99 ? "99+" : applications.length}</em>}
                 {item === "partner-access" && partnerAccessRequests.length > 0 && <em aria-label={`${partnerAccessRequests.length} partner requests pending`}>{partnerAccessRequests.length > 99 ? "99+" : partnerAccessRequests.length}</em>}
               </button>
@@ -1348,7 +1389,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
           <header className="admin-topbar">
             <div className="admin-topbar-title">
               <button className="admin-menu-toggle" aria-label={navigationOpen ? "Close navigation" : "Open navigation"} aria-expanded={navigationOpen} aria-controls="admin-navigation" onClick={() => setNavigationOpen((open) => !open)}><Icon n={navigationOpen ? "x" : "menu"} s={20} /></button>
-              <div className="admin-topbar-copy"><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Credential review" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "support" ? "Support inbox" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
+              <div className="admin-topbar-copy"><span className="admin-eyebrow">CAREFULLY GOVERNED ACCESS</span><h1>{tab === "overview" ? "Executive overview" : tab === "applications" ? "Credential review" : tab === "team" ? "Team & access" : tab === "partner-access" ? "Partner access" : tab === "support" ? "Support inbox" : tab === "requests" ? "Workflow requests" : tab === "doctor-operations" ? "Doctor earnings" : tab === "profile" ? "My profile" : tab === "settings" ? "Settings" : "Administrator"}</h1></div>
             </div>
             <div className="admin-topbar-actions">
               <ThemeToggle theme={theme} setTheme={(nextTheme) => {
@@ -1428,7 +1469,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               <section className="admin-panel">
                 <div className="admin-panel-heading"><div><span className="admin-eyebrow">ACCESS CONTROL</span><h2>Your administrator tier</h2></div><span className={`tier-chip tier-${context.preset}`}>{context.tier_name}</span></div>
                 <p>{context.can_manage_tiers
-                  ? "CEO access to dashboard, optional credential review, partner support and operations, partner access, team management, and tier governance."
+                  ? "CEO access to dashboard, optional credential review, partner support and operations, lab/pharmacy request management, partner access, team management, and tier governance."
                   : [
                     "Dashboard access",
                     context.can_review_doctors && "optional doctor credential review",
@@ -1436,6 +1477,7 @@ export default function AdminDashboard({ client, user, context: initialContext, 
                     context.can_manage_support && "partner support inbox",
                     context.can_manage_partner_access && "partner access management",
                     context.can_manage_doctor_operations && "doctor earnings and withdrawal controls",
+                    context.can_manage_workflows && "lab and pharmacy request management",
                   ].filter(Boolean).join(" · ")}</p>
               </section>
               {context.can_view_activity && <section className="admin-panel">
@@ -1453,7 +1495,31 @@ export default function AdminDashboard({ client, user, context: initialContext, 
               </section>}
             </>}
 
-            {tab === "support" && context.can_manage_support && <AdminSupportInbox client={client} user={user} />}
+            {tab === "requests" && context.can_manage_workflows && <section className="admin-panel admin-request-manager">
+              <div className="admin-panel-heading"><div><span className="admin-eyebrow">REQUEST OPERATIONS</span><h2>Doctor requests</h2><p>Review pharmacy and laboratory requests. CEO deletion is restricted to cancelled or declined items.</p></div>
+                {requestType === "pharmacy" && context.can_delete_workflows && <button className="btn line sm" disabled={workflowBusy} onClick={deleteCancelledPharmacyRequests}>{workflowBusy ? "Deleting…" : "Delete all cancelled pharmacy requests"}</button>}
+              </div>
+              <div className="workflow-tabs" role="tablist" aria-label="Request category">
+                <button type="button" role="tab" aria-selected={requestType === "pharmacy"} onClick={() => setRequestType("pharmacy")}>Pharmacy ({workflowRecords?.prescriptions?.length || 0})</button>
+                <button type="button" role="tab" aria-selected={requestType === "lab"} onClick={() => setRequestType("lab")}>Laboratory ({workflowRecords?.lab_requests?.length || 0})</button>
+              </div>
+              {(requestType === "pharmacy" ? workflowRecords?.prescriptions || [] : workflowRecords?.lab_requests || []).map((record) => {
+                const kind = requestType;
+                const terminal = ["cancelled", "rejected"].includes(record.status);
+                return <details className="admin-request-record" key={record.id}>
+                  <summary><span><b>{record.patient_name || "Patient"}</b><small>{kind === "pharmacy" ? (record.items || []).map((item) => item.drug).join(", ") || "Handwritten prescription" : (record.tests || []).join(", ") || "Lab request"} · Doctor: {record.doctor_name || record.doctor_email || "Unknown"} · {record.created_at ? new Date(record.created_at).toLocaleString() : "Time unavailable"}</small></span><span className="tier-chip tier-reviewer">{record.status}</span><i className="patient-timeline-chevron" aria-hidden="true" /></summary>
+                  <div className="admin-request-record-actions">
+                    <button className="btn line sm" type="button" onClick={() => { setTab("overview"); setOverviewDetail({ kind: kind === "pharmacy" ? "prescriptions" : "lab" }); }}>Open request timeline</button>
+                    {context.can_manage_support && <button className="btn line sm" type="button" onClick={() => { setSupportFilter(record.doctor_name || record.doctor_email || ""); setNotice(`Showing support conversations for ${record.doctor_name || record.doctor_email || "this doctor"}.`); setTab("support"); }}>Chat with doctor</button>}
+                    {!context.can_manage_support && <span className="admin-muted">To message request participants, the CEO can also grant partner-support access.</span>}
+                    {context.can_delete_workflows && terminal && <button className="admin-remove" type="button" disabled={workflowBusy} onClick={() => deleteWorkflowRequest(kind, record.id)}>Delete request</button>}
+                  </div>
+                </details>;
+              })}
+              {!(requestType === "pharmacy" ? workflowRecords?.prescriptions : workflowRecords?.lab_requests)?.length && <div className="admin-empty"><strong>No requests recorded</strong><span>Requests from doctors will appear here.</span></div>}
+            </section>}
+
+            {tab === "support" && context.can_manage_support && <AdminSupportInbox client={client} user={user} initialFilter={supportFilter} />}
 
             {tab === "applications" && context.can_review_doctors && <section className="admin-panel">
               <div className="admin-panel-heading"><div><span className="admin-eyebrow">OPTIONAL CREDENTIAL REVIEW</span><h2>Manual credential checks</h2><p>Doctors already have workspace access. Review any submitted credentials separately; MDCN is optional.</p></div><button className="btn line" disabled={loading} onClick={loadData}>Refresh</button></div>
